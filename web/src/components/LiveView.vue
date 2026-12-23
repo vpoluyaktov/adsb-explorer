@@ -96,7 +96,11 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown));
         <span class="dot" aria-hidden="true"></span>{{ connectionText }}
       </span>
       <span class="count"><strong>{{ live ? view.aircraft.length : '–' }}</strong> aircraft</span>
-      <button type="button" class="logout" @click="signOut">Log out</button>
+      <div class="actions">
+        <DecoderControl :decoder="view.decoder" @failed="controlError = $event"
+          @signed-out="emit('signed-out')" />
+        <button type="button" class="bar-button" @click="signOut">Log out</button>
+      </div>
     </header>
 
     <p v-if="notice" class="strip" :class="notice.tone" role="status">{{ notice.text }}</p>
@@ -115,8 +119,6 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown));
       <div class="map-area">
         <MapView :view="view" :selected="selectedHex" :inset="isPhone ? sheetHeight : 0" @select="select" />
         <AltitudeLegend />
-        <DecoderControl :decoder="view.decoder" :inset="isPhone ? sheetHeight : 0"
-          @failed="controlError = $event" @signed-out="emit('signed-out')" />
         <AircraftDetails v-if="!isPhone && selected" class="floating" :item="selected"
           :receiver="view.receiver" :status="lost" @close="close" />
       </div>

@@ -225,12 +225,31 @@ button {
   font-size: 1.1rem;
 }
 
-.logout {
+.actions {
+  display: flex;
+  flex: none;
+  gap: 0.35rem;
   margin-left: auto;
-  padding: 0 0.7rem;
-  font-size: 0.85rem;
-  white-space: nowrap;
+}
+
+/* One fixed size for every button in the top bar. */
+.bar-button {
+  width: 4.25rem;
+  height: 44px;
+  padding: 0 0.2rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1.15;
   background: rgb(255 255 255 / 18%);
+}
+
+.bar-button.start {
+  color: #3b2fb5;
+  background: #fff;
+}
+
+.bar-button:disabled {
+  opacity: 0.6;
 }
 
 .strip {
@@ -613,34 +632,6 @@ tbody tr.emergency[aria-selected="true"] {
   background: #0b6e8a;
 }
 
-.decoder-control {
-  position: absolute;
-  bottom: calc(var(--inset) + 3.5rem);
-  left: calc(0.75rem + var(--safe-left));
-  z-index: 1;
-}
-
-.decoder-button {
-  min-height: 52px;
-  padding: 0 1.2rem;
-  font-weight: 800;
-  color: var(--text);
-  background: var(--surface);
-  border: 2px solid var(--accent);
-  border-radius: 99px;
-  box-shadow: 0 6px 20px rgb(20 10 70 / 35%);
-}
-
-.decoder-button.start {
-  color: #fff;
-  background: var(--gradient);
-  border-color: #fff;
-}
-
-.decoder-button:disabled {
-  opacity: 0.6;
-}
-
 /* Anchored to the bottom, with the safe choice nearest the thumb. */
 .confirm {
   width: min(26rem, 100% - 1.5rem);
@@ -821,7 +812,7 @@ tbody tr.emergency[aria-selected="true"] {
   }
 }
 
-@media (max-width: 359.98px) {
+@media (max-width: 389.98px) {
   .topbar {
     gap: 0.35rem;
   }
@@ -830,6 +821,17 @@ tbody tr.emergency[aria-selected="true"] {
     display: none;
   }
 
+  .count {
+    text-align: center;
+    line-height: 1.1;
+  }
+
+  .count strong {
+    display: block;
+  }
+}
+
+@media (max-width: 359.98px) {
   .legend {
     right: 0.25rem;
     left: 0.25rem;

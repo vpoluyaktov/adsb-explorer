@@ -5,8 +5,6 @@ import { decoderControl } from '../decoder.js';
 
 const props = defineProps({
   decoder: { type: Object, default: undefined },
-  // Height of whatever covers the bottom of the map.
-  inset: { type: Number, default: 0 },
 });
 const emit = defineEmits(['failed', 'signed-out']);
 
@@ -47,8 +45,9 @@ function release() {
 </script>
 
 <template>
-  <div v-if="control" class="decoder-control" :style="{ '--inset': `${inset}px` }">
-    <button type="button" class="decoder-button" :class="control.action" :disabled="busy" @click="press">
+  <div v-if="control">
+    <button type="button" class="bar-button" :class="control.action" :disabled="busy"
+      :aria-label="busy ? 'Working…' : control.label" @click="press">
       {{ busy ? 'Working…' : control.label }}
     </button>
     <dialog ref="dialog" class="confirm" aria-labelledby="confirm-title">
