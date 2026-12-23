@@ -11,8 +11,8 @@ No Cloud Run, GKE or Terraform: the hardware is local. GitHub Actions only tests
 
 ## Phases
 
-1. **(current)** ingest, auth, WebSocket, basic map, systemd units, CI, tests, README.
-2. Rotated icons, trails, range rings, details panel, sortable table, emergency squawks (7500/7600/7700).
+1. (done) ingest, auth, WebSocket, basic map, systemd units, CI, tests, README.
+2. **(current)** rotated icons, trails, range rings, details panel, sortable table, emergency squawks (7500/7600/7700).
 3. adsbdb + Planespotters lookups with cache; SQLite history.
 4. Optional Claude API features (key from env var). Answers only from received/looked-up data, guesses labeled.
 5. Pi builds, Nginx Proxy Manager guide, final README.
@@ -127,7 +127,7 @@ Errors: `400 {"error":"invalid request"}`, `401 {"error":"invalid credentials"}`
   "aircraft": [
     {"hex": "abc123", "flight": "TEST123", "squawk": "1200", "lat": 10.6, "lon": 20.6,
      "altitude": 3850, "on_ground": false, "speed": 156, "track": 195, "vert_rate": -640,
-     "seen": 0.1, "messages": 927, "rssi": -18.9}
+     "seen": 0.1, "seen_pos": 0.4, "messages": 927, "rssi": -18.9}
   ]
 }
 ```
@@ -162,6 +162,32 @@ Errors: `400 {"error":"invalid request"}`, `401 {"error":"invalid credentials"}`
 
 - `adsb-decoder.service`: `DynamicUser`, `SupplementaryGroups=plugdev`, `RuntimeDirectory=adsb-decoder`, runs `dump1090-mutability --quiet --fix --write-json /run/adsb-decoder --write-json-every 1`. No network ports. Maximum gain (the default).
 - `adsb-explorer.service`: unprivileged, `StateDirectory=adsb-explorer` as `data_dir`, config at `/etc/adsb-explorer/config.json`, `Restart=on-failure`, hardening options.
+
+## Phase 2
+
+### Ingest and API
+
+- A single aircraft entry that cannot be decoded (wrong type in any field) is skipped; the rest of the frame is used. The frame fails only if the top level is invalid. `Frame.Skipped` counts them, and the feed logs when the count changes between zero and non-zero.
+- Each aircraft gets `"emergency"` when squawk is `7500` (`"hijack"`), `7600` (`"radio_failure"`) or `7700` (`"general"`); omitted otherwise.
+- The feed keeps a trail per `hex`, in memory: a point is added when the position changes, points older than 10 minutes are dropped, at most 600 per aircraft. A trail disappears once its newest point is older than 10 minutes, so a short signal gap does not erase it. Trails are cleared by restart.
+- `GET /api/trails` (auth required) returns the current trails. `t` is Unix seconds of the position (`now - seen_pos`), `alt` is feet, omitted when unknown, 0 when on the ground.
+
+```json
+{"trails": {"abc123": [{"t": 1767268800, "lat": 10.6, "lon": 20.6, "alt": 3850}]}}
+```
+
+`trails` is always an object. Snapshots do not carry trails: the client loads them on every (re)connect and extends them from snapshots with the same rules.
+
+### Web UI
+
+- Aircraft icon: inline SVG built with DOM APIs, rotated to `track`; a neutral dot-style icon when `track` is unknown. Rotation is set through `element.style` (allowed by the CSP, `style` attributes in markup are not).
+- Trails for all aircraft, the selected one emphasized.
+- Range rings at 25, 50, 100 and 150 nautical miles around `location`, labelled, plus a marker for the location. None without `location`.
+- Clicking a marker or table row selects the aircraft and opens a details panel: callsign, hex, squawk, altitude, ground speed, track, vertical rate, position, distance and bearing from `location`, signal, messages, last seen. Unknown values show as a dash. Escape or a close button closes it. If the aircraft disappears, the panel says signal lost.
+- Table: callsign/hex, altitude, speed, distance, squawk, seen. Click or keyboard to sort, toggling direction; unknown values always sort last; default distance ascending (callsign without `location`). The sort survives updates.
+- Emergencies: red icon and row, pinned to the top of the table, and a banner naming the aircraft, squawk and meaning. The banner says it is the received squawk, which can be set in error.
+- The map centers on `location`; user pan and zoom are never overridden.
+- Pure logic (distance, bearing, sorting, trail maintenance, formatting) lives in `static/lib.js`, an ES module with no DOM access, tested with `node --test` from `web/`.
 
 ## Privacy
 

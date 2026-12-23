@@ -13,13 +13,22 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for the design and API.
 
 | Phase | Contents | State |
 |---|---|---|
-| 1 | Live map and aircraft list, login, systemd units, CI | current |
-| 2 | Rotated icons, trails, range rings, details, sortable table, emergency squawks | not yet built |
+| 1 | Live map and aircraft list, login, systemd units, CI | done |
+| 2 | Rotated icons, trails, range rings, details, sortable table, emergency squawks | current |
 | 3 | Aircraft and photo lookups, history | not yet built |
 | 4 | Optional Claude API features | not yet built |
 | 5 | Raspberry Pi builds, Nginx Proxy Manager guide | not yet built |
 
 CI already cross-compiles for arm64 and armv7, but nothing has been tested on a Pi.
+
+## Using the map
+
+- **Icons** point in the direction of travel. An aircraft that has not reported a track gets a neutral dot.
+- **Trails** show where each aircraft has been in the last 10 minutes. They are kept in memory only, so restarting the service clears them.
+- **Range rings** at 25, 50, 100 and 150 nautical miles, and a marker for the receiver, appear once you [add your location](#add-your-location). So do distances and bearings.
+- **Details:** click an aircraft on the map or in the table. Escape or the close button closes the panel. A dash means the value has not been received.
+- **Table:** click a column heading to sort, and again to reverse. It starts sorted by distance, or by callsign if no location is set.
+- **Emergency squawks** 7500 (hijack), 7600 (radio failure) and 7700 (general emergency) turn the aircraft red, pin it to the top of the table and show a banner. This is only the code that was received. It can be set by mistake, so it does not confirm an emergency.
 
 ## Hardware setup
 
@@ -63,7 +72,15 @@ make build
 sudo ./deploy/install.sh
 ```
 
-The script creates the `adsb-explorer` system user, installs the binary to `/usr/local/bin`, writes `/etc/adsb-explorer/config.json` if there is none, then enables and starts both services. To upgrade, run the same two commands again; your config is kept.
+The script creates the `adsb-explorer` system user, installs the binary to `/usr/local/bin`, writes `/etc/adsb-explorer/config.json` if there is none, then enables and starts both services.
+
+To upgrade, update the source and run the same commands again:
+
+```sh
+make build && sudo ./deploy/install.sh
+```
+
+Your config and password are kept. Both services restart, which logs everyone out and clears the trails. Reload the page in your browser afterwards.
 
 Open `http://<host>:8095` and log in as `admin`. The password is generated on first start:
 
@@ -98,7 +115,7 @@ Edit `/etc/adsb-explorer/config.json`, then run `sudo systemctl restart adsb-exp
 | `listen` | `0.0.0.0:8095` | Address and port |
 | `aircraft_json` | `/run/adsb-decoder/aircraft.json` | Decoder output file |
 | `data_dir` | `data` (the installer sets `/var/lib/adsb-explorer`) | Password hash and state |
-| `location` | not set | Receiver position, used to center the map |
+| `location` | not set | Receiver position: centers the map, and enables range rings, distances and bearings |
 | `allowed_origins` | `[]` | Extra origins allowed to open the WebSocket, for unusual proxy setups |
 
 ### Add your location
@@ -115,7 +132,7 @@ Add a `location` field with decimal degrees. South and west are negative:
 }
 ```
 
-Without it, the map fits to the first aircraft that report positions. `config.json` in the repository root is ignored by git; keep your real coordinates out of commits.
+Without it, the map fits to the first aircraft that report positions, and there are no range rings, distances or bearings. `config.json` in the repository root is ignored by git; keep your real coordinates out of commits.
 
 ## Troubleshooting
 
@@ -155,13 +172,14 @@ cat /run/adsb-decoder/aircraft.json
 ## Development
 
 ```sh
-make build   # bin/adsb-explorer
-make run     # run with ./config.json, or defaults if it is missing
-make check   # gofmt, vet, golangci-lint, tests with the race detector
-make cross   # linux amd64, arm64 and armv7 binaries in bin/
+make build     # bin/adsb-explorer
+make run       # run with ./config.json, or defaults if it is missing
+make check     # gofmt, vet, golangci-lint, Go and web tests
+make test-web  # only the web UI tests
+make cross     # linux amd64, arm64 and armv7 binaries in bin/
 ```
 
-`make lint` needs golangci-lint v2; CI uses v2.15.0. For local settings, copy `config.example.json` to `config.json`. State then goes to `./data`, including `initial-password.txt`.
+`make lint` needs golangci-lint v2; CI uses v2.15.0. `make test-web` needs Node 20.19 or newer and no npm packages; Node is not needed to build or run the app. For local settings, copy `config.example.json` to `config.json`. State then goes to `./data`, including `initial-password.txt`.
 
 ## Uninstall
 

@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/tls"
 	"encoding/json"
+	"fmt"
 	"io"
 	"io/fs"
 	"log/slog"
@@ -50,6 +51,7 @@ type source struct {
 	mu    sync.Mutex
 	clock *clock
 	hexes []string
+	list  []aircraft.Aircraft
 }
 
 func (s *source) Read(context.Context) (aircraft.Frame, error) {
@@ -59,7 +61,14 @@ func (s *source) Read(context.Context) (aircraft.Frame, error) {
 	for _, h := range s.hexes {
 		f.Aircraft = append(f.Aircraft, aircraft.Aircraft{Hex: h})
 	}
+	f.Aircraft = append(f.Aircraft, s.list...)
 	return f, nil
+}
+
+func (s *source) setPositions(list ...aircraft.Aircraft) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.list = list
 }
 
 func (s *source) set(hexes ...string) {
@@ -167,6 +176,12 @@ func TestRoutes(t *testing.T) {
 		{"POST", "/api/me", bad, bad},
 		{"GET", "/api/snapshot", no, ok},
 		{"DELETE", "/api/snapshot", bad, bad},
+		{"GET", "/api/trails", no, ok},
+		{"HEAD", "/api/trails", no, ok},
+		{"POST", "/api/trails", bad, bad},
+		{"DELETE", "/api/trails", bad, bad},
+		{"GET", "/api/trails/", nf, nf},
+		{"GET", "/static/lib.js", no, ok},
 		{"POST", "/ws", bad, bad},
 		{"GET", "/ws", no, http.StatusUpgradeRequired},
 		{"GET", "/static/login.js", ok, ok},
@@ -437,5 +452,50 @@ func TestSnapshotDecodes(t *testing.T) {
 	}
 	if len(s.Aircraft) != 1 || s.Aircraft[0].Hex != "a1" {
 		t.Errorf("%+v", s)
+	}
+}
+
+func TestTrailsAPI(t *testing.T) {
+	e := newEnv(t)
+	cookie := e.session(t)
+	get := func() string {
+		w := e.do("GET", "/api/trails", "", cookie)
+		if w.Code != 200 || w.Header().Get("Content-Type") != "application/json" {
+			t.Fatalf("%d %q", w.Code, w.Header().Get("Content-Type"))
+		}
+		return w.Body.String()
+	}
+	if got := get(); got != `{"trails":{}}` {
+		t.Errorf("empty: %s", got)
+	}
+	if got := e.do("GET", "/api/trails", "", nil).Body.String(); got != `{"error":"unauthorized"}` {
+		t.Errorf("anonymous: %s", got)
+	}
+
+	lat, lon, alt, age := 10.6, 20.6, 3850.0, 2.0
+	e.src.setPositions(
+		aircraft.Aircraft{Hex: "abc123", Lat: &lat, Lon: &lon, Altitude: &alt, SeenPos: &age},
+		aircraft.Aircraft{Hex: "def456", Lat: &lat, Lon: &lon, OnGround: true},
+		aircraft.Aircraft{Hex: "fed789", Lat: &lat, Lon: &lon},
+		aircraft.Aircraft{Hex: "nopos1"},
+	)
+	e.feed.Poll(context.Background())
+	now := t0.Unix()
+	want := fmt.Sprintf(`{"trails":{"abc123":[{"t":%d,"lat":10.6,"lon":20.6,"alt":3850}],`+
+		`"def456":[{"t":%d,"lat":10.6,"lon":20.6,"alt":0}],"fed789":[{"t":%d,"lat":10.6,"lon":20.6}]}}`,
+		now-2, now, now)
+	if got := get(); got != want {
+		t.Errorf("got  %s\nwant %s", got, want)
+	}
+	// The client needs seen_pos to stamp points the way the server does.
+	body := e.do("GET", "/api/snapshot", "", cookie).Body.String()
+	if strings.Contains(body, "trail") || strings.Count(body, `"seen_pos":2`) != 1 {
+		t.Errorf("snapshot must carry seen_pos and no trails: %s", body)
+	}
+
+	// Trails expire on read even if the feed stops polling.
+	e.clock.Advance(10*time.Minute + time.Second)
+	if got := get(); got != `{"trails":{}}` {
+		t.Errorf("expired: %s", got)
 	}
 }

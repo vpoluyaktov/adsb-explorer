@@ -1,7 +1,7 @@
 APP := adsb-explorer
 BUILD := CGO_ENABLED=0 go build -trimpath -ldflags "-s -w"
 
-.PHONY: all build cross run test vet fmt fmt-check lint check
+.PHONY: all build cross run test vet fmt fmt-check lint test-web check
 
 all: check build
 
@@ -20,6 +20,10 @@ run: build
 test:
 	go test -race ./...
 
+# Needs Node 20.19 or newer. No npm packages. Fails if there are no test files.
+test-web:
+	cd web && node --test *.test.js
+
 vet:
 	go vet ./...
 
@@ -34,4 +38,4 @@ fmt-check:
 lint:
 	golangci-lint run ./...
 
-check: fmt-check vet lint test
+check: fmt-check vet lint test test-web

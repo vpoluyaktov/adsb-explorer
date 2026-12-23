@@ -47,7 +47,7 @@ func TestPagesAreCSPCleanAndRelative(t *testing.T) {
 func TestScripts(t *testing.T) {
 	unsafe := regexp.MustCompile(`innerHTML|outerHTML|insertAdjacentHTML|document\.write|\beval\(`)
 	absolute := regexp.MustCompile("(?:fetch|replace|URL)\\(\\s*['\"`]/")
-	for _, name := range []string{"static/app.js", "static/login.js"} {
+	for _, name := range []string{"static/app.js", "static/lib.js", "static/login.js"} {
 		js := content(t, name)
 		for _, re := range []*regexp.Regexp{unsafe, absolute} {
 			if m := re.FindString(js); m != "" {

@@ -1,0 +1,135 @@
+// Pure logic for the UI: no DOM access.
+
+export const UNKNOWN = '–';
+export const TRAIL_MAX_AGE_S = 600;
+export const TRAIL_MAX_POINTS = 600;
+
+const EARTH_RADIUS_NM = 6371008.8 / 1852;
+const EMERGENCIES = {
+  hijack: 'hijack',
+  radio_failure: 'radio failure',
+  general: 'general emergency',
+};
+
+const radians = (degrees) => (degrees * Math.PI) / 180;
+const known = (value) => value !== undefined && value !== null && value !== '';
+const format = (value, render) => (known(value) ? render(value) : UNKNOWN);
+
+export function hasPosition(item) {
+  return known(item.lat) && known(item.lon);
+}
+
+// Great-circle distance in nautical miles, or undefined if either position is unknown.
+export function distanceNm(from, to) {
+  if (!from || !hasPosition(from) || !hasPosition(to)) return undefined;
+  const h = Math.sin(radians(to.lat - from.lat) / 2) ** 2
+    + Math.cos(radians(from.lat)) * Math.cos(radians(to.lat))
+    * Math.sin(radians(to.lon - from.lon) / 2) ** 2;
+  return 2 * EARTH_RADIUS_NM * Math.asin(Math.min(1, Math.sqrt(h)));
+}
+
+// Initial bearing in degrees [0, 360), or undefined if either position is unknown.
+export function bearingDeg(from, to) {
+  if (!from || !hasPosition(from) || !hasPosition(to)) return undefined;
+  const dLon = radians(to.lon - from.lon);
+  const y = Math.sin(dLon) * Math.cos(radians(to.lat));
+  const x = Math.cos(radians(from.lat)) * Math.sin(radians(to.lat))
+    - Math.sin(radians(from.lat)) * Math.cos(radians(to.lat)) * Math.cos(dLon);
+  return ((Math.atan2(y, x) * 180) / Math.PI + 360) % 360;
+}
+
+export const label = (item) => item.flight || item.hex;
+export const emergencyMeaning = (item) => EMERGENCIES[item.emergency];
+
+export function formatAltitude(item) {
+  if (item.on_ground) return 'ground';
+  return format(item.altitude, (v) => `${v} ft`);
+}
+
+export const formatSpeed = (v) => format(v, (n) => `${Math.round(n)} kt`);
+export const formatDegrees = (v) => format(v, (n) => `${Math.round(n) % 360}°`);
+export const formatVertRate = (v) => format(v, (n) => `${n > 0 ? '+' : ''}${n} ft/min`);
+export const formatDistance = (v) => format(v, (n) => `${n.toFixed(1)} nm`);
+export const formatSignal = (v) => format(v, (n) => `${n.toFixed(1)} dBFS`);
+export const formatSeen = (v) => format(v, (n) => `${Math.round(n)} s ago`);
+export const formatText = (v) => format(v, String);
+export const formatPosition = (item) => (
+  hasPosition(item) ? `${item.lat.toFixed(4)}, ${item.lon.toFixed(4)}` : UNKNOWN
+);
+
+const SORT_VALUES = {
+  callsign: (item) => label(item),
+  altitude: (item) => (item.on_ground ? 0 : item.altitude),
+  speed: (item) => item.speed,
+  distance: (item, location) => distanceNm(location, item),
+  squawk: (item) => item.squawk,
+  seen: (item) => item.seen,
+};
+
+export function defaultSort(location) {
+  return { key: location ? 'distance' : 'callsign', direction: 1 };
+}
+
+export function toggleSort(current, key) {
+  return { key, direction: current.key === key ? -current.direction : 1 };
+}
+
+// Emergencies come first; unknown values come last in either direction.
+export function sortAircraft(aircraft, sort, location) {
+  const value = SORT_VALUES[sort.key];
+  const compare = (a, b) => {
+    const pinned = Boolean(b.emergency) - Boolean(a.emergency);
+    if (pinned) return pinned;
+    const x = value(a, location);
+    const y = value(b, location);
+    if (known(x) !== known(y)) return known(x) ? -1 : 1;
+    if (known(x) && x !== y) return (x < y ? -1 : 1) * sort.direction;
+    return a.hex.localeCompare(b.hex);
+  };
+  return [...aircraft].sort(compare);
+}
+
+// Appends a point if the position changed.
+function addPoint(points, point) {
+  const last = points[points.length - 1];
+  if (last && last.lat === point.lat && last.lon === point.lon) return;
+  points.push(point);
+  if (points.length > TRAIL_MAX_POINTS) points.shift();
+}
+
+export function pruneTrails(trails, now) {
+  for (const [hex, points] of trails) {
+    const recent = points.filter((point) => now - point.t <= TRAIL_MAX_AGE_S);
+    if (recent.length === 0) trails.delete(hex);
+    else trails.set(hex, recent);
+  }
+}
+
+// trails is a Map of hex to points; now is Unix seconds.
+export function extendTrails(trails, aircraft, now) {
+  for (const item of aircraft) {
+    if (!hasPosition(item)) continue;
+    if (!trails.has(item.hex)) trails.set(item.hex, []);
+    // When the position was received, in whole seconds, as the server stamps it.
+    const t = Math.floor(now - (item.seen_pos ?? 0));
+    const point = { t, lat: item.lat, lon: item.lon };
+    const alt = item.on_ground ? 0 : item.altitude;
+    if (known(alt)) point.alt = alt;
+    addPoint(trails.get(item.hex), point);
+  }
+  pruneTrails(trails, now);
+}
+
+// Combines the server's trails with points received while they were loading.
+export function mergeTrails(loaded, local, now) {
+  const merged = new Map(Object.entries(loaded).map(([hex, points]) => [hex, [...points]]));
+  for (const [hex, points] of local) {
+    if (!merged.has(hex)) merged.set(hex, []);
+    const target = merged.get(hex);
+    for (const point of points) {
+      if (target.length === 0 || point.t > target[target.length - 1].t) addPoint(target, point);
+    }
+  }
+  pruneTrails(merged, now);
+  return merged;
+}

@@ -39,6 +39,7 @@ type Authenticator interface {
 // SnapshotProvider supplies aircraft snapshots; *feed.Feed implements it.
 type SnapshotProvider interface {
 	Snapshot() feed.Snapshot
+	Trails() map[string][]feed.Point
 	// Subscribe must deliver the latest snapshot immediately.
 	Subscribe() (<-chan feed.Snapshot, func())
 }
@@ -94,6 +95,7 @@ func New(opts Options) (*Server, error) {
 	mux.HandleFunc("GET /{$}", s.handleIndex)
 	mux.HandleFunc("GET /api/me", s.requireAuth(s.handleMe))
 	mux.HandleFunc("GET /api/snapshot", s.requireAuth(s.handleSnapshot))
+	mux.HandleFunc("GET /api/trails", s.requireAuth(s.handleTrails))
 	mux.HandleFunc("GET /ws", s.requireAuth(s.handleWebSocket))
 	s.handler = securityHeaders(mux)
 	return s, nil
@@ -302,4 +304,16 @@ func (s *Server) handleMe(w http.ResponseWriter, _ *http.Request, _ string, sess
 
 func (s *Server) handleSnapshot(w http.ResponseWriter, _ *http.Request, _ string, _ auth.Session) {
 	s.writeJSON(w, http.StatusOK, s.opts.Feed.Snapshot())
+}
+
+type trailsResponse struct {
+	Trails map[string][]feed.Point `json:"trails"`
+}
+
+func (s *Server) handleTrails(w http.ResponseWriter, _ *http.Request, _ string, _ auth.Session) {
+	trails := s.opts.Feed.Trails()
+	if trails == nil {
+		trails = map[string][]feed.Point{}
+	}
+	s.writeJSON(w, http.StatusOK, trailsResponse{Trails: trails})
 }

@@ -93,12 +93,12 @@ func TestReadsbDialect(t *testing.T) {
 	if got, want := hexes(f), []string{"abc123", "~2a0001"}; !slices.Equal(got, want) {
 		t.Fatalf("hexes = %v, want %v", got, want)
 	}
-	want := `{"hex":"abc123","flight":"TEST123","squawk":"1200","lat":10.6,"lon":20.6,"altitude":3850,"on_ground":false,"speed":156.4,"track":195.5,"vert_rate":-640,"seen":0.1,"messages":927,"rssi":-18.9}`
+	want := `{"hex":"abc123","flight":"TEST123","squawk":"1200","lat":10.6,"lon":20.6,"altitude":3850,"on_ground":false,"speed":156.4,"track":195.5,"vert_rate":-640,"seen":0.1,"messages":927,"rssi":-18.9,"seen_pos":0.4}`
 	if got := asJSON(t, f.Aircraft[0]); got != want {
 		t.Errorf("got  %s\nwant %s", got, want)
 	}
 	// Zero is a value, not "missing"; ground omits altitude.
-	want = `{"hex":"~2a0001","lat":0,"lon":0,"on_ground":true,"speed":0,"track":0,"vert_rate":0,"seen":0,"messages":0,"rssi":0}`
+	want = `{"hex":"~2a0001","lat":0,"lon":0,"on_ground":true,"speed":0,"track":0,"vert_rate":0,"seen":0,"messages":0,"rssi":0,"seen_pos":0}`
 	if got := asJSON(t, f.Aircraft[1]); got != want {
 		t.Errorf("got  %s\nwant %s", got, want)
 	}
@@ -108,9 +108,9 @@ func TestEmergencySquawksArePreserved(t *testing.T) {
 	f := parseFile(t, "synthetic_emergency.json")
 	got := []string{}
 	for _, a := range f.Aircraft {
-		got = append(got, a.Squawk)
+		got = append(got, a.Squawk+" "+a.Emergency)
 	}
-	if want := []string{"7500", "7600", "7700"}; !slices.Equal(got, want) {
+	if want := []string{"7500 hijack", "7600 radio_failure", "7700 general"}; !slices.Equal(got, want) {
 		t.Errorf("squawks = %v, want %v", got, want)
 	}
 }
@@ -130,7 +130,9 @@ func TestAircraftEdgeCases(t *testing.T) {
 		{"blank flight", `{"hex":"a1","flight":"        "}`, minimal},
 		{"lat without lon", `{"hex":"a1","lat":1}`, minimal},
 		{"lon without lat", `{"hex":"a1","lon":1}`, minimal},
-		{"seen_pos 60 kept", `{"hex":"a1","lat":1,"lon":2,"seen_pos":60}`, `{"hex":"a1","lat":1,"lon":2,"on_ground":false}`},
+		{"seen_pos 60 kept", `{"hex":"a1","lat":1,"lon":2,"seen_pos":60}`, `{"hex":"a1","lat":1,"lon":2,"on_ground":false,"seen_pos":60}`},
+		{"seen_pos 0 kept", `{"hex":"a1","lat":1,"lon":2,"seen_pos":0}`, `{"hex":"a1","lat":1,"lon":2,"on_ground":false,"seen_pos":0}`},
+		{"seen_pos without position", `{"hex":"a1","seen_pos":1}`, minimal},
 		{"seen_pos above 60", `{"hex":"a1","lat":1,"lon":2,"seen_pos":60.1}`, minimal},
 		{"null values", `{"hex":"a1","altitude":null,"speed":null,"lat":null,"lon":null}`, minimal},
 		{"negative altitude", `{"hex":"a1","altitude":-75}`, `{"hex":"a1","altitude":-75,"on_ground":false}`},
@@ -186,9 +188,6 @@ func TestMalformedInput(t *testing.T) {
 		"string now":        `{"now":"x","aircraft":[]}`,
 		"trailing data":     `{"now":1}{"now":1}`,
 		"aircraft object":   `{"now":1,"aircraft":{}}`,
-		"string latitude":   `{"now":1,"aircraft":[{"hex":"a1","lat":"1"}]}`,
-		"unknown altitude":  `{"now":1,"aircraft":[{"hex":"a1","altitude":"high"}]}`,
-		"boolean altitude":  `{"now":1,"aircraft":[{"hex":"a1","alt_baro":true}]}`,
 		"NUL-filled buffer": "\x00\x00\x00\x00",
 	}
 	for name, in := range tests {
@@ -214,4 +213,58 @@ func FuzzParse(f *testing.F) {
 			t.Error("nil Aircraft without error")
 		}
 	})
+}
+
+func TestBadEntriesAreSkipped(t *testing.T) {
+	bad := []string{
+		`{"hex":"b1","lat":"1"}`, `{"hex":"b1","lon":false}`, `{"hex":"b1","altitude":"high"}`,
+		`{"hex":"b1","alt_baro":true}`, `{"hex":"b1","altitude":{}}`, `{"hex":123}`, `{"hex":"b1","flight":7}`,
+		`{"hex":"b1","squawk":7700}`, `{"hex":"b1","speed":"fast"}`, `{"hex":"b1","messages":1.5}`,
+		`{"hex":"b1","seen":[]}`, `"text"`, `42`, `[]`,
+	}
+	for _, entry := range bad {
+		f, err := aircraft.Parse([]byte(`{"now":1,"aircraft":[{"hex":"c1"},` + entry + `,{"hex":"a1"}]}`))
+		if err != nil {
+			t.Errorf("%s: frame rejected: %v", entry, err)
+			continue
+		}
+		if got := hexes(f); !slices.Equal(got, []string{"a1", "c1"}) || f.Skipped != 1 {
+			t.Errorf("%s: hexes %v, skipped %d", entry, got, f.Skipped)
+		}
+	}
+}
+
+func TestSkippedCount(t *testing.T) {
+	tests := map[string]struct {
+		list          string
+		kept, skipped int
+	}{
+		"empty":                       {``, 0, 0},
+		"only bad":                    {`1,2,3`, 0, 3},
+		"dropped entries not counted": {`{"hex":""},{"hex":"000000"},{"hex":"a1","seen":61},null`, 0, 0},
+	}
+	for name, tt := range tests {
+		f, err := aircraft.Parse([]byte(`{"now":1,"aircraft":[` + tt.list + `]}`))
+		if err != nil || f.Aircraft == nil || len(f.Aircraft) != tt.kept || f.Skipped != tt.skipped {
+			t.Errorf("%s: %+v, %v", name, f, err)
+		}
+	}
+}
+
+func TestEmergencyField(t *testing.T) {
+	for squawk, want := range map[string]string{
+		"7500": "hijack", "7600": "radio_failure", "7700": "general",
+		"7000": "", "7501": "", "1200": "", "": "",
+	} {
+		f, err := aircraft.Parse([]byte(`{"now":1,"aircraft":[{"hex":"a1","squawk":"` + squawk + `"}]}`))
+		if err != nil || len(f.Aircraft) != 1 {
+			t.Fatalf("%q: %v", squawk, err)
+		}
+		if got := f.Aircraft[0].Emergency; got != want {
+			t.Errorf("%q: emergency %q, want %q", squawk, got, want)
+		}
+		if got := strings.Contains(asJSON(t, f.Aircraft[0]), `"emergency"`); got != (want != "") {
+			t.Errorf("%q: emergency key present = %v", squawk, got)
+		}
+	}
 }

@@ -30,6 +30,11 @@ jobs:
           version: v2.15.0
       - name: go test
         run: make test
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 20
+      - name: node --test
+        run: make test-web
 
   build:
     needs: test

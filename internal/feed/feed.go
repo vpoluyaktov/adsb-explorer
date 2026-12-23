@@ -57,6 +57,9 @@ type Feed struct {
 	latest Snapshot
 	polled bool
 	subs   map[chan Snapshot]struct{}
+	trails map[string][]Point
+	// skipping records whether the last good frame had skipped entries.
+	skipping bool
 }
 
 // New returns a Feed reading from src.
@@ -77,6 +80,7 @@ func New(src Source, opts Options) *Feed {
 		log:      opts.Logger,
 		interval: opts.Interval,
 		subs:     make(map[chan Snapshot]struct{}),
+		trails:   make(map[string][]Point),
 	}
 	f.latest = f.down(f.clock(), "no data yet")
 	return f
@@ -116,8 +120,25 @@ func (f *Feed) Poll(ctx context.Context) {
 		if frame.Aircraft != nil {
 			snap.Aircraft = frame.Aircraft
 		}
+		f.noteSkipped(frame.Skipped)
+		f.extendTrails(frame.Now, snap.Aircraft)
 	}
+	f.pruneTrails(now)
 	f.publish(snap)
+}
+
+func (f *Feed) noteSkipped(count int) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if (count > 0) == f.skipping {
+		return
+	}
+	f.skipping = count > 0
+	if f.skipping {
+		f.log.Warn("skipping undecodable aircraft entries", "count", count)
+	} else {
+		f.log.Info("all aircraft entries decoded again")
+	}
 }
 
 func (f *Feed) down(now time.Time, reason string) Snapshot {
