@@ -1,0 +1,6 @@
+{
+  "listen": "0.0.0.0:8095",
+  "aircraft_json": "/run/adsb-decoder/aircraft.json",
+  "data_dir": "data",
+  "allowed_origins": []
+}

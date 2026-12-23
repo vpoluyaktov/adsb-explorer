@@ -1,0 +1,49 @@
+[Unit]
+Description=ADS-B decoder (dump1090-mutability) for adsb-explorer
+# Keep retrying when the dongle is unplugged.
+StartLimitIntervalSec=0
+
+[Service]
+ExecStart=/usr/bin/dump1090-mutability --quiet --fix --write-json /run/adsb-decoder --write-json-every 1
+Restart=always
+RestartSec=10
+
+DynamicUser=yes
+SupplementaryGroups=plugdev
+
+# World-readable so that adsb-explorer, a different user, can read aircraft.json.
+# Do not set RuntimeDirectoryPreserve: with DynamicUser it moves the directory
+# under /run/private, which other users cannot enter.
+RuntimeDirectory=adsb-decoder
+RuntimeDirectoryMode=0755
+UMask=0022
+
+# USB access only. PrivateDevices and PrivateUsers would block the dongle.
+DevicePolicy=closed
+DeviceAllow=char-usb_device rw
+# libusb needs netlink for device discovery. No IP sockets.
+RestrictAddressFamilies=AF_UNIX AF_NETLINK
+IPAddressDeny=any
+
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ProtectClock=yes
+ProtectControlGroups=yes
+ProtectHostname=yes
+ProtectKernelLogs=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectProc=invisible
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+
+[Install]
+WantedBy=multi-user.target
