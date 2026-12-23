@@ -7,10 +7,12 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -206,6 +208,9 @@ func TestRoutes(t *testing.T) {
 		{"DELETE", "/api/trails", bad, bad},
 		{"GET", "/api/trails/", nf, nf},
 		{"GET", "/static/lib.js", nf, nf},
+		{"GET", "/api/history", no, http.StatusServiceUnavailable},
+		{"GET", "/api/lookup/abc123", no, ok},
+		{"DELETE", "/api/history", bad, bad},
 		{"GET", "/api/decoder", bad, bad},
 		{"DELETE", "/api/decoder", bad, bad},
 		{"POST", "/api/decoder", no, http.StatusBadRequest},
@@ -266,11 +271,26 @@ func TestResponses(t *testing.T) {
 	}
 }
 
+// directives splits a CSP into sorted source lists.
+func directives(policy string) map[string][]string {
+	out := map[string][]string{}
+	for _, d := range strings.Split(policy, ";") {
+		if f := strings.Fields(d); len(f) > 0 {
+			out[f[0]] = slices.Sorted(slices.Values(f[1:]))
+		}
+	}
+	return out
+}
+
 func TestSecurityHeaders(t *testing.T) {
 	e := newEnv(t)
 	for _, path := range []string{"/", "/login", assetJS, "/icon.svg", "/api/me", "/nope"} {
 		h := e.do("GET", path, "", nil).Header()
-		if got := h.Get("Content-Security-Policy"); got != "default-src 'self'; img-src 'self' data: https://tile.openstreetmap.org; connect-src 'self'" {
+		if got := directives(h.Get("Content-Security-Policy")); !maps.EqualFunc(got, map[string][]string{
+			"default-src": {"'self'"},
+			"img-src":     {"'self'", "blob:", "data:", "https://tile.openstreetmap.org"},
+			"connect-src": {"'self'", "https://tile.openstreetmap.org"},
+		}, slices.Equal) {
 			t.Errorf("%s CSP = %q", path, got)
 		}
 		if got := h.Get("Referrer-Policy"); got != "strict-origin-when-cross-origin" {

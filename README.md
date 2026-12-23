@@ -14,8 +14,8 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for the design and API.
 | Phase | Contents | State |
 |---|---|---|
 | 1 | Live map and aircraft list, login, systemd units, CI | done |
-| 2 | Rotated icons, trails, range rings, details, sortable table, emergency squawks | current |
-| 3 | Aircraft and photo lookups, history | not yet built |
+| 2 | Rotated icons, trails, range rings, details, sortable table, emergency squawks, phone layout, dongle release | done |
+| 3 | Aircraft and route lookups, history | current |
 | 4 | Optional Claude API features | not yet built |
 | 5 | Raspberry Pi builds, Nginx Proxy Manager guide | not yet built |
 
@@ -27,6 +27,8 @@ CI already cross-compiles for arm64 and armv7, but nothing has been tested on a 
 - **Trails** show where each aircraft has been in the last 10 minutes. They are kept in memory only, so restarting the service clears them.
 - **Range rings** at 25, 50, 100 and 150 nautical miles, and a marker for the receiver, appear once you [add your location](#add-your-location). So do distances and bearings.
 - **Details:** select an aircraft on the map or in the list. Escape or the close button closes them. A dash means the value has not been received.
+- **Lookups:** the details also show registration, type, owner and route when the online database adsbdb has them. This is not received data and can be wrong or out of date. The route is looked up by callsign, so it is the least certain. See [Lookups and privacy](#lookups-and-privacy).
+- **History:** opened from the top bar. It shows the farthest aircraft ever received, today's number of different aircraft, and a chart of the last 30 days with data. Distances need [your location](#add-your-location).
 - **List:** on a computer it is a table beside the map; click a column heading to sort, and again to reverse. On a phone it is a sheet at the bottom of the screen; drag or tap its handle to resize it, and use the buttons above the cards to sort. It starts sorted by distance, or by callsign if no location is set.
 - **Emergency squawks** 7500 (hijack), 7600 (radio failure) and 7700 (general emergency) turn the aircraft red, pin it to the top of the list and show a banner. This is only the code that was received. It can be set by mistake, so it does not confirm an emergency.
 
@@ -154,7 +156,53 @@ The script asks for your `sudo` password and restarts the app, which logs everyo
 
 To accept connections only from the same machine, for example behind a local proxy, set `listen` to `127.0.0.1:8095`.
 
-The configured location is sent to every logged-in browser. Map tiles come from OpenStreetMap, so its servers see your IP address and the area you are viewing.
+The configured location is sent to every logged-in browser. See [Lookups and privacy](#lookups-and-privacy) for what other services can see.
+
+## Lookups and privacy
+
+The app uses two outside services. Lookups happen only when someone opens an aircraft's details, never in the background.
+
+| Service | Contacted by | When | What it receives |
+|---|---|---|---|
+| [adsbdb](https://www.adsbdb.com) | the server | details opened, answer not cached | the aircraft's hex address and callsign, and the server's public IP address |
+| [OpenStreetMap](https://www.openstreetmap.org) | the viewer's browser | map shown | the map area being viewed, the viewer's IP address, and what browsers normally send, including the address you open the app at (such as `http://<host>:8095`) |
+
+Neither is sent your configured location, username or password. The aircraft you look up and the map area you view can still hint at roughly where you are.
+
+To turn off adsbdb lookups, set `"lookups": false` in `config.json` and restart the app. Map tiles are not affected.
+
+### Credits and terms
+
+- **Aircraft data** comes from adsbdb, which credits PlaneBase. It is cached in `history.db` for 30 days, or 24 hours if the aircraft is unknown.
+- **Route data** in adsbdb is the work of David Taylor and Jim Mason. It may not be copied, published or put into other databases without permission, so the app keeps routes in memory only, for up to an hour.
+
+### Without internet
+
+Live aircraft, trails, range rings, the list and history keep working. The map background is missing. Aircraft details that are already cached still appear; other lookups show as unavailable.
+
+## History data
+
+History is in `/var/lib/adsb-explorer/history.db`, an SQLite file in `data_dir`. For each day, in the server's time zone, it holds which aircraft were received and the farthest contact. All days are kept. A contact counts as farthest only if its position is recent and within 300 nautical miles, because larger distances are almost always decoding errors.
+
+If the file cannot be opened or written, the reason is in the log and the live map keeps working.
+
+To back it up, stop the app so that the copy is complete:
+
+```sh
+systemctl stop adsb-explorer
+sudo install -m 600 -o "$USER" /var/lib/adsb-explorer/history.db ~/adsb-history-backup.db
+systemctl start adsb-explorer
+```
+
+To restore it:
+
+```sh
+systemctl stop adsb-explorer
+sudo install -m 600 -o adsb-explorer -g adsb-explorer ~/adsb-history-backup.db /var/lib/adsb-explorer/history.db
+systemctl start adsb-explorer
+```
+
+Aircraft received while the app is stopped are not counted.
 
 ## Configuration
 
@@ -164,8 +212,9 @@ Edit `config.json` in the repository folder, then run `systemctl restart adsb-ex
 |---|---|---|
 | `listen` | `0.0.0.0:8095` | Address and port |
 | `aircraft_json` | `/run/adsb-decoder/aircraft.json` | Decoder output file |
-| `data_dir` | `data` (the installer sets `/var/lib/adsb-explorer`) | Password hash and state. The service can write only under `/var/lib/adsb-explorer`, and a relative path is taken from there |
-| `location` | not set | Receiver position: centers the map, and enables range rings, distances and bearings |
+| `data_dir` | `data` (the installer sets `/var/lib/adsb-explorer`) | Password hash and `history.db`. The service can write only under `/var/lib/adsb-explorer`, and a relative path is taken from there |
+| `location` | not set | Receiver position: centers the map, and enables range rings, distances, bearings and the farthest contact in the history |
+| `lookups` | `true` | Look up aircraft and routes online with adsbdb. See [Lookups and privacy](#lookups-and-privacy) |
 | `allowed_origins` | `[]` | Extra origins allowed to open the WebSocket, for unusual proxy setups |
 
 ### Add your location
@@ -178,6 +227,7 @@ Add a `location` field with decimal degrees. South and west are negative:
   "aircraft_json": "/run/adsb-decoder/aircraft.json",
   "data_dir": "/var/lib/adsb-explorer",
   "location": {"lat": 10.5, "lon": 20.5},
+  "lookups": true,
   "allowed_origins": []
 }
 ```
@@ -240,4 +290,4 @@ make cross     # linux amd64, arm64 and armv7 binaries in bin/
 sudo systemctl disable --now adsb-explorer adsb-decoder
 ```
 
-Then remove the three `adsb-*.service` files from `/etc/systemd/system`, the polkit rule (see [Restart without sudo](#restart-without-sudo)), `/var/lib/adsb-explorer` and `/var/lib/adsb-explorer-app`. Older versions also left `/etc/adsb-explorer` and `/usr/local/bin/adsb-explorer`. Finally, delete the user with `sudo userdel adsb-explorer`.
+Then remove the three `adsb-*.service` files from `/etc/systemd/system`, the polkit rule (see [Restart without sudo](#restart-without-sudo)), `/var/lib/adsb-explorer` (this deletes your history) and `/var/lib/adsb-explorer-app`. Older versions also left `/etc/adsb-explorer` and `/usr/local/bin/adsb-explorer`. Finally, delete the user with `sudo userdel adsb-explorer`.

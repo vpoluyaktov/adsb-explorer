@@ -105,6 +105,30 @@ export function pruneTrails(trails, now) {
   }
 }
 
+const MIN_FIT_RADIUS_NM = 5;
+
+// The radius the map should show for a record distance; undefined without a record.
+export function fitRadiusNm(farthestNm) {
+  if (!(farthestNm > 0)) return undefined;
+  return Math.max(MIN_FIT_RADIUS_NM, farthestNm);
+}
+
+// [[south, west], [north, east]] of the circle of radiusNm around center.
+export function circleBounds(center, radiusNm) {
+  const angle = radiusNm / EARTH_RADIUS_NM;
+  const dLat = (angle * 180) / Math.PI;
+  const ratio = Math.min(1, Math.sin(angle) / Math.cos(radians(center.lat)));
+  const dLon = (Math.asin(ratio) * 180) / Math.PI;
+  return [[center.lat - dLat, center.lon - dLon], [center.lat + dLat, center.lon + dLon]];
+}
+
+// Only aircraft currently on the map show a trail; the rest stay stored.
+export function visibleTrails(trails, aircraft) {
+  return new Map(aircraft
+    .filter((item) => hasPosition(item) && trails.has(item.hex))
+    .map((item) => [item.hex, trails.get(item.hex)]));
+}
+
 // trails is a Map of hex to points; now is Unix seconds.
 export function extendTrails(trails, aircraft, now) {
   for (const item of aircraft) {

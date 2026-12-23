@@ -13,8 +13,9 @@ No Cloud Run, GKE or Terraform: the hardware is local. GitHub Actions only tests
 
 1. (done) ingest, auth, WebSocket, basic map, systemd units, CI, tests, README.
 2. (done) rotated icons, trails, range rings, details panel, sortable table, emergency squawks (7500/7600/7700).
-2b. **(current)** UI rewrite in Vue 3: colorful, iPhone and desktop.
-3. adsbdb + Planespotters lookups with cache; SQLite history.
+2b. (done) UI rewrite in Vue 3: colorful, iPhone and desktop.
+3. (done) adsbdb lookups with cache; SQLite history.
+3b. **(current)** 3D view.
 4. Optional Claude API features (key from env var). Answers only from received/looked-up data, guesses labeled.
 5. Pi builds, Nginx Proxy Manager guide, final README.
 
@@ -232,6 +233,86 @@ The owner can stop the decoder so other programs can use the dongle; the web app
 - State comes from `systemctl is-active` (no privilege needed), cached and refreshed every few seconds and right after an action. Snapshot: `"decoder": {"ok": false, "error": "", "state": "stopped"}` with `state` one of `running`, `stopped`, `starting` (includes the retry loop when the dongle is missing or busy), `failed`, `unknown`. `error` is empty when `stopped`, and that state is not logged as a fault.
 - `POST /api/decoder`, admin role, `Content-Type: application/json`, body `{"action":"start"}` or `{"action":"stop"}`. `200 {"state":"..."}`; `400 {"error":"invalid request"}`; `401`; `403 {"error":"forbidden"}`; `502 {"error":"decoder control failed"}` (details only in the log). Each action is logged with the username.
 - UI (phone and desktop): a clear "Release dongle" button when running or starting (with a confirm step) and "Start decoder" when stopped or failed; while stopped, show "Decoder stopped, dongle is free" as a normal state, not an error. No button when `unknown`.
+
+## Phase 3: lookups and history
+
+### adsbdb (server side)
+
+- `GET https://api.adsbdb.com/v0/aircraft/{hex}` and `/v0/callsign/{callsign}`; response shapes `{"response":{"aircraft":{...}}}` / `{"response":{"flightroute":{...}}}`, not found is `404 {"response":"unknown ..."}`. Client behind an interface; base URL injectable.
+- Only on demand (user opens details). At most 1 upstream request per second, 5 s timeout, concurrent requests for the same key share one call, response size limited, `User-Agent: adsb-explorer` (no personal data). On 429 or errors back off; never retry in a loop.
+- Cache: aircraft in SQLite for 30 days (unknown: 24 h). **Routes in memory only** (1 h; unknown 1 h): the data's terms forbid copying it into other databases. Errors are not cached beyond the backoff.
+- Config `"lookups": true` (default). `false` disables adsbdb.
+- `hex` must be 6 hex digits (`~` addresses are not looked up), callsign `[A-Z0-9]{2,8}`.
+
+`GET /api/lookup/{hex}?callsign=ABC123` (auth):
+
+```json
+{"aircraft": {"status": "ok", "registration": "N00000", "type": "737 MAX 9", "icao_type": "B39M", "manufacturer": "Boeing", "owner": "Example Air", "country": "United States"},
+ "route": {"status": "ok", "airline": "Example Air", "origin": {"iata": "AAA", "icao": "KAAA", "name": "Example Intl", "city": "Exampleville"}, "destination": {"iata": "BBB", "icao": "KBBB", "name": "Other Intl", "city": "Otherton"}}}
+```
+
+`status` is `ok`, `unknown`, `unavailable` (offline, error, rate limited) or `disabled`; other fields are present only with `ok`. Without `callsign`, `route.status` is `unknown`. Invalid input is `400`. Upstream failure is still `200`.
+
+### Photos
+
+None (owner's decision, 2026-12-23): text information only, no photo API, images or photo links.
+
+### History
+
+- SQLite (`modernc.org/sqlite`, pure Go) at `data_dir/history.db`, 0600, schema versioned with `user_version`. A database failure is logged and never stops live data.
+- Per local calendar day: distinct aircraft (by hex) and the farthest contact of that day. All-time farthest is derived. Keep all days.
+- Farthest needs `location` and a position with `seen_pos` <= 10 s; beyond 300 nm is ignored as implausible. Great-circle distance in nautical miles.
+- Writes only when something changes (new hex today, new daily maximum).
+
+`GET /api/history` (auth), `days` ascending, last 30 days with data:
+
+```json
+{"farthest": {"hex": "abc123", "flight": "TEST123", "nm": 142.3, "time": "2026-01-01T12:00:00Z", "altitude": 35000},
+ "today": {"day": "2026-01-01", "aircraft": 57, "farthest_nm": 98.1},
+ "days": [{"day": "2026-01-01", "aircraft": 57, "farthest_nm": 98.1}]}
+```
+
+`farthest` is `null` and `farthest_nm` omitted when unknown; `today` is always present.
+
+### UI
+
+- Details (phone sheet and desktop card): registration, type, owner, route "AAA → BBB" with city names, labelled "route from adsbdb by callsign, may be wrong". Loading, unknown and unavailable states; never invent values. Ignore late responses for a previously selected aircraft.
+- History view, reachable from the top bar without crowding it on a 375 pt iPhone: all-time farthest, today's count, and a 30-day bar chart of daily aircraft (inline SVG or CSS, readable in light and dark, tap a bar for the value).
+
+## Trail display (owner feedback, 2026-12-23)
+
+A trail is drawn only while its aircraft is on the map (present in the current snapshot with a position). Trail data is still kept for 10 minutes by server and client, so the trail returns if the aircraft does.
+
+## Desktop panel (owner request, 2026-12-23)
+
+On desktop the right panel has three stacked panes, each scrolling by itself: aircraft list, selected aircraft details, history (collapsible). No popup over the map. The phone layout is unchanged.
+
+## Auto zoom (owner request, 2026-12-23)
+
+With `location` set, the map zooms so the all-time farthest contact's distance fits around the location (at least 5 nm), on load and when the record grows, until the user pans or zooms. Range rings at 5, 10, 25, 50, 100 and 150 nm.
+
+## Phase 3b: 3D view
+
+A second map mode next to the Leaflet 2D map, which stays the default and unchanged. No new API: altitude is already in snapshots and trail points.
+
+### Technology
+
+- MapLibre GL JS with raster OpenStreetMap tiles, plus a three.js custom layer for aircraft, trails and vertical lines. Loaded with a dynamic `import()` only when 3D is first opened; the initial bundle must not grow noticeably.
+- Use MapLibre's CSP build with its worker served from our own assets (no `blob:` worker, no eval). No glyphs, sprites, styles or terrain from other hosts; ring labels are HTML markers.
+- MapLibre loads tiles with `fetch`, so the CSP gets `connect-src 'self' https://tile.openstreetmap.org` and `img-src` also `blob:`. Nothing else changes. OSM attribution stays visible.
+- three.js coordinates are relative to a local origin near the map center (float precision). Dispose all GPU resources and stop rendering when leaving 3D, when the page is hidden, and on logout. Handle WebGL being unavailable or its context being lost: return to 2D with a short message.
+
+### Behaviour
+
+- `2D | 3D` switch reachable by thumb on the phone, clear of the legend, attribution and sheet; also on desktop. The choice is remembered on the device (`localStorage`).
+- Opens around `location` with the same radius as the 2D auto zoom, tilted about 60 degrees. Rotate, tilt, pan and pinch by touch and mouse, plus a "reset view" button (north up, default tilt). Automatic framing stops once the user moves the camera.
+- Aircraft: simple low-poly 3D model, readable at phone size at any zoom, altitude color with an outline or shading that reads against the map, rotated to `track`, pitched by climb angle from `vert_rate` and `speed` (clamped to 20 degrees after exaggeration; level when unknown). Emergencies red and pulsing. Unknown altitude: gray, at ground level. `on_ground`: ground level.
+- Height = altitude in feet converted to meters times an exaggeration of 1x to 10x, slider, default 3x, remembered. Altitudes are pressure altitudes above sea level; the ground is flat at sea level. The UI says "height x3".
+- Vertical line from each aircraft to the ground with a small ground mark. Trails as 3D lines with enough width to see on a phone, altitude colors, following the same visibility rule as 2D, the selected one emphasized; a trail point without altitude uses the nearest known one in that trail.
+- Between snapshots, movement is interpolated toward the last received position over about one second; never extrapolated beyond it. No interpolation with `prefers-reduced-motion` or after a gap longer than 5 s.
+- Labels with callsign and altitude next to aircraft (HTML, `textContent`), thinned out when they overlap; selected and emergency labels always show.
+- Tapping an aircraft selects it exactly as in 2D (nearest projected aircraft within a finger-sized radius). Range rings and the location marker lie on the ground.
+- Pure functions, no three.js or DOM: feet to scaled meters, climb pitch, interpolation, picking, trail altitude filling, label thinning.
 
 ## Privacy
 

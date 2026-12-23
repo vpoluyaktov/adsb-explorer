@@ -25,7 +25,7 @@ const (
 	CookieName = "adsb_session"
 
 	maxRequestBody = 4 << 10
-	csp            = "default-src 'self'; img-src 'self' data: https://tile.openstreetmap.org; connect-src 'self'"
+	csp            = "default-src 'self'; img-src 'self' data: blob: https://tile.openstreetmap.org; connect-src 'self' https://tile.openstreetmap.org"
 )
 
 // Authenticator manages logins and sessions; *auth.Service implements it.
@@ -50,7 +50,11 @@ type Options struct {
 	// Web holds the built UI under dist/. It may be empty apart from dist itself.
 	Web fs.FS
 	// Decoder is optional; without it decoder actions fail.
-	Decoder        DecoderControl
+	Decoder DecoderControl
+	// Lookup is optional; without it lookups are reported as disabled.
+	Lookup Lookuper
+	// History is optional; without it history is unavailable.
+	History        Historian
 	AllowedOrigins []string
 	Logger         *slog.Logger
 	// PingInterval is the WebSocket ping period, 30s by default.
@@ -97,6 +101,8 @@ func New(opts Options) (*Server, error) {
 	mux.HandleFunc("GET /api/snapshot", s.requireAuth(s.handleSnapshot))
 	mux.HandleFunc("GET /api/trails", s.requireAuth(s.handleTrails))
 	mux.HandleFunc("POST /api/decoder", s.requireAuth(s.handleDecoder))
+	mux.HandleFunc("GET /api/lookup/{hex}", s.requireAuth(s.handleLookup))
+	mux.HandleFunc("GET /api/history", s.requireAuth(s.handleHistory))
 	mux.HandleFunc("GET /ws", s.requireAuth(s.handleWebSocket))
 	if err := s.routeUIFiles(mux); err != nil {
 		return nil, err
@@ -232,6 +238,7 @@ var contentTypes = map[string]string{
 	".html":        "text/html; charset=utf-8",
 	".ico":         "image/x-icon",
 	".js":          "text/javascript; charset=utf-8",
+	".mjs":         "text/javascript; charset=utf-8",
 	".png":         "image/png",
 	".svg":         "image/svg+xml",
 	".webmanifest": "application/manifest+json",

@@ -24,6 +24,7 @@ func TestDefaults(t *testing.T) {
 		AircraftJSON:   "/run/adsb-decoder/aircraft.json",
 		DataDir:        "data",
 		AllowedOrigins: []string{},
+		Lookups:        true,
 	}
 	missing := filepath.Join(t.TempDir(), "config.json")
 	got, err := config.Load(missing, false)
@@ -63,6 +64,18 @@ func TestPartialAndBoundaryValues(t *testing.T) {
 	if got.Listen != "127.0.0.1:1" || got.DataDir != "data" || *got.Location != (config.Location{Lat: -90, Lon: 180}) ||
 		len(got.AllowedOrigins) != 1 {
 		t.Errorf("got %+v", got)
+	}
+}
+
+func TestLookupsSwitch(t *testing.T) {
+	for in, want := range map[string]bool{"{}": true, `{"lookups":true}`: true, `{"lookups":false}`: false} {
+		got, err := load(t, in)
+		if err != nil || got.Lookups != want {
+			t.Errorf("%s: %v, %v", in, got.Lookups, err)
+		}
+	}
+	if _, err := load(t, `{"lookups":"no"}`); err == nil {
+		t.Error("want error for a non-boolean")
 	}
 }
 

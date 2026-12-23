@@ -217,8 +217,20 @@ button {
 }
 
 .count {
-  font-size: 0.8rem;
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0 0.4rem;
+  font-size: 0.75rem;
   white-space: nowrap;
+  background: rgb(255 255 255 / 12%);
+}
+
+.count-number {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
 }
 
 .count strong {
@@ -301,11 +313,97 @@ button {
 }
 
 .panel {
-  width: min(34rem, 50vw);
-  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  width: min(clamp(30rem, 42vw, 52rem), 55vw);
+  min-height: 0;
   padding: 0 var(--safe-right) var(--safe-bottom) 0;
   background: var(--surface);
   border-left: 1px solid var(--line);
+}
+
+.pane {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+/* About five rows at least, whatever the other panes hold. */
+.list-pane {
+  flex: 1 1 0;
+  min-height: min(17rem, 40%);
+}
+
+.details-pane {
+  flex: 1.2 1 0;
+  padding-top: 0.5rem;
+  border-top: 3px solid var(--line);
+  container-type: inline-size;
+}
+
+.history-pane {
+  flex: 0 1 auto;
+  max-height: 38%;
+  border-top: 3px solid var(--line);
+}
+
+.history-pane h2 {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  font-size: 0.95rem;
+  background: var(--surface);
+}
+
+.history-pane h2 button {
+  width: 100%;
+  padding: 0 0.75rem;
+  font-weight: 800;
+  text-align: left;
+  border-radius: 0;
+}
+
+.history-pane .history-content {
+  padding: 0.5rem 0.75rem;
+}
+
+.history-pane .summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 0.5rem;
+  margin-bottom: 0.5rem;
+}
+
+.history-pane .record {
+  padding: 0.5rem 0.75rem;
+  font-size: 0.8rem;
+}
+
+.history-pane .big {
+  font-size: 1.4rem;
+}
+
+.history-pane .today {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.35rem;
+  margin: 0;
+}
+
+.history-pane .today dd {
+  font-size: 1.1rem;
+}
+
+.history-pane .chart {
+  height: 5rem;
+}
+
+@container (min-width: 34rem) {
+  .details-body {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+    gap: 0.75rem;
+  }
 }
 
 /* Table */
@@ -535,21 +633,6 @@ tbody tr.emergency[aria-selected="true"] {
   font-variant-numeric: tabular-nums;
 }
 
-.details.floating {
-  position: absolute;
-  top: 0.75rem;
-  left: calc(0.75rem + var(--safe-left));
-  z-index: 2;
-  width: min(20rem, calc(100% - 5rem));
-  max-height: calc(100% - 4.5rem);
-  overflow: auto;
-  padding-top: 0.75rem;
-  background: var(--surface);
-  border-top: 6px solid var(--c);
-  border-radius: 18px;
-  box-shadow: 0 12px 36px rgb(20 10 70 / 35%);
-}
-
 .details-head {
   display: flex;
   align-items: center;
@@ -661,6 +744,160 @@ tbody tr.emergency[aria-selected="true"] {
   background: #c20f26;
 }
 
+/* Lookup */
+
+.lookup {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  margin-bottom: 0.75rem;
+}
+
+.route {
+  padding: 0.5rem 0.65rem;
+  background: color-mix(in srgb, var(--accent) 14%, var(--raised));
+  border-radius: 12px;
+}
+
+.route-codes {
+  font-size: 1.3rem;
+  font-weight: 800;
+}
+
+/* History */
+
+.history {
+  width: min(36rem, 100%);
+  max-width: 100%;
+  max-height: 100%;
+  overflow: auto;
+  padding: 1rem calc(1rem + var(--safe-right)) calc(1rem + var(--safe-bottom))
+    calc(1rem + var(--safe-left));
+  color: var(--text);
+  background: var(--surface);
+  border: 0;
+  border-radius: 22px;
+  overscroll-behavior: contain;
+}
+
+.history::backdrop {
+  background: rgb(10 5 40 / 60%);
+}
+
+.history h3 {
+  margin: 0 0 0.25rem;
+  font-size: 0.9rem;
+}
+
+.history-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 0.75rem;
+}
+
+.history-head button {
+  width: 44px;
+}
+
+.record {
+  padding: 0.9rem 1rem;
+  color: #fff;
+  background: var(--gradient);
+  border-radius: 16px;
+}
+
+.big {
+  font-size: 2.2rem;
+  font-weight: 800;
+}
+
+.today {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+  margin: 0.6rem 0 1rem;
+}
+
+.today div {
+  padding: 0.5rem 0.65rem;
+  background: var(--raised);
+  border-radius: 12px;
+}
+
+.today dt {
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
+.today dd {
+  font-size: 1.5rem;
+  font-weight: 800;
+}
+
+.picker {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  text-align: center;
+}
+
+.picker p {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+}
+
+.picker button {
+  width: 44px;
+  font-size: 1.4rem;
+}
+
+.picker button:disabled {
+  opacity: 0.35;
+}
+
+.chart {
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+  height: 10rem;
+  margin-top: 0.5rem;
+  border-bottom: 2px solid var(--line);
+}
+
+/* The whole column is the tap target, however short the bar. */
+.chart button {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: flex-end;
+  min-width: 0;
+  max-width: 2.5rem;
+  padding: 0;
+  background: transparent;
+  border-radius: 4px 4px 0 0;
+}
+
+.chart button span {
+  background: var(--accent);
+  border-radius: 4px 4px 0 0;
+}
+
+.chart button[aria-pressed="true"] {
+  background: var(--raised);
+}
+
+.chart button[aria-pressed="true"] span {
+  background: #e0457b;
+}
+
+.axis {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.75rem;
+}
+
 /* Legend */
 
 .legend {
@@ -690,6 +927,14 @@ tbody tr.emergency[aria-selected="true"] {
 .leaflet-container {
   font: inherit;
   background: var(--bg);
+}
+
+/* Safari leaves hairline gaps between tiles at fractional positions, so overlap
+   them by a pixel. Leaflet's additive blending would brighten the overlap. */
+.leaflet-container img.leaflet-tile {
+  width: 257px !important;
+  height: 257px !important;
+  mix-blend-mode: normal;
 }
 
 .leaflet-bottom {
@@ -791,6 +1036,14 @@ tbody tr.emergency[aria-selected="true"] {
 
 @media (max-width: 799.98px),
   (orientation: landscape) and (max-height: 499.98px) and (pointer: coarse) {
+  .history {
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding-top: calc(0.75rem + var(--safe-top));
+    border-radius: 0;
+  }
+
   .legend {
     top: 0.5rem;
     bottom: auto;
@@ -822,12 +1075,11 @@ tbody tr.emergency[aria-selected="true"] {
   }
 
   .count {
-    text-align: center;
+    flex-direction: column;
+    justify-content: center;
+    gap: 0;
+    padding: 0 0.25rem;
     line-height: 1.1;
-  }
-
-  .count strong {
-    display: block;
   }
 }
 

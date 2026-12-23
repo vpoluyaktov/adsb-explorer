@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/cookiejar"
 	"os"
@@ -46,7 +47,7 @@ func command(t *testing.T, dir string, args ...string) *exec.Cmd {
 	if err := os.WriteFile(filepath.Join(bin, "systemctl"), []byte(fake), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	cmd.Env = append(os.Environ(), runMain+"=1", "PATH="+bin)
+	cmd.Env = append(os.Environ(), runMain+"=1", "PATH="+bin, "HTTPS_PROXY=http://127.0.0.1:1")
 	return cmd
 }
 
@@ -100,7 +101,7 @@ func TestLifecycle(t *testing.T) {
 	now := strconv.FormatInt(time.Now().Add(20*time.Second).Unix(), 10)
 	write(t, input, `{"now":`+now+`,"aircraft":[{"hex":"a1","seen":1}]}`)
 	write(t, filepath.Join(dir, "config.json"),
-		`{"listen":"127.0.0.1:0","aircraft_json":"`+input+`","data_dir":"data"}`)
+		`{"listen":"127.0.0.1:0","aircraft_json":"`+input+`","data_dir":"data","lookups":false}`)
 
 	cmd := command(t, dir)
 	stderr, err := cmd.StderrPipe()
@@ -145,6 +146,32 @@ func TestLifecycle(t *testing.T) {
 	}
 	if err := res.Body.Close(); err != nil || res.StatusCode != 200 {
 		t.Fatalf("login %d %v", res.StatusCode, err)
+	}
+
+	get := func(path string) string {
+		res, err := client.Get(base + path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, err := io.ReadAll(res.Body)
+		if err := errors.Join(err, res.Body.Close()); err != nil || res.StatusCode != 200 {
+			t.Fatalf("%s: %d %v", path, res.StatusCode, err)
+		}
+		return string(body)
+	}
+	const disabled = `{"aircraft":{"status":"disabled"},"route":{"status":"disabled"}}`
+	if got := get("/api/lookup/abc123?callsign=TEST123"); got != disabled {
+		t.Errorf("lookups false: %s", got)
+	}
+	// Recording is asynchronous.
+	for deadline := time.Now().Add(5 * time.Second); !strings.Contains(get("/api/history"), `"aircraft":1`); {
+		if time.Now().After(deadline) {
+			t.Fatalf("history not recorded: %s", get("/api/history"))
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	if info, err := os.Stat(filepath.Join(dir, "data", "history.db")); err != nil || info.Mode().Perm() != 0o600 {
+		t.Errorf("history.db: %v", err)
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -211,5 +238,40 @@ func TestLifecycle(t *testing.T) {
 	}
 	if strings.Contains(string(out), fresh) || strings.Contains(string(out), "listening") {
 		t.Errorf("reset must not log the password or serve: %s", out)
+	}
+}
+
+// A broken database must not stop live data.
+func TestStartsWithUnusableHistory(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, "data", "history.db"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	write(t, filepath.Join(dir, "config.json"), `{"listen":"127.0.0.1:0","data_dir":"data","lookups":false}`)
+	cmd := command(t, dir)
+	stderr, err := cmd.StderrPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	var logs strings.Builder
+	lines := bufio.NewScanner(stderr)
+	for lines.Scan() {
+		logs.WriteString(lines.Text() + "\n")
+		if strings.Contains(lines.Text(), "listening") {
+			if err := cmd.Process.Signal(syscall.SIGTERM); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if err := cmd.Wait(); err != nil {
+		t.Errorf("exit: %v", err)
+	}
+	for _, want := range []string{"history disabled", "listening"} {
+		if !strings.Contains(logs.String(), want) {
+			t.Errorf("no %q in:\n%s", want, logs.String())
+		}
 	}
 }

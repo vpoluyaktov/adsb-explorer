@@ -5,6 +5,7 @@ import {
   bearingDeg, distanceNm, emergencyMeaning, formatAltitude, formatDegrees, formatDistance,
   formatPosition, formatSeen, formatSignal, formatSpeed, formatText, formatVertRate, label,
 } from '../lib.js';
+import AircraftLookup from './AircraftLookup.vue';
 
 const props = defineProps({
   item: { type: Object, required: true },
@@ -43,17 +44,22 @@ const fields = computed(() => [
       Squawk {{ formatText(item.squawk) }}: {{ emergencyMeaning(item) || item.emergency }}
     </p>
     <p v-if="status" class="details-status" role="status">{{ status }}</p>
-    <dl class="tiles">
-      <div v-for="[name, value] in tiles" :key="name">
-        <dt>{{ name }}</dt>
-        <dd>{{ value }}</dd>
+    <div class="details-body">
+      <AircraftLookup :item="item" />
+      <div>
+        <dl class="tiles">
+          <div v-for="[name, value] in tiles" :key="name">
+            <dt>{{ name }}</dt>
+            <dd>{{ value }}</dd>
+          </div>
+        </dl>
+        <dl class="fields">
+          <template v-for="[name, value] in fields" :key="name">
+            <dt>{{ name }}</dt>
+            <dd>{{ value }}</dd>
+          </template>
+        </dl>
       </div>
-    </dl>
-    <dl class="fields">
-      <template v-for="[name, value] in fields" :key="name">
-        <dt>{{ name }}</dt>
-        <dd>{{ value }}</dd>
-      </template>
-    </dl>
+    </div>
   </section>
 </template>

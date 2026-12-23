@@ -2,16 +2,23 @@
 import L from 'leaflet';
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { EMERGENCY_COLOR, aircraftColor, trailSegments } from '../altitude.js';
-import { formatAltitude, formatSpeed, hasPosition, label } from '../lib.js';
+import {
+  circleBounds, fitRadiusNm, formatAltitude, formatSpeed, hasPosition, label, visibleTrails,
+} from '../lib.js';
 
 const props = defineProps({
   view: { type: Object, required: true },
   selected: { type: String, default: undefined },
   inset: { type: Number, default: 0 },
+  farthestNm: { type: Number, default: undefined },
+  // Height at the bottom that auto-zoom keeps clear.
+  covered: { type: Number, default: 0 },
 });
 const emit = defineEmits(['select']);
 
-const RING_RADII_NM = [25, 50, 100, 150];
+const RING_RADII_NM = [5, 10, 25, 50, 100, 150];
+// A ring smaller than this on screen has no room for its label.
+const MIN_LABEL_RADIUS_PX = 24;
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const PLANE_PATH = 'M0-11 2-8V-3L11 3V5L2 2V7L5 9.5V11L0 9.5-5 11V9.5L-2 7V2L-11 5V3L-2-3V-8Z';
 const DOT_PATH = 'M0-6A6 6 0 1 1 0 6A6 6 0 1 1 0-6Z';
@@ -24,6 +31,9 @@ let renderer;
 let rings;
 let observer;
 let ringsKey = '';
+let ringLabels = [];
+let fitKey = '';
+let moving = false;
 let userMoved = false;
 let centeredOnReceiver = false;
 let fittedToAircraft = false;
@@ -83,7 +93,8 @@ function drawTrail(group, points, selected, emergency) {
 }
 
 function renderTrails() {
-  const { trails, aircraft } = props.view;
+  const { aircraft } = props.view;
+  const trails = visibleTrails(props.view.trails, aircraft);
   const emergencies = new Set(aircraft.filter((item) => item.emergency).map((item) => item.hex));
   for (const [hex, points] of trails) {
     if (!trailLayers.has(hex)) trailLayers.set(hex, { group: L.layerGroup().addTo(map), key: '' });
@@ -111,6 +122,7 @@ function renderRings() {
   if (key === ringsKey) return;
   ringsKey = key;
   rings.clearLayers();
+  ringLabels = [];
   if (!receiver) return;
   const center = [receiver.lat, receiver.lon];
   for (const radius of RING_RADII_NM) {
@@ -122,29 +134,67 @@ function renderRings() {
     const text = document.createElement('span');
     text.textContent = `${radius} nm`;
     const north = receiver.lat + (meters / 6371000) * (180 / Math.PI);
-    L.marker([north, receiver.lon], {
+    const marker = L.marker([north, receiver.lon], {
       icon: L.divIcon({ html: text, className: 'ring-label', iconSize: [52, 18] }),
       interactive: false,
       keyboard: false,
     }).addTo(rings);
+    ringLabels.push({ marker, meters });
   }
   L.circleMarker(center, {
     radius: 7, color: '#ffffff', weight: 3, fillColor: '#d6336c', fillOpacity: 1, interactive: false,
   }).addTo(rings);
+  showRingLabels();
 }
 
-// Centres once, and never after the user has touched the map.
+function showRingLabels() {
+  const { receiver } = props.view;
+  if (!receiver) return;
+  // Web Mercator ground resolution at the receiver.
+  const metersPerPixel = (40075016.7 * Math.cos((receiver.lat * Math.PI) / 180))
+    / (256 * 2 ** map.getZoom());
+  for (const { marker, meters } of ringLabels) {
+    marker.setOpacity(meters / metersPerPixel < MIN_LABEL_RADIUS_PX ? 0 : 1);
+  }
+}
+
+// Marks a move as ours, so that it does not count as the user's.
+function move(change) {
+  moving = true;
+  change();
+  moving = false;
+}
+
+// Fits the record distance, again whenever it or the free space changes.
+function fitRecord(receiver, radius) {
+  const size = map.getSize();
+  const key = `${receiver.lat},${receiver.lon},${radius},${props.covered},${size.x},${size.y}`;
+  if (key === fitKey || !size.x || !size.y) return;
+  fitKey = key;
+  move(() => map.fitBounds(circleBounds(receiver, radius), {
+    paddingTopLeft: [12, props.covered ? 32 : 12],
+    paddingBottomRight: [12, props.covered + 12],
+    animate: false,
+  }));
+}
+
+// Never moves the map after the user has panned or zoomed it.
 function centerMap() {
   if (userMoved) return;
   const { receiver } = props.view;
-  if (receiver) {
+  const radius = fitRadiusNm(props.farthestNm);
+  if (receiver && radius) {
+    fitRecord(receiver, radius);
+  } else if (receiver) {
     if (!centeredOnReceiver) {
-      map.setView([receiver.lat, receiver.lon], 8);
+      move(() => map.setView([receiver.lat, receiver.lon], 8, { animate: false }));
       centeredOnReceiver = true;
     }
   } else if (!fittedToAircraft && markers.size > 0) {
     const points = Array.from(markers.values(), ({ marker }) => marker.getLatLng());
-    map.fitBounds(L.latLngBounds(points), { maxZoom: 9, padding: [30, 30] });
+    move(() => map.fitBounds(L.latLngBounds(points), {
+      maxZoom: 9, padding: [30, 30], animate: false,
+    }));
     fittedToAircraft = true;
   }
 }
@@ -156,11 +206,13 @@ function render() {
   centerMap();
 }
 
-const touched = () => { userMoved = true; };
+const touched = () => { if (!moving) userMoved = true; };
+// Arrow keys pan without a drag; zoom keys are caught by zoomstart.
+const pressed = (event) => { if (event.key.startsWith('Arrow')) userMoved = true; };
 const applyInset = () => container.value.style.setProperty('--inset', `${props.inset}px`);
 
 onMounted(() => {
-  map = L.map(container.value, { zoomControl: false }).setView([0, 0], 2);
+  map = L.map(container.value, { zoomControl: false, zoomSnap: 0.25 }).setView([0, 0], 2);
   L.control.zoom({ position: 'topright' }).addTo(map);
   L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
     maxZoom: 19,
@@ -168,10 +220,13 @@ onMounted(() => {
   }).addTo(map);
   renderer = L.canvas({ padding: 0.5 });
   rings = L.layerGroup().addTo(map);
-  for (const type of ['pointerdown', 'wheel', 'keydown']) {
-    container.value.addEventListener(type, touched, { passive: true });
-  }
-  observer = new ResizeObserver(() => map.invalidateSize());
+  map.on('dragstart zoomstart', touched);
+  map.on('zoomend', showRingLabels);
+  container.value.addEventListener('keydown', pressed);
+  observer = new ResizeObserver(() => {
+    map.invalidateSize();
+    centerMap();
+  });
   observer.observe(container.value);
   applyInset();
   render();
@@ -181,6 +236,7 @@ onBeforeUnmount(() => {
   map.remove();
 });
 watch(() => [props.view, props.selected], render);
+watch(() => [props.farthestNm, props.covered], centerMap);
 watch(() => props.inset, applyInset);
 </script>
 

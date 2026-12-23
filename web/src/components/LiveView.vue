@@ -1,6 +1,7 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
 import { logout } from '../api.js';
+import { useFarthest } from '../composables/useFarthest.js';
 import { useFeed } from '../composables/useFeed.js';
 import { useMediaQuery } from '../composables/useMediaQuery.js';
 import { decoderNotice } from '../decoder.js';
@@ -11,7 +12,9 @@ import AircraftTable from './AircraftTable.vue';
 import AltitudeLegend from './AltitudeLegend.vue';
 import BottomSheet from './BottomSheet.vue';
 import DecoderControl from './DecoderControl.vue';
+import HistoryView from './HistoryView.vue';
 import MapView from './MapView.vue';
+import SidePanel from './SidePanel.vue';
 
 // Narrow screens, and phones on their side.
 const PHONE_QUERY = '(max-width: 799.98px), '
@@ -20,14 +23,19 @@ const PHONE_QUERY = '(max-width: 799.98px), '
 const emit = defineEmits(['signed-out']);
 const { view, trailNotice } = useFeed(() => emit('signed-out'));
 const isPhone = useMediaQuery(PHONE_QUERY);
+const farthestNm = useFarthest();
 
 const userSort = ref();
 const selectedHex = ref();
 const selectedLast = ref();
 const sheetStop = ref('peek');
 const sheetHeight = ref(0);
+const sheetPeek = ref(0);
 const logoutError = ref('');
 const controlError = ref('');
+const historyOpen = ref(false);
+// The desktop pane starts open only where it leaves room for the other two.
+const historyExpanded = ref(window.innerHeight >= 900);
 
 const sort = computed(() => userSort.value || defaultSort(view.value.receiver));
 const sorted = computed(() => sortAircraft(view.value.aircraft, sort.value, view.value.receiver));
@@ -52,6 +60,11 @@ function select(hex) {
   selectedLast.value = view.value.aircraft.find((item) => item.hex === hex);
   selectedHex.value = hex;
   if (hex && sheetStop.value === 'peek') sheetStop.value = 'half';
+}
+
+function showHistory() {
+  if (isPhone.value) historyOpen.value = true;
+  else historyExpanded.value = true;
 }
 
 function changeSort(key) {
@@ -95,7 +108,17 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown));
       <span class="pill" :class="live ? 'good' : 'bad'" role="status">
         <span class="dot" aria-hidden="true"></span>{{ connectionText }}
       </span>
-      <span class="count"><strong>{{ live ? view.aircraft.length : '–' }}</strong> aircraft</span>
+      <button type="button" class="count" :aria-haspopup="isPhone ? 'dialog' : undefined"
+        :aria-label="`${live ? view.aircraft.length : 'Unknown number of'} aircraft. Open history`"
+        @click="showHistory">
+        <span class="count-number">
+          <strong>{{ live ? view.aircraft.length : '–' }}</strong>
+          <svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true">
+            <path fill="currentColor" d="M0 6h3v6H0zM4.5 0h3v12h-3zM9 3h3v9H9z" />
+          </svg>
+        </span>
+        <span>aircraft</span>
+      </button>
       <div class="actions">
         <DecoderControl :decoder="view.decoder" @failed="controlError = $event"
           @signed-out="emit('signed-out')" />
@@ -117,22 +140,29 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown));
 
     <main class="stage">
       <div class="map-area">
-        <MapView :view="view" :selected="selectedHex" :inset="isPhone ? sheetHeight : 0" @select="select" />
+        <MapView :view="view" :selected="selectedHex" :inset="isPhone ? sheetHeight : 0"
+          :farthest-nm="farthestNm" :covered="isPhone ? sheetPeek : 0" @select="select" />
         <AltitudeLegend />
-        <AircraftDetails v-if="!isPhone && selected" class="floating" :item="selected"
-          :receiver="view.receiver" :status="lost" @close="close" />
       </div>
 
-      <BottomSheet v-if="isPhone" v-model:stop="sheetStop" :page="selectedHex" @resize="sheetHeight = $event">
+      <BottomSheet v-if="isPhone" v-model:stop="sheetStop" :page="selectedHex" @resize="sheetHeight = $event"
+        @peek="sheetPeek = $event">
         <AircraftDetails v-if="selected" :item="selected" :receiver="view.receiver"
           :status="lost" @close="close" />
         <AircraftCards v-show="!selected" :aircraft="sorted" :receiver="view.receiver"
           :sort="sort" :selected="selectedHex" @select="select" @sort="changeSort" />
       </BottomSheet>
-      <aside v-else class="panel">
-        <AircraftTable :aircraft="sorted" :receiver="view.receiver" :sort="sort"
-          :selected="selectedHex" @select="select" @sort="changeSort" />
-      </aside>
+      <SidePanel v-else v-model:history-open="historyExpanded" :selected="selectedHex"
+        @signed-out="emit('signed-out')">
+        <template #list>
+          <AircraftTable :aircraft="sorted" :receiver="view.receiver" :sort="sort"
+            :selected="selectedHex" @select="select" @sort="changeSort" />
+        </template>
+        <template v-if="selected" #details>
+          <AircraftDetails :item="selected" :receiver="view.receiver" :status="lost" @close="close" />
+        </template>
+      </SidePanel>
     </main>
+    <HistoryView v-if="isPhone && historyOpen" @close="historyOpen = false" @signed-out="emit('signed-out')" />
   </div>
 </template>

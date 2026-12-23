@@ -43,6 +43,8 @@ type Config struct {
 	DataDir        string    `json:"data_dir"`
 	Location       *Location `json:"location"`
 	AllowedOrigins []string  `json:"allowed_origins"`
+	// Lookups enables adsbdb lookups.
+	Lookups bool `json:"lookups"`
 }
 
 // Default returns the configuration used for omitted fields.
@@ -52,6 +54,7 @@ func Default() Config {
 		AircraftJSON:   "/run/adsb-decoder/aircraft.json",
 		DataDir:        "data",
 		AllowedOrigins: []string{},
+		Lookups:        true,
 	}
 }
 

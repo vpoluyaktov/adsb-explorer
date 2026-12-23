@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"syscall"
 	"time"
 
@@ -18,6 +19,8 @@ import (
 	"adsb-explorer/internal/config"
 	"adsb-explorer/internal/decoder"
 	"adsb-explorer/internal/feed"
+	"adsb-explorer/internal/history"
+	"adsb-explorer/internal/lookup"
 	"adsb-explorer/internal/server"
 	"adsb-explorer/web"
 )
@@ -69,13 +72,44 @@ func run() error {
 		Location:     cfg.Location,
 		DecoderState: monitor.State,
 	})
-	handler, err := server.New(server.Options{
+	options := server.Options{
 		Auth:           authService,
 		Feed:           aircraftFeed,
 		Web:            web.FS,
 		Decoder:        monitor,
 		AllowedOrigins: cfg.AllowedOrigins,
-	})
+	}
+
+	lookups := lookup.Options{}
+	if cfg.Lookups {
+		lookups.Provider = lookup.NewClient("", nil)
+	}
+	// A broken database must not stop live data.
+	store, err := history.Open(ctx, filepath.Join(cfg.DataDir, history.FileName), history.Options{Location: cfg.Location})
+	if err != nil {
+		slog.Error("history disabled", "error", err)
+	} else {
+		options.History = store
+		lookups.Cache = store
+		updates, unsubscribe := aircraftFeed.Subscribe()
+		recordCtx, stopRecording := context.WithCancel(ctx)
+		recorded := make(chan struct{})
+		go func() {
+			defer close(recorded)
+			store.Run(recordCtx, updates)
+		}()
+		defer func() {
+			stopRecording()
+			<-recorded
+			unsubscribe()
+			if err := store.Close(); err != nil {
+				slog.Error("close history", "error", err)
+			}
+		}()
+	}
+	options.Lookup = lookup.NewService(lookups)
+
+	handler, err := server.New(options)
 	if err != nil {
 		return err
 	}

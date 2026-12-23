@@ -9,7 +9,7 @@ const props = defineProps({
   // The aircraft shown in detail, or empty for the list.
   page: { type: String, default: '' },
 });
-const emit = defineEmits(['update:stop', 'resize']);
+const emit = defineEmits(['update:stop', 'resize', 'peek']);
 
 const root = ref();
 const probe = ref();
@@ -26,6 +26,7 @@ const heights = computed(() => stopHeights(available.value, safeBottom.value));
 const height = computed(() => dragHeight.value ?? heights.value[props.stop]);
 // The map controls stay where the sheet rests, not where a finger is.
 watch(() => heights.value[props.stop], (value) => emit('resize', value));
+watch(() => heights.value.peek, (value) => emit('peek', value));
 // Details and list share one scroller.
 watch(() => props.stop, (stop) => { if (stop === 'peek') content.value.scrollTop = 0; });
 
