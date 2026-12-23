@@ -1,0 +1,15 @@
+# Local configuration and state
+/config.json
+/data/
+*.db
+*.db-shm
+*.db-wal
+auth.json
+initial-password.txt
+.env
+
+# Build output
+/bin/
+/adsb-explorer
+*.test
+*.out
