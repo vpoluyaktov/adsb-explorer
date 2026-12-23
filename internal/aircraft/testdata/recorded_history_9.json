@@ -1,0 +1,10 @@
+{ "now" : 1767268771.4,
+  "messages" : 3709,
+  "aircraft" : [
+    {"hex":"f00001","squawk":"1000","flight":"TST101  ","lat":62.510618,"lon":171.388560,"nucp":7,"seen_pos":0.9,"altitude":3850,"vert_rate":-64,"track":214,"speed":157,"category":"A3","mlat":[],"tisb":[],"messages":681,"seen":0.0,"rssi":-23.3},
+    {"hex":"f00002","squawk":"1001","flight":"TST102  ","lat":62.307199,"lon":171.329827,"nucp":7,"seen_pos":2.5,"altitude":31700,"vert_rate":1024,"track":162,"speed":456,"category":"A3","mlat":[],"tisb":[],"messages":692,"seen":0.2,"rssi":-25.6},
+    {"hex":"f00003","mlat":[],"tisb":[],"messages":383,"seen":128.2,"rssi":-31.4},
+    {"hex":"000000","mlat":[],"tisb":[],"messages":2,"seen":195.9,"rssi":-44.2},
+    {"hex":"f00004","squawk":"1002","flight":"TST103  ","lat":62.439172,"lon":171.374321,"nucp":7,"seen_pos":1.1,"altitude":4550,"vert_rate":-768,"track":180,"speed":141,"category":"A3","mlat":[],"tisb":[],"messages":1951,"seen":0.1,"rssi":-19.2}
+  ]
+}

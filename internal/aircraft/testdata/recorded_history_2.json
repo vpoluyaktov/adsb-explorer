@@ -1,0 +1,7 @@
+{ "now" : 1767268561.2,
+  "messages" : 263,
+  "aircraft" : [
+    {"hex":"f00003","squawk":"1003","flight":"TST104  ","lat":62.399358,"lon":171.295387,"nucp":7,"seen_pos":0.0,"altitude":3925,"vert_rate":-704,"track":85,"speed":216,"category":"A3","mlat":[],"tisb":[],"messages":71,"seen":0.0,"rssi":-26.8},
+    {"hex":"f00004","squawk":"1002","flight":"TST103  ","lat":62.556519,"lon":171.446520,"nucp":7,"seen_pos":2.8,"altitude":4850,"vert_rate":0,"track":277,"speed":183,"category":"A3","mlat":[],"tisb":[],"messages":191,"seen":0.9,"rssi":-29.8}
+  ]
+}

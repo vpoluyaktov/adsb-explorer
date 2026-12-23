@@ -1,0 +1,7 @@
+{ "now" : 1767268800,
+  "aircraft" : [
+    {"hex":"e07700","squawk":"7700","flight":"EMG7700 ","altitude":1000,"seen":1},
+    {"hex":"e07500","squawk":"7500","seen":1},
+    {"hex":"e07600","squawk":"7600","seen":1}
+  ]
+}

@@ -1,0 +1,194 @@
+package main
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/http/cookiejar"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"strconv"
+	"strings"
+	"syscall"
+	"testing"
+	"time"
+
+	"github.com/coder/websocket"
+)
+
+// The test binary doubles as the application when this variable is set.
+const runMain = "ADSB_EXPLORER_TEST_RUN_MAIN"
+
+func TestMain(m *testing.M) {
+	if os.Getenv(runMain) == "1" {
+		main()
+		os.Exit(0)
+	}
+	os.Exit(m.Run())
+}
+
+func command(t *testing.T, dir string, args ...string) *exec.Cmd {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	t.Cleanup(cancel)
+	cmd := exec.CommandContext(ctx, os.Args[0], args...)
+	cmd.Dir = dir
+	cmd.Env = append(os.Environ(), runMain+"=1")
+	return cmd
+}
+
+func write(t *testing.T, path, content string) {
+	t.Helper()
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func read(t *testing.T, path string) string {
+	t.Helper()
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return strings.TrimSpace(string(b))
+}
+
+func TestStartupErrors(t *testing.T) {
+	tests := map[string]struct {
+		config string
+		args   []string
+	}{
+		"explicit config missing": {"", []string{"-config", "nope.json"}},
+		"unknown field":           {`{"nope":1}`, nil},
+		"malformed":               {`{`, nil},
+		"bad coordinates":         {`{"location":{"lat":91,"lon":0}}`, nil},
+		"stray argument":          {"", []string{"extra"}},
+		"bad listen":              {`{"listen":"256.0.0.1:x"}`, nil},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			if tt.config != "" {
+				write(t, filepath.Join(dir, "config.json"), tt.config)
+			}
+			out, err := command(t, dir, tt.args...).CombinedOutput()
+			var exit *exec.ExitError
+			if !errors.As(err, &exit) || exit.ExitCode() != 1 {
+				t.Errorf("err = %v, output %s", err, out)
+			}
+		})
+	}
+}
+
+// First start, log in, stream over a WebSocket, shut down with it open, reset.
+func TestLifecycle(t *testing.T) {
+	dir := t.TempDir()
+	input := filepath.Join(dir, "aircraft.json")
+	now := strconv.FormatInt(time.Now().Add(20*time.Second).Unix(), 10)
+	write(t, input, `{"now":`+now+`,"aircraft":[{"hex":"a1","seen":1}]}`)
+	write(t, filepath.Join(dir, "config.json"),
+		`{"listen":"127.0.0.1:0","aircraft_json":"`+input+`","data_dir":"data"}`)
+
+	cmd := command(t, dir)
+	stderr, err := cmd.StderrPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	var logs strings.Builder
+	lines := bufio.NewScanner(stderr)
+	address := ""
+	listening := regexp.MustCompile(`listening.*address=(\S+)`)
+	for address == "" && lines.Scan() {
+		logs.WriteString(lines.Text() + "\n")
+		if m := listening.FindStringSubmatch(lines.Text()); m != nil {
+			address = m[1]
+		}
+	}
+	if address == "" {
+		t.Fatalf("never listened:\n%s", logs.String())
+	}
+	drained := make(chan struct{})
+	go func() {
+		defer close(drained)
+		for lines.Scan() {
+			logs.WriteString(lines.Text() + "\n")
+		}
+	}()
+
+	password := read(t, filepath.Join(dir, "data", "initial-password.txt"))
+	jar, err := cookiejar.New(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := &http.Client{Jar: jar, Timeout: 10 * time.Second}
+	base := "http://" + address
+	res, err := client.Post(base+"/api/login", "application/json",
+		strings.NewReader(`{"username":"admin","password":"`+password+`"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := res.Body.Close(); err != nil || res.StatusCode != 200 {
+		t.Fatalf("login %d %v", res.StatusCode, err)
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	conn, _, err := websocket.Dial(ctx, base+"/ws", &websocket.DialOptions{HTTPClient: &http.Client{Jar: jar}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for {
+		_, data, err := conn.Read(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var snap struct {
+			Decoder  struct{ OK bool }
+			Aircraft []struct{ Hex string }
+		}
+		if err := json.Unmarshal(data, &snap); err != nil {
+			t.Fatal(err)
+		}
+		if snap.Decoder.OK && len(snap.Aircraft) == 1 {
+			break
+		}
+	}
+
+	if err := cmd.Process.Signal(syscall.SIGTERM); err != nil {
+		t.Fatal(err)
+	}
+	for {
+		if _, _, err := conn.Read(ctx); err != nil {
+			if got := websocket.CloseStatus(err); got != websocket.StatusGoingAway {
+				t.Errorf("close status %v (%v)", got, err)
+			}
+			break
+		}
+	}
+	<-drained
+	if err := cmd.Wait(); err != nil {
+		t.Errorf("exit: %v\n%s", err, logs.String())
+	}
+	if strings.Contains(logs.String(), password) {
+		t.Error("password was logged")
+	}
+
+	out, err := command(t, dir, "-reset-password").CombinedOutput()
+	if err != nil {
+		t.Fatalf("reset: %v %s", err, out)
+	}
+	fresh := read(t, filepath.Join(dir, "data", "initial-password.txt"))
+	if fresh == password || len(fresh) != 20 {
+		t.Error("password not replaced")
+	}
+	if strings.Contains(string(out), fresh) || strings.Contains(string(out), "listening") {
+		t.Errorf("reset must not log the password or serve: %s", out)
+	}
+}

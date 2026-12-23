@@ -1,0 +1,177 @@
+// Package feed polls a decoder source and fans snapshots out to subscribers.
+package feed
+
+import (
+	"context"
+	"log/slog"
+	"sync"
+	"time"
+
+	"adsb-explorer/internal/aircraft"
+	"adsb-explorer/internal/config"
+)
+
+const (
+	// DefaultInterval is the polling period.
+	DefaultInterval = time.Second
+	// StaleAfter is the frame age beyond which the decoder is considered down.
+	StaleAfter = 10 * time.Second
+)
+
+// Source provides decoder frames.
+type Source interface {
+	Read(ctx context.Context) (aircraft.Frame, error)
+}
+
+// DecoderStatus reports whether decoder data is usable.
+type DecoderStatus struct {
+	OK    bool   `json:"ok"`
+	Error string `json:"error"`
+}
+
+// Snapshot is the state sent to clients. It must be treated as read-only.
+type Snapshot struct {
+	Now      time.Time           `json:"now"`
+	Decoder  DecoderStatus       `json:"decoder"`
+	Location *config.Location    `json:"location,omitempty"`
+	Aircraft []aircraft.Aircraft `json:"aircraft"`
+}
+
+// Options configures a Feed. All fields are optional.
+type Options struct {
+	Clock    func() time.Time
+	Location *config.Location
+	Logger   *slog.Logger
+	Interval time.Duration
+}
+
+// Feed keeps the latest snapshot.
+type Feed struct {
+	src      Source
+	clock    func() time.Time
+	location *config.Location
+	log      *slog.Logger
+	interval time.Duration
+
+	mu     sync.Mutex
+	latest Snapshot
+	polled bool
+	subs   map[chan Snapshot]struct{}
+}
+
+// New returns a Feed reading from src.
+func New(src Source, opts Options) *Feed {
+	if opts.Clock == nil {
+		opts.Clock = time.Now
+	}
+	if opts.Logger == nil {
+		opts.Logger = slog.Default()
+	}
+	if opts.Interval <= 0 {
+		opts.Interval = DefaultInterval
+	}
+	f := &Feed{
+		src:      src,
+		clock:    opts.Clock,
+		location: opts.Location,
+		log:      opts.Logger,
+		interval: opts.Interval,
+		subs:     make(map[chan Snapshot]struct{}),
+	}
+	f.latest = f.down(f.clock(), "no data yet")
+	return f
+}
+
+// Run polls until ctx is cancelled.
+func (f *Feed) Run(ctx context.Context) {
+	ticker := time.NewTicker(f.interval)
+	defer ticker.Stop()
+	for {
+		f.Poll(ctx)
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
+	}
+}
+
+// Poll reads the source once and publishes the resulting snapshot.
+func (f *Feed) Poll(ctx context.Context) {
+	frame, err := f.src.Read(ctx)
+	if ctx.Err() != nil {
+		return
+	}
+	now := f.clock()
+
+	var snap Snapshot
+	switch {
+	case err != nil:
+		snap = f.down(now, err.Error())
+	case now.Sub(frame.Now) > StaleAfter:
+		snap = f.down(now, "decoder data is stale")
+	default:
+		snap = f.down(now, "")
+		snap.Decoder.OK = true
+		if frame.Aircraft != nil {
+			snap.Aircraft = frame.Aircraft
+		}
+	}
+	f.publish(snap)
+}
+
+func (f *Feed) down(now time.Time, reason string) Snapshot {
+	return Snapshot{
+		Now:      now.UTC().Truncate(time.Second),
+		Decoder:  DecoderStatus{Error: reason},
+		Location: f.location,
+		Aircraft: []aircraft.Aircraft{},
+	}
+}
+
+func (f *Feed) publish(snap Snapshot) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+
+	if !f.polled || f.latest.Decoder.OK != snap.Decoder.OK {
+		if snap.Decoder.OK {
+			f.log.Info("decoder data available")
+		} else {
+			f.log.Warn("decoder data unavailable", "reason", snap.Decoder.Error)
+		}
+	}
+	f.polled = true
+	f.latest = snap
+
+	for ch := range f.subs {
+		// Replace an unread snapshot so slow subscribers never block.
+		select {
+		case <-ch:
+		default:
+		}
+		ch <- snap
+	}
+}
+
+// Snapshot returns the latest snapshot.
+func (f *Feed) Snapshot() Snapshot {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.latest
+}
+
+// Subscribe returns a channel holding the latest snapshot and then receiving
+// each new one, and a function that ends the subscription. The channel is never
+// closed.
+func (f *Feed) Subscribe() (<-chan Snapshot, func()) {
+	ch := make(chan Snapshot, 1)
+	f.mu.Lock()
+	ch <- f.latest
+	f.subs[ch] = struct{}{}
+	f.mu.Unlock()
+	return ch, func() {
+		f.mu.Lock()
+		delete(f.subs, ch)
+		f.mu.Unlock()
+	}
+}

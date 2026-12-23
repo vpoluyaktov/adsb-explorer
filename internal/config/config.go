@@ -1,0 +1,106 @@
+// Package config loads the JSON configuration file.
+package config
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+)
+
+// DefaultPath is the config file used when -config is not given.
+const DefaultPath = "config.json"
+
+// Location is the receiver position.
+type Location struct {
+	Lat float64 `json:"lat"`
+	Lon float64 `json:"lon"`
+}
+
+// UnmarshalJSON requires both coordinates and rejects unknown fields.
+func (l *Location) UnmarshalJSON(data []byte) error {
+	var raw struct {
+		Lat *float64 `json:"lat"`
+		Lon *float64 `json:"lon"`
+	}
+	if err := decodeStrict(data, &raw); err != nil {
+		return fmt.Errorf("location: %w", err)
+	}
+	if raw.Lat == nil || raw.Lon == nil {
+		return errors.New("location requires both lat and lon")
+	}
+	l.Lat, l.Lon = *raw.Lat, *raw.Lon
+	return nil
+}
+
+// Config is the application configuration.
+type Config struct {
+	Listen         string    `json:"listen"`
+	AircraftJSON   string    `json:"aircraft_json"`
+	DataDir        string    `json:"data_dir"`
+	Location       *Location `json:"location"`
+	AllowedOrigins []string  `json:"allowed_origins"`
+}
+
+// Default returns the configuration used for omitted fields.
+func Default() Config {
+	return Config{
+		Listen:         "0.0.0.0:8095",
+		AircraftJSON:   "/run/adsb-decoder/aircraft.json",
+		DataDir:        "data",
+		AllowedOrigins: []string{},
+	}
+}
+
+// Load reads the config file at path. A missing file yields the defaults
+// unless the path was given explicitly.
+func Load(path string, explicit bool) (Config, error) {
+	cfg := Default()
+	data, err := os.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) && !explicit {
+		return cfg, nil
+	}
+	if err != nil {
+		return Config{}, fmt.Errorf("read config: %w", err)
+	}
+	if trimmed := bytes.TrimSpace(data); len(trimmed) == 0 || trimmed[0] != '{' {
+		return Config{}, fmt.Errorf("parse config %s: not a JSON object", path)
+	}
+	if err := decodeStrict(data, &cfg); err != nil {
+		return Config{}, fmt.Errorf("parse config %s: %w", path, err)
+	}
+	if err := cfg.validate(); err != nil {
+		return Config{}, fmt.Errorf("invalid config %s: %w", path, err)
+	}
+	return cfg, nil
+}
+
+func decodeStrict(data []byte, v any) error {
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(v); err != nil {
+		return err
+	}
+	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
+		return errors.New("unexpected data after JSON value")
+	}
+	return nil
+}
+
+func (c Config) validate() error {
+	if c.Listen == "" || c.AircraftJSON == "" || c.DataDir == "" {
+		return errors.New("listen, aircraft_json and data_dir must not be empty")
+	}
+	if l := c.Location; l != nil {
+		if l.Lat < -90 || l.Lat > 90 {
+			return fmt.Errorf("location.lat %v out of range [-90, 90]", l.Lat)
+		}
+		if l.Lon < -180 || l.Lon > 180 {
+			return fmt.Errorf("location.lon %v out of range [-180, 180]", l.Lon)
+		}
+	}
+	return nil
+}

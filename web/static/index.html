@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ADS-B Explorer</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="static/vendor/leaflet/leaflet.css">
+  <link rel="stylesheet" href="static/style.css">
+  <script src="static/vendor/leaflet/leaflet.js" defer></script>
+  <script src="static/app.js" defer></script>
+</head>
+<body class="app">
+  <header>
+    <h1>ADS-B Explorer</h1>
+    <span id="connection" class="status" role="status">Connecting…</span>
+    <span id="decoder" class="status" role="status">Decoder: unknown</span>
+    <span id="logout-error" class="error" role="alert"></span>
+    <button id="logout" type="button">Log out</button>
+  </header>
+  <main>
+    <div id="map"></div>
+    <aside>
+      <h2>Aircraft: <span id="count">–</span></h2>
+      <table>
+        <thead>
+          <tr><th>Flight / hex</th><th>Altitude</th><th>Speed</th></tr>
+        </thead>
+        <tbody id="list"></tbody>
+      </table>
+    </aside>
+  </main>
+</body>
+</html>

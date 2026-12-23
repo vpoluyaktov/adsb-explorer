@@ -1,0 +1,6 @@
+{ "now" : 1767268531.1,
+  "messages" : 24,
+  "aircraft" : [
+    {"hex":"f00004","altitude":4850,"vert_rate":0,"track":277,"speed":184,"mlat":[],"tisb":[],"messages":23,"seen":0.2,"rssi":-30.3}
+  ]
+}

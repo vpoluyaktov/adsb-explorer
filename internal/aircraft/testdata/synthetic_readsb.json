@@ -1,0 +1,7 @@
+{ "now" : 1767268800.5,
+  "messages" : 100,
+  "aircraft" : [
+    {"hex":"ABC123","type":"adsb_icao","flight":"TEST123 ","alt_baro":3850,"alt_geom":4000,"gs":156.4,"baro_rate":-640,"track":195.5,"squawk":"1200","lat":10.6,"lon":20.6,"seen_pos":0.4,"seen":0.1,"messages":927,"rssi":-18.9},
+    {"hex":"~2a0001","alt_baro":"ground","gs":0,"baro_rate":0,"track":0,"lat":0,"lon":0,"seen_pos":0,"seen":0,"messages":0,"rssi":0}
+  ]
+}
