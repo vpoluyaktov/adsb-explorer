@@ -6,16 +6,15 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"io/fs"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strings"
 	"sync"
 	"testing"
+	"testing/fstest"
 	"time"
 
 	"golang.org/x/crypto/bcrypt"
@@ -77,6 +76,32 @@ func (s *source) set(hexes ...string) {
 	s.hexes = hexes
 }
 
+const (
+	indexHTML = "<!doctype html><title>fake UI</title>"
+	assetJS   = "/assets/index-abc123.js"
+)
+
+// fakeUI mimics a built dist directory, so tests never need Node.
+func fakeUI() fstest.MapFS {
+	file := func(s string) *fstest.MapFile { return &fstest.MapFile{Data: []byte(s)} }
+	return fstest.MapFS{
+		"dist/.gitkeep":                 file(""),
+		"dist/index.html":               file(indexHTML),
+		"dist/assets/index-abc123.js":   file("js"),
+		"dist/assets/index-abc123.css":  file("css"),
+		"dist/assets/marker-abc123.png": file("png"),
+		"dist/icon.svg":                 file("svg"),
+		"dist/apple-touch-icon.png":     file("png"),
+		"dist/manifest.webmanifest":     file("{}"),
+		// Names that must not shadow application routes.
+		"dist/api/me":  file("shadow"),
+		"dist/ws":      file("shadow"),
+		"dist/healthz": file("shadow"),
+		"dist/login":   file("shadow"),
+		"secret.txt":   file("outside dist"),
+	}
+}
+
 type env struct {
 	srv      *server.Server
 	auth     *auth.Service
@@ -102,7 +127,7 @@ func newEnv(t *testing.T, modify ...func(*server.Options)) *env {
 	src := &source{clock: c}
 	f := feed.New(src, feed.Options{Clock: c.Now, Logger: quiet, Location: &config.Location{Lat: 10.5, Lon: 20.5}})
 	f.Poll(context.Background())
-	opts := server.Options{Auth: a, Feed: f, Web: web.FS, Logger: quiet, SessionCheckInterval: 5 * time.Millisecond}
+	opts := server.Options{Auth: a, Feed: f, Web: fakeUI(), Logger: quiet, SessionCheckInterval: 5 * time.Millisecond}
 	for _, m := range modify {
 		m(&opts)
 	}
@@ -156,7 +181,6 @@ func TestRoutes(t *testing.T) {
 		no  = http.StatusUnauthorized
 		bad = http.StatusMethodNotAllowed
 		nf  = http.StatusNotFound
-		see = http.StatusSeeOther
 	)
 	tests := []struct {
 		method, path string
@@ -170,7 +194,7 @@ func TestRoutes(t *testing.T) {
 		{"GET", "/api/login", bad, bad},
 		{"DELETE", "/api/login", bad, bad},
 		{"GET", "/api/logout", bad, bad},
-		{"GET", "/", see, ok},
+		{"GET", "/", ok, ok},
 		{"POST", "/", bad, bad},
 		{"GET", "/api/me", no, ok},
 		{"POST", "/api/me", bad, bad},
@@ -181,28 +205,29 @@ func TestRoutes(t *testing.T) {
 		{"POST", "/api/trails", bad, bad},
 		{"DELETE", "/api/trails", bad, bad},
 		{"GET", "/api/trails/", nf, nf},
-		{"GET", "/static/lib.js", no, ok},
+		{"GET", "/static/lib.js", nf, nf},
+		{"GET", "/api/decoder", bad, bad},
+		{"DELETE", "/api/decoder", bad, bad},
+		{"POST", "/api/decoder", no, http.StatusBadRequest},
 		{"POST", "/ws", bad, bad},
 		{"GET", "/ws", no, http.StatusUpgradeRequired},
-		{"GET", "/static/login.js", ok, ok},
-		{"GET", "/static/style.css", ok, ok},
-		{"POST", "/static/style.css", bad, bad},
-		{"GET", "/static/app.js", no, ok},
-		{"GET", "/static/index.html", no, ok},
-		{"GET", "/static/login.html", no, ok},
-		{"GET", "/static/vendor/leaflet/leaflet.js", no, ok},
-		{"GET", "/static/vendor/leaflet/images/marker-icon.png", no, ok},
-		{"GET", "/static/", no, nf},
-		{"GET", "/static/vendor", no, nf},
-		{"GET", "/static/vendor/", no, nf},
-		{"GET", "/static/missing.js", no, nf},
-		{"GET", "/static/%2e%2e%2fembed.go", no, nf},
-		{"GET", "/static/..%2f..%2fetc%2fpasswd", no, nf},
-		{"GET", "/static/login.js%2f..%2fapp.js", no, nf},
+		{"GET", "/index.html", ok, ok},
+		{"GET", assetJS, ok, ok},
+		{"HEAD", assetJS, ok, ok},
+		{"POST", assetJS, bad, bad},
+		{"GET", "/icon.svg", ok, ok},
+		{"POST", "/icon.svg", bad, bad},
+		{"GET", "/manifest.webmanifest", ok, ok},
+		{"GET", "/assets/", nf, nf},
+		{"GET", "/assets/missing.js", nf, nf},
+		{"GET", "/assets/%2e%2e%2f%2e%2e%2fsecret.txt", nf, nf},
+		{"GET", "/assets/..%2f..%2fsecret.txt", nf, nf},
+		{"GET", "/secret.txt", nf, nf},
+		{"GET", "/.gitkeep", nf, nf},
+		{"GET", "/static/app.js", nf, nf},
+		{"GET", "/static/login.js", nf, nf},
 		{"GET", "/nope", nf, nf},
 		{"GET", "/api/nope", nf, nf},
-		// {$} matches only the root.
-		{"GET", "/index.html", nf, nf},
 	}
 	for _, tt := range tests {
 		t.Run(tt.method+" "+tt.path, func(t *testing.T) {
@@ -229,7 +254,7 @@ func TestResponses(t *testing.T) {
 		{"bad cookie", e.do("GET", "/api/me", "", &http.Cookie{Name: server.CookieName, Value: "x"}), `{"error":"unauthorized"}`},
 		{"me", e.do("GET", "/api/me", "", cookie), `{"username":"admin","role":"admin"}`},
 		{"snapshot", e.do("GET", "/api/snapshot", "", cookie),
-			`{"now":"2026-01-01T12:00:00Z","decoder":{"ok":true,"error":""},"location":{"lat":10.5,"lon":20.5},"aircraft":[]}`},
+			`{"now":"2026-01-01T12:00:00Z","decoder":{"ok":true,"error":"","state":"unknown"},"location":{"lat":10.5,"lon":20.5},"aircraft":[]}`},
 	}
 	for _, tt := range tests {
 		if got := tt.w.Body.String(); got != tt.want {
@@ -239,14 +264,11 @@ func TestResponses(t *testing.T) {
 			t.Errorf("%s: Content-Type %q", tt.name, ct)
 		}
 	}
-	if got := e.do("GET", "/", "", nil).Header().Get("Location"); got != "/login" {
-		t.Errorf("Location = %q", got)
-	}
 }
 
 func TestSecurityHeaders(t *testing.T) {
 	e := newEnv(t)
-	for _, path := range []string{"/", "/login", "/static/style.css", "/api/me", "/nope"} {
+	for _, path := range []string{"/", "/login", assetJS, "/icon.svg", "/api/me", "/nope"} {
 		h := e.do("GET", path, "", nil).Header()
 		if got := h.Get("Content-Security-Policy"); got != "default-src 'self'; img-src 'self' data: https://tile.openstreetmap.org; connect-src 'self'" {
 			t.Errorf("%s CSP = %q", path, got)
@@ -257,49 +279,76 @@ func TestSecurityHeaders(t *testing.T) {
 	}
 }
 
-// The login page is shown to anonymous users, so everything it loads must be public.
-func TestLoginPageAssetsArePublic(t *testing.T) {
+func TestUIFiles(t *testing.T) {
 	e := newEnv(t)
-	page := e.do("GET", "/login", "", nil).Body.String()
-	refs := regexp.MustCompile(`(?:src|href)="([^"]*)"`).FindAllStringSubmatch(page, -1)
-	checked := 0
-	for _, m := range refs {
-		if strings.HasPrefix(m[1], "data:") {
-			continue
+	const immutable = "public, max-age=31536000, immutable"
+	tests := []struct{ path, body, contentType, cache string }{
+		{"/", indexHTML, "text/html; charset=utf-8", "no-cache"},
+		{"/login", indexHTML, "text/html; charset=utf-8", "no-cache"},
+		{"/index.html", indexHTML, "text/html; charset=utf-8", "no-cache"},
+		{assetJS, "js", "text/javascript; charset=utf-8", immutable},
+		{"/assets/index-abc123.css", "css", "text/css; charset=utf-8", immutable},
+		{"/assets/marker-abc123.png", "png", "image/png", immutable},
+		{"/icon.svg", "svg", "image/svg+xml", "no-cache"},
+		{"/apple-touch-icon.png", "png", "image/png", "no-cache"},
+		{"/manifest.webmanifest", "{}", "application/manifest+json", "no-cache"},
+	}
+	for _, tt := range tests {
+		w := e.do("GET", tt.path, "", nil)
+		if w.Code != 200 || w.Body.String() != tt.body {
+			t.Errorf("%s: %d %q", tt.path, w.Code, w.Body)
 		}
-		checked++
-		if code := e.do("GET", "/"+m[1], "", nil).Code; code != http.StatusOK {
-			t.Errorf("%s = %d", m[1], code)
+		if got := w.Header().Get("Content-Type"); got != tt.contentType {
+			t.Errorf("%s: Content-Type %q", tt.path, got)
+		}
+		if got := w.Header().Get("Cache-Control"); got != tt.cache {
+			t.Errorf("%s: Cache-Control %q", tt.path, got)
 		}
 	}
-	if checked == 0 {
-		t.Fatal("no assets found")
+	if got := e.do("GET", "/assets/missing.js", "", nil).Header().Get("Cache-Control"); strings.Contains(got, "immutable") {
+		t.Errorf("a missing asset must not be cached: %q", got)
 	}
 }
 
-func TestEveryEmbeddedFileIsServed(t *testing.T) {
+func TestNoDirectoryListing(t *testing.T) {
 	e := newEnv(t)
-	cookie := e.session(t)
-	types := map[string]string{".js": "text/javascript", ".css": "text/css", ".html": "text/html", ".png": "image/png"}
-	err := fs.WalkDir(web.FS, "static", func(path string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() {
-			return err
+	for _, path := range []string{"/assets", "/assets/", "/api/"} {
+		w := e.do("GET", path, "", nil)
+		if w.Code == 200 || strings.Contains(w.Body.String(), "abc123") {
+			t.Errorf("%s: %d %q", path, w.Code, w.Body)
 		}
-		w := e.do("GET", "/"+path, "", cookie)
-		want, err := fs.ReadFile(web.FS, path)
-		if err != nil {
-			return err
-		}
-		if w.Code != http.StatusOK || w.Body.String() != string(want) {
-			t.Errorf("%s: status %d or wrong body", path, w.Code)
-		}
-		if ct, ok := types[filepath.Ext(path)]; ok && !strings.HasPrefix(w.Header().Get("Content-Type"), ct) {
-			t.Errorf("%s: Content-Type %q", path, w.Header().Get("Content-Type"))
-		}
-		return nil
-	})
-	if err != nil {
-		t.Fatal(err)
+	}
+}
+
+func TestUINotBuilt(t *testing.T) {
+	for name, ui := range map[string]fstest.MapFS{
+		"only gitkeep": {"dist/.gitkeep": &fstest.MapFile{}},
+		"empty":        {},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := newEnv(t, func(o *server.Options) { o.Web = ui })
+			for _, path := range []string{"/", "/login"} {
+				w := e.do("GET", path, "", nil)
+				if w.Code != 503 || !strings.Contains(w.Body.String(), "not built") {
+					t.Errorf("%s: %d %q", path, w.Code, w.Body)
+				}
+			}
+			for path, want := range map[string]int{
+				"/healthz": 200, "/api/me": 401, "/ws": 401, "/.gitkeep": 404, "/assets/x.js": 404,
+			} {
+				if got := e.do("GET", path, "", nil).Code; got != want {
+					t.Errorf("%s = %d, want %d", path, got, want)
+				}
+			}
+		})
+	}
+}
+
+// The embedded tree is accepted whether or not the UI has been built.
+func TestEmbeddedUI(t *testing.T) {
+	e := newEnv(t, func(o *server.Options) { o.Web = web.FS })
+	if code := e.do("GET", "/", "", nil).Code; code != 200 && code != 503 {
+		t.Errorf("/ = %d", code)
 	}
 }
 

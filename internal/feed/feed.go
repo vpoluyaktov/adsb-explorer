@@ -9,6 +9,7 @@ import (
 
 	"adsb-explorer/internal/aircraft"
 	"adsb-explorer/internal/config"
+	"adsb-explorer/internal/decoder"
 )
 
 const (
@@ -27,6 +28,8 @@ type Source interface {
 type DecoderStatus struct {
 	OK    bool   `json:"ok"`
 	Error string `json:"error"`
+	// State is the decoder service state; Error is empty when stopped.
+	State decoder.State `json:"state"`
 }
 
 // Snapshot is the state sent to clients. It must be treated as read-only.
@@ -43,6 +46,8 @@ type Options struct {
 	Location *config.Location
 	Logger   *slog.Logger
 	Interval time.Duration
+	// DecoderState reports the decoder service state; nil means unknown.
+	DecoderState func() decoder.State
 }
 
 // Feed keeps the latest snapshot.
@@ -52,6 +57,7 @@ type Feed struct {
 	location *config.Location
 	log      *slog.Logger
 	interval time.Duration
+	state    func() decoder.State
 
 	mu     sync.Mutex
 	latest Snapshot
@@ -73,12 +79,16 @@ func New(src Source, opts Options) *Feed {
 	if opts.Interval <= 0 {
 		opts.Interval = DefaultInterval
 	}
+	if opts.DecoderState == nil {
+		opts.DecoderState = func() decoder.State { return decoder.StateUnknown }
+	}
 	f := &Feed{
 		src:      src,
 		clock:    opts.Clock,
 		location: opts.Location,
 		log:      opts.Logger,
 		interval: opts.Interval,
+		state:    opts.DecoderState,
 		subs:     make(map[chan Snapshot]struct{}),
 		trails:   make(map[string][]Point),
 	}
@@ -142,9 +152,13 @@ func (f *Feed) noteSkipped(count int) {
 }
 
 func (f *Feed) down(now time.Time, reason string) Snapshot {
+	state := f.state()
+	if state == decoder.StateStopped {
+		reason = ""
+	}
 	return Snapshot{
 		Now:      now.UTC().Truncate(time.Second),
-		Decoder:  DecoderStatus{Error: reason},
+		Decoder:  DecoderStatus{Error: reason, State: state},
 		Location: f.location,
 		Aircraft: []aircraft.Aircraft{},
 	}
@@ -154,10 +168,14 @@ func (f *Feed) publish(snap Snapshot) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 
-	if !f.polled || f.latest.Decoder.OK != snap.Decoder.OK {
-		if snap.Decoder.OK {
+	stopped := func(d DecoderStatus) bool { return !d.OK && d.State == decoder.StateStopped }
+	if !f.polled || f.latest.Decoder.OK != snap.Decoder.OK || stopped(f.latest.Decoder) != stopped(snap.Decoder) {
+		switch {
+		case snap.Decoder.OK:
 			f.log.Info("decoder data available")
-		} else {
+		case stopped(snap.Decoder):
+			f.log.Info("decoder stopped")
+		default:
 			f.log.Warn("decoder data unavailable", "reason", snap.Decoder.Error)
 		}
 	}

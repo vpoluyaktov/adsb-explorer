@@ -158,9 +158,9 @@ func TestSnapshotWireFormat(t *testing.T) {
 		loc  *config.Location
 		want string
 	}{
-		{"no location", nil, `{"now":"2026-01-01T12:00:00Z","decoder":{"ok":true,"error":""},"aircraft":[]}`},
+		{"no location", nil, `{"now":"2026-01-01T12:00:00Z","decoder":{"ok":true,"error":"","state":"unknown"},"aircraft":[]}`},
 		{"location", &config.Location{Lat: 10.5, Lon: 20.5},
-			`{"now":"2026-01-01T12:00:00Z","decoder":{"ok":true,"error":""},"location":{"lat":10.5,"lon":20.5},"aircraft":[]}`},
+			`{"now":"2026-01-01T12:00:00Z","decoder":{"ok":true,"error":"","state":"unknown"},"location":{"lat":10.5,"lon":20.5},"aircraft":[]}`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

@@ -1,1 +1,21 @@
-{"type":"module"}
+{
+  "name": "adsb-explorer-web",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=20.19"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "leaflet": "1.9.4",
+    "vue": "3.5.48"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-vue": "6.1.2",
+    "vite": "7.3.8"
+  }
+}

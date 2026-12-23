@@ -1,0 +1,59 @@
+<script setup>
+import { computed } from 'vue';
+import { aircraftColor } from '../altitude.js';
+import {
+  bearingDeg, distanceNm, emergencyMeaning, formatAltitude, formatDegrees, formatDistance,
+  formatPosition, formatSeen, formatSignal, formatSpeed, formatText, formatVertRate, label,
+} from '../lib.js';
+
+const props = defineProps({
+  item: { type: Object, required: true },
+  receiver: { type: Object, default: undefined },
+  status: { type: String, default: '' },
+});
+defineEmits(['close']);
+
+const tiles = computed(() => [
+  ['Altitude', formatAltitude(props.item)],
+  ['Ground speed', formatSpeed(props.item.speed)],
+  ['Distance', formatDistance(distanceNm(props.receiver, props.item))],
+  ['Vertical rate', formatVertRate(props.item.vert_rate)],
+]);
+const fields = computed(() => [
+  ['Callsign', formatText(props.item.flight)],
+  ['Hex', props.item.hex],
+  ['Squawk', formatText(props.item.squawk)],
+  ['Track', formatDegrees(props.item.track)],
+  ['Bearing', formatDegrees(bearingDeg(props.receiver, props.item))],
+  ['Position', formatPosition(props.item)],
+  ['Signal', formatSignal(props.item.rssi)],
+  ['Messages', formatText(props.item.messages)],
+  ['Last seen', formatSeen(props.item.seen)],
+]);
+</script>
+
+<template>
+  <section class="details" :class="{ emergency: item.emergency }"
+    :style="{ '--c': aircraftColor(item) }" :aria-label="`Details of ${label(item)}`">
+    <div class="details-head">
+      <h2>{{ label(item) }}</h2>
+      <button type="button" aria-label="Close details" @click="$emit('close')">✕</button>
+    </div>
+    <p v-if="item.emergency" class="details-alert">
+      Squawk {{ formatText(item.squawk) }}: {{ emergencyMeaning(item) || item.emergency }}
+    </p>
+    <p v-if="status" class="details-status" role="status">{{ status }}</p>
+    <dl class="tiles">
+      <div v-for="[name, value] in tiles" :key="name">
+        <dt>{{ name }}</dt>
+        <dd>{{ value }}</dd>
+      </div>
+    </dl>
+    <dl class="fields">
+      <template v-for="[name, value] in fields" :key="name">
+        <dt>{{ name }}</dt>
+        <dd>{{ value }}</dd>
+      </template>
+    </dl>
+  </section>
+</template>

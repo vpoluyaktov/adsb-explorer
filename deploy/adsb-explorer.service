@@ -1,11 +1,14 @@
 [Unit]
 Description=adsb-explorer web app
-# Wants, not Requires: the app keeps running and reports it when the decoder is down.
-Wants=adsb-decoder.service network-online.target
-After=adsb-decoder.service network-online.target
+# The decoder is ordered but not pulled in. Do not add Wants= or Requires= on it: restarting
+# the app would take the dongle back after the owner released it.
+Wants=network-online.target
+Requires=adsb-explorer-stage.service
+After=adsb-explorer-stage.service adsb-decoder.service network-online.target
 
 [Service]
-ExecStart=/usr/local/bin/adsb-explorer -config /etc/adsb-explorer/config.json
+# Both files are fresh copies from the repository, made by adsb-explorer-stage.service.
+ExecStart=/var/lib/adsb-explorer-app/adsb-explorer -config /var/lib/adsb-explorer-app/config.json
 Restart=on-failure
 RestartSec=5
 
@@ -16,6 +19,8 @@ StateDirectoryMode=0700
 WorkingDirectory=/var/lib/adsb-explorer
 UMask=0077
 
+# The app runs systemctl to start and stop the decoder. That needs AF_UNIX and access to
+# /run/dbus/system_bus_socket; polkit decides what is allowed (adsb-explorer.rules).
 CapabilityBoundingSet=
 NoNewPrivileges=yes
 ProtectSystem=strict

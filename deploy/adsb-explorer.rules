@@ -1,0 +1,23 @@
+// Installed by adsb-explorer deploy/install.sh as /etc/polkit-1/rules.d/50-adsb-explorer.rules.
+// Without a password:
+// - the owner may start, stop and restart the two adsb services;
+// - the web app's service user may start and stop the decoder, to release the dongle.
+// Everything else falls through to the system defaults.
+polkit.addRule(function(action, subject) {
+    if (action.id !== "org.freedesktop.systemd1.manage-units") {
+        return polkit.Result.NOT_HANDLED;
+    }
+    var unit = action.lookup("unit");
+    var verb = action.lookup("verb");
+    var isDecoder = unit === "adsb-decoder.service";
+    var isApp = unit === "adsb-explorer.service";
+    var isStartOrStop = verb === "start" || verb === "stop";
+
+    if (subject.user === "@OWNER@" && (isDecoder || isApp) && (isStartOrStop || verb === "restart")) {
+        return polkit.Result.YES;
+    }
+    if (subject.user === "adsb-explorer" && isDecoder && isStartOrStop) {
+        return polkit.Result.YES;
+    }
+    return polkit.Result.NOT_HANDLED;
+});

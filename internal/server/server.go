@@ -1,15 +1,14 @@
-// Package server exposes the HTTP API, static files and the WebSocket.
+// Package server exposes the HTTP API, the web UI and the WebSocket.
 package server
 
 import (
 	"bytes"
 	"encoding/json"
 	"errors"
-	"io"
+	"fmt"
 	"io/fs"
 	"log/slog"
 	"math"
-	"mime"
 	"net/http"
 	"path"
 	"strconv"
@@ -25,8 +24,8 @@ const (
 	// CookieName is the session cookie.
 	CookieName = "adsb_session"
 
-	maxLoginBody = 4 << 10
-	csp          = "default-src 'self'; img-src 'self' data: https://tile.openstreetmap.org; connect-src 'self'"
+	maxRequestBody = 4 << 10
+	csp            = "default-src 'self'; img-src 'self' data: https://tile.openstreetmap.org; connect-src 'self'"
 )
 
 // Authenticator manages logins and sessions; *auth.Service implements it.
@@ -48,8 +47,10 @@ type SnapshotProvider interface {
 type Options struct {
 	Auth Authenticator
 	Feed SnapshotProvider
-	// Web holds the UI files under static/.
-	Web            fs.FS
+	// Web holds the built UI under dist/. It may be empty apart from dist itself.
+	Web fs.FS
+	// Decoder is optional; without it decoder actions fail.
+	Decoder        DecoderControl
 	AllowedOrigins []string
 	Logger         *slog.Logger
 	// PingInterval is the WebSocket ping period, 30s by default.
@@ -88,15 +89,18 @@ func New(opts Options) (*Server, error) {
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", s.handleHealth)
-	mux.HandleFunc("GET /login", s.handleLoginPage)
+	mux.HandleFunc("GET /login", s.handleIndex)
 	mux.HandleFunc("POST /api/login", s.handleLogin)
 	mux.HandleFunc("POST /api/logout", s.requireAuth(s.handleLogout))
-	mux.HandleFunc("GET /static/{file...}", s.handleStatic)
 	mux.HandleFunc("GET /{$}", s.handleIndex)
 	mux.HandleFunc("GET /api/me", s.requireAuth(s.handleMe))
 	mux.HandleFunc("GET /api/snapshot", s.requireAuth(s.handleSnapshot))
 	mux.HandleFunc("GET /api/trails", s.requireAuth(s.handleTrails))
+	mux.HandleFunc("POST /api/decoder", s.requireAuth(s.handleDecoder))
 	mux.HandleFunc("GET /ws", s.requireAuth(s.handleWebSocket))
+	if err := s.routeUIFiles(mux); err != nil {
+		return nil, err
+	}
 	s.handler = securityHeaders(mux)
 	return s, nil
 }
@@ -174,37 +178,63 @@ func (s *Server) handleHealth(w http.ResponseWriter, _ *http.Request) {
 	s.writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 }
 
-func (s *Server) handleLoginPage(w http.ResponseWriter, r *http.Request) {
-	s.serveFile(w, r, "static/login.html")
+const (
+	uiDir     = "dist"
+	indexFile = uiDir + "/index.html"
+	// assetDir holds files whose names carry a content hash.
+	assetDir = uiDir + "/assets/"
+	notBuilt = "The web UI was not built. Run \"make build\" and restart."
+)
+
+// routeUIFiles registers one route per top-level entry of the built UI. A
+// catch-all route would turn 405 responses of the API into 404.
+func (s *Server) routeUIFiles(mux *http.ServeMux) error {
+	entries, err := fs.ReadDir(s.opts.Web, uiDir)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("server: read web UI: %w", err)
+	}
+	if _, err := fs.Stat(s.opts.Web, indexFile); err != nil {
+		s.opts.Logger.Warn("web UI not built", "error", err)
+	}
+	for _, entry := range entries {
+		name := entry.Name()
+		switch {
+		case strings.HasPrefix(name, "."), strings.ContainsAny(name, "{}"):
+		case name == "api", name == "ws", name == "healthz", name == "login":
+		case entry.IsDir():
+			mux.HandleFunc("GET /"+name+"/{file...}", s.handleUIFile)
+		default:
+			mux.HandleFunc("GET /"+name, s.handleUIFile)
+		}
+	}
+	return nil
 }
 
 func (s *Server) handleIndex(w http.ResponseWriter, r *http.Request) {
-	if _, _, ok := s.authenticate(r); !ok {
-		http.Redirect(w, r, "/login", http.StatusSeeOther)
+	if _, err := fs.Stat(s.opts.Web, indexFile); errors.Is(err, fs.ErrNotExist) {
+		http.Error(w, notBuilt, http.StatusServiceUnavailable)
 		return
 	}
-	s.serveFile(w, r, "static/index.html")
+	s.serveFile(w, r, indexFile)
 }
 
-func (s *Server) handleStatic(w http.ResponseWriter, r *http.Request) {
-	name := r.PathValue("file")
-	if name != "login.js" && name != "style.css" {
-		if _, _, ok := s.authenticate(r); !ok {
-			s.writeError(w, http.StatusUnauthorized, "unauthorized")
-			return
-		}
-	}
-	if !fs.ValidPath(name) || name == "." {
+func (s *Server) handleUIFile(w http.ResponseWriter, r *http.Request) {
+	name := strings.TrimPrefix(r.URL.Path, "/")
+	if !fs.ValidPath(name) {
 		http.NotFound(w, r)
 		return
 	}
-	s.serveFile(w, r, path.Join("static", name))
+	s.serveFile(w, r, path.Join(uiDir, name))
 }
 
 var contentTypes = map[string]string{
-	".css":  "text/css; charset=utf-8",
-	".html": "text/html; charset=utf-8",
-	".js":   "text/javascript; charset=utf-8",
+	".css":         "text/css; charset=utf-8",
+	".html":        "text/html; charset=utf-8",
+	".ico":         "image/x-icon",
+	".js":          "text/javascript; charset=utf-8",
+	".png":         "image/png",
+	".svg":         "image/svg+xml",
+	".webmanifest": "application/manifest+json",
 }
 
 // serveFile serves a single file; directories are never listed.
@@ -226,7 +256,11 @@ func (s *Server) serveFile(w http.ResponseWriter, r *http.Request, name string) 
 	if ct, ok := contentTypes[path.Ext(name)]; ok {
 		w.Header().Set("Content-Type", ct)
 	}
-	w.Header().Set("Cache-Control", "no-cache")
+	cacheControl := "no-cache"
+	if strings.HasPrefix(name, assetDir) {
+		cacheControl = "public, max-age=31536000, immutable"
+	}
+	w.Header().Set("Cache-Control", cacheControl)
 	http.ServeContent(w, r, path.Base(name), time.Time{}, bytes.NewReader(data))
 }
 
@@ -240,17 +274,7 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		Username string `json:"username"`
 		Password string `json:"password"`
 	}
-	mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
-	if err != nil || mediaType != "application/json" {
-		s.writeError(w, http.StatusBadRequest, "invalid request")
-		return
-	}
-	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxLoginBody))
-	if err := dec.Decode(&req); err != nil || req.Username == "" || req.Password == "" {
-		s.writeError(w, http.StatusBadRequest, "invalid request")
-		return
-	}
-	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
+	if !decodeJSON(w, r, &req) || req.Username == "" || req.Password == "" {
 		s.writeError(w, http.StatusBadRequest, "invalid request")
 		return
 	}

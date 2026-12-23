@@ -1,5 +1,6 @@
 # Local configuration and state
 /config.json
+/config.dev.json
 /data/
 *.db
 *.db-shm
@@ -10,6 +11,9 @@ initial-password.txt
 
 # Build output
 /bin/
+/web/node_modules/
+/web/dist/*
+!/web/dist/.gitkeep
 /adsb-explorer
 *.test
 *.out

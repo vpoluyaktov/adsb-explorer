@@ -16,6 +16,7 @@ import (
 
 	"adsb-explorer/internal/auth"
 	"adsb-explorer/internal/config"
+	"adsb-explorer/internal/decoder"
 	"adsb-explorer/internal/feed"
 	"adsb-explorer/internal/server"
 	"adsb-explorer/web"
@@ -62,11 +63,17 @@ func run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	aircraftFeed := feed.New(feed.FileSource{Path: cfg.AircraftJSON}, feed.Options{Location: cfg.Location})
+	monitor := decoder.NewMonitor(decoder.Systemctl{}, decoder.Options{})
+	monitor.Refresh(ctx)
+	aircraftFeed := feed.New(feed.FileSource{Path: cfg.AircraftJSON}, feed.Options{
+		Location:     cfg.Location,
+		DecoderState: monitor.State,
+	})
 	handler, err := server.New(server.Options{
 		Auth:           authService,
 		Feed:           aircraftFeed,
 		Web:            web.FS,
+		Decoder:        monitor,
 		AllowedOrigins: cfg.AllowedOrigins,
 	})
 	if err != nil {
@@ -84,6 +91,7 @@ func run() error {
 		IdleTimeout:       2 * time.Minute,
 	}
 
+	go monitor.Run(ctx)
 	go aircraftFeed.Run(ctx)
 	serveErr := make(chan error, 1)
 	go func() { serveErr <- httpServer.Serve(listener) }()

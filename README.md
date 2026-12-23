@@ -23,12 +23,35 @@ CI already cross-compiles for arm64 and armv7, but nothing has been tested on a 
 
 ## Using the map
 
-- **Icons** point in the direction of travel. An aircraft that has not reported a track gets a neutral dot.
+- **Icons** point in the direction of travel and are colored by altitude, like the trails; the legend shows the scale. An aircraft that has not reported a track gets a neutral dot.
 - **Trails** show where each aircraft has been in the last 10 minutes. They are kept in memory only, so restarting the service clears them.
 - **Range rings** at 25, 50, 100 and 150 nautical miles, and a marker for the receiver, appear once you [add your location](#add-your-location). So do distances and bearings.
-- **Details:** click an aircraft on the map or in the table. Escape or the close button closes the panel. A dash means the value has not been received.
-- **Table:** click a column heading to sort, and again to reverse. It starts sorted by distance, or by callsign if no location is set.
-- **Emergency squawks** 7500 (hijack), 7600 (radio failure) and 7700 (general emergency) turn the aircraft red, pin it to the top of the table and show a banner. This is only the code that was received. It can be set by mistake, so it does not confirm an emergency.
+- **Details:** select an aircraft on the map or in the list. Escape or the close button closes them. A dash means the value has not been received.
+- **List:** on a computer it is a table beside the map; click a column heading to sort, and again to reverse. On a phone it is a sheet at the bottom of the screen; drag or tap its handle to resize it, and use the buttons above the cards to sort. It starts sorted by distance, or by callsign if no location is set.
+- **Emergency squawks** 7500 (hijack), 7600 (radio failure) and 7700 (general emergency) turn the aircraft red, pin it to the top of the list and show a banner. This is only the code that was received. It can be set by mistake, so it does not confirm an emergency.
+
+### Release the dongle
+
+Only one program can use the dongle at a time. To use it with something else, such as `rtl_test` or SDR software, stop the decoder. The web app keeps running and shows that the decoder is stopped.
+
+- **In the web app:** choose **Release dongle** and confirm. Choose **Start decoder** to take it back.
+- **On the command line,** no `sudo` needed:
+
+  ```sh
+  systemctl stop adsb-decoder    # release the dongle
+  systemctl start adsb-decoder   # take it back
+  ```
+
+Close the other program before you start the decoder again. If the dongle is still in use, the decoder keeps retrying every 10 seconds.
+
+The decoder stays stopped when you restart or update the app or run the installer again. It starts again when the computer boots.
+
+### Add it to an iPhone home screen
+
+1. On the same network, open `http://<host>:8095` in Safari.
+2. Tap the Share button, then **Add to Home Screen**, then **Add**.
+
+You may have to log in again when you first open it from the icon. It still needs to reach the server, so away from your network it works only through a VPN or proxy.
 
 ## Hardware setup
 
@@ -65,22 +88,20 @@ You need an RTL2832U-based dongle, a 1090 MHz antenna, and Ubuntu or Debian. Dev
 
 ## Install
 
-Needs Go at the version in `go.mod` or newer.
+Building needs Go at the version in `go.mod` or newer, Node.js 20.19 or newer with npm, and internet access to download packages. Ubuntu 24.04's own `nodejs` package is too old; get a newer one from [nodejs.org](https://nodejs.org). The installed app needs neither Go nor Node.
+
+Build as your normal user and use `sudo` only for the installer:
 
 ```sh
 make build
 sudo ./deploy/install.sh
 ```
 
-The script creates the `adsb-explorer` system user, installs the binary to `/usr/local/bin`, writes `/etc/adsb-explorer/config.json` if there is none, then enables and starts both services.
+The script creates the `adsb-explorer` system user, creates `config.json` in the repository folder if there is none, installs the systemd units and a [polkit rule](#restart-without-sudo), then enables and starts both services.
 
-To upgrade, update the source and run the same commands again:
+Keep the repository folder: every start uses its `bin/adsb-explorer` and `config.json`. Its path may contain only letters, digits and `. _ / @ + -`.
 
-```sh
-make build && sudo ./deploy/install.sh
-```
-
-Your config and password are kept. Both services restart, which logs everyone out and clears the trails. Reload the page in your browser afterwards.
+Older versions kept the config in `/etc/adsb-explorer/config.json`. The installer copies that file to the repository folder once, including your location, and does not use it after that.
 
 Open `http://<host>:8095` and log in as `admin`. The password is generated on first start:
 
@@ -88,15 +109,44 @@ Open `http://<host>:8095` and log in as `admin`. The password is generated on fi
 sudo cat /var/lib/adsb-explorer/initial-password.txt
 ```
 
+### Update
+
+After the first install, deploying new code needs no `sudo`:
+
+```sh
+make build && systemctl restart adsb-explorer
+```
+
+For a config change, the restart alone is enough. A restart logs everyone out and clears the trails. Reload the page in your browser afterwards.
+
+Run `sudo ./deploy/install.sh` again only if you move the repository folder or a file in `deploy/` changes. It keeps your config and password.
+
+If the binary or `config.json` is missing when you restart, the app stays down until you fix that and restart again. `journalctl -u adsb-explorer-stage` says what was missing.
+
+### Restart without sudo
+
+The installer adds `/etc/polkit-1/rules.d/50-adsb-explorer.rules`. It lets the user who ran the installer, and nobody else, start, stop and restart `adsb-explorer.service` and `adsb-decoder.service` without a password, including over SSH. Other units and other actions, such as `enable`, `edit` and `daemon-reload`, still need `sudo`.
+
+The same file lets the web app's own `adsb-explorer` user start and stop `adsb-decoder.service`, and nothing else. The web app needs this to [release the dongle](#release-the-dongle).
+
+The rule also means that any program running as you can replace and restart the app. It then runs as the unprivileged `adsb-explorer` user, not as root.
+
+To remove the rule:
+
+```sh
+sudo rm /etc/polkit-1/rules.d/50-adsb-explorer.rules
+```
+
+It takes effect at once, and restarting then needs `sudo` again and the web app can no longer start or stop the decoder. The installer puts the rule back if you run it again.
+
 ### Reset the password
 
 ```sh
-sudo -u adsb-explorer /usr/local/bin/adsb-explorer -config /etc/adsb-explorer/config.json -reset-password
-sudo systemctl restart adsb-explorer
+./deploy/reset-password.sh
 sudo cat /var/lib/adsb-explorer/initial-password.txt
 ```
 
-Run it as the `adsb-explorer` user as shown. Run as root, it would create files that the service cannot read. The restart logs everyone out.
+The script asks for your `sudo` password and restarts the app, which logs everyone out. Don't run `adsb-explorer -reset-password` as root: it would create files that the service cannot read.
 
 ## Security
 
@@ -108,13 +158,13 @@ The configured location is sent to every logged-in browser. Map tiles come from 
 
 ## Configuration
 
-Edit `/etc/adsb-explorer/config.json`, then run `sudo systemctl restart adsb-explorer`. Unknown fields and invalid values stop the app from starting; the reason is in the log.
+Edit `config.json` in the repository folder, then run `systemctl restart adsb-explorer`. The installer creates the file readable only by you; each start makes a copy that the service can read. Unknown fields and invalid values stop the app from starting; the reason is in the log.
 
 | Field | Default | Meaning |
 |---|---|---|
 | `listen` | `0.0.0.0:8095` | Address and port |
 | `aircraft_json` | `/run/adsb-decoder/aircraft.json` | Decoder output file |
-| `data_dir` | `data` (the installer sets `/var/lib/adsb-explorer`) | Password hash and state |
+| `data_dir` | `data` (the installer sets `/var/lib/adsb-explorer`) | Password hash and state. The service can write only under `/var/lib/adsb-explorer`, and a relative path is taken from there |
 | `location` | not set | Receiver position: centers the map, and enables range rings, distances and bearings |
 | `allowed_origins` | `[]` | Extra origins allowed to open the WebSocket, for unusual proxy setups |
 
@@ -132,7 +182,7 @@ Add a `location` field with decimal degrees. South and west are negative:
 }
 ```
 
-Without it, the map fits to the first aircraft that report positions, and there are no range rings, distances or bearings. `config.json` in the repository root is ignored by git; keep your real coordinates out of commits.
+Without it, the map fits to the first aircraft that report positions, and there are no range rings, distances or bearings. Git ignores `config.json`; keep your real coordinates out of commits.
 
 ## Troubleshooting
 
@@ -161,9 +211,9 @@ cat /run/adsb-decoder/aircraft.json
   ExecStart=/usr/bin/dump1090-mutability --quiet --fix --gain 40 --write-json /run/adsb-decoder --write-json-every 1
   ```
 
-  Then run `sudo systemctl restart adsb-decoder` and compare the message counts.
+  Then run `systemctl restart adsb-decoder` and compare the message counts.
 - If samples are being dropped (`samples_dropped`), use a different USB port and avoid hubs.
-- To test the dongle on its own, run `sudo systemctl stop adsb-decoder`, then `rtl_test`, then start the service again.
+- To test the dongle on its own, [release it](#release-the-dongle) and run `rtl_test`.
 
 **Aircraft are in the list but not on the map.** Not every aircraft sends a position, and decoding one takes several messages. A weak signal makes this more common.
 
@@ -172,14 +222,17 @@ cat /run/adsb-decoder/aircraft.json
 ## Development
 
 ```sh
-make build     # bin/adsb-explorer
-make run       # run with ./config.json, or defaults if it is missing
+make build     # web UI, then bin/adsb-explorer
+make web-build # only the web UI, into web/dist
+make run       # build, then run with ./config.dev.json
 make check     # gofmt, vet, golangci-lint, Go and web tests
 make test-web  # only the web UI tests
 make cross     # linux amd64, arm64 and armv7 binaries in bin/
 ```
 
-`make lint` needs golangci-lint v2; CI uses v2.15.0. `make test-web` needs Node 20.19 or newer and no npm packages; Node is not needed to build or run the app. For local settings, copy `config.example.json` to `config.json`. State then goes to `./data`, including `initial-password.txt`.
+`make lint` needs golangci-lint v2; CI uses v2.15.0. The web UI is Vue 3 and Vite, with sources in `web/src`. The Go code builds and tests without Node, but then the server only reports that the UI was not built.
+
+`make run` uses its own config so that it does not touch the installed service. Copy `config.example.json` to `config.dev.json` first, and change the port in `listen` if the service is running. State goes to `./data`, including `initial-password.txt`.
 
 ## Uninstall
 
@@ -187,4 +240,4 @@ make cross     # linux amd64, arm64 and armv7 binaries in bin/
 sudo systemctl disable --now adsb-explorer adsb-decoder
 ```
 
-Then remove the two unit files from `/etc/systemd/system`, `/usr/local/bin/adsb-explorer`, `/etc/adsb-explorer` and `/var/lib/adsb-explorer`, and delete the user with `sudo userdel adsb-explorer`.
+Then remove the three `adsb-*.service` files from `/etc/systemd/system`, the polkit rule (see [Restart without sudo](#restart-without-sudo)), `/var/lib/adsb-explorer` and `/var/lib/adsb-explorer-app`. Older versions also left `/etc/adsb-explorer` and `/usr/local/bin/adsb-explorer`. Finally, delete the user with `sudo userdel adsb-explorer`.

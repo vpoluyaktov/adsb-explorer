@@ -18,6 +18,15 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Build web UI
+        run: make web-build
+      - name: node --test
+        run: make test-web
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
@@ -30,11 +39,6 @@ jobs:
           version: v2.15.0
       - name: go test
         run: make test
-      - uses: actions/setup-node@v6
-        with:
-          node-version: 20
-      - name: node --test
-        run: make test-web
 
   build:
     needs: test
@@ -42,6 +46,11 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: web/package-lock.json
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod

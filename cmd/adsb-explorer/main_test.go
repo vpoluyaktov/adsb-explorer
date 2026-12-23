@@ -37,7 +37,16 @@ func command(t *testing.T, dir string, args ...string) *exec.Cmd {
 	t.Cleanup(cancel)
 	cmd := exec.CommandContext(ctx, os.Args[0], args...)
 	cmd.Dir = dir
-	cmd.Env = append(os.Environ(), runMain+"=1")
+	// PATH holds only a fake systemctl, so the real decoder is out of reach.
+	bin := filepath.Join(dir, "fakebin")
+	if err := os.MkdirAll(bin, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	fake := "#!/bin/sh\necho \"$*\" >> '" + filepath.Join(dir, "systemctl.log") + "'\necho active\n"
+	if err := os.WriteFile(filepath.Join(bin, "systemctl"), []byte(fake), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	cmd.Env = append(os.Environ(), runMain+"=1", "PATH="+bin)
 	return cmd
 }
 
@@ -150,13 +159,19 @@ func TestLifecycle(t *testing.T) {
 			t.Fatal(err)
 		}
 		var snap struct {
-			Decoder  struct{ OK bool }
+			Decoder struct {
+				OK    bool
+				State string
+			}
 			Aircraft []struct{ Hex string }
 		}
 		if err := json.Unmarshal(data, &snap); err != nil {
 			t.Fatal(err)
 		}
 		if snap.Decoder.OK && len(snap.Aircraft) == 1 {
+			if snap.Decoder.State != "running" {
+				t.Errorf("decoder state %q", snap.Decoder.State)
+			}
 			break
 		}
 	}
@@ -175,6 +190,12 @@ func TestLifecycle(t *testing.T) {
 	<-drained
 	if err := cmd.Wait(); err != nil {
 		t.Errorf("exit: %v\n%s", err, logs.String())
+	}
+	// Running the app must only ever query the decoder.
+	for _, call := range strings.Split(read(t, filepath.Join(dir, "systemctl.log")), "\n") {
+		if call != "is-active adsb-decoder.service" {
+			t.Errorf("systemctl %s", call)
+		}
 	}
 	if strings.Contains(logs.String(), password) {
 		t.Error("password was logged")

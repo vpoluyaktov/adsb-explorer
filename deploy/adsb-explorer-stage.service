@@ -1,0 +1,37 @@
+[Unit]
+Description=Copy the adsb-explorer binary and config from the repository
+RequiresMountsFor=@REPO_DIR@
+
+# Runs before every start of adsb-explorer.service, as the repository owner. Neither root nor
+# the service user opens a path in the repository, where the owner could plant a symlink to
+# a file only root can read. Do not use LoadCredential= or bind mounts on repository paths.
+[Service]
+Type=oneshot
+User=@OWNER@
+Group=adsb-explorer
+StateDirectory=adsb-explorer-app
+StateDirectoryMode=0750
+ExecStart=/usr/bin/install -m 0750 @REPO_DIR@/bin/adsb-explorer /var/lib/adsb-explorer-app/adsb-explorer
+ExecStart=/usr/bin/install -m 0640 @REPO_DIR@/config.json /var/lib/adsb-explorer-app/config.json
+
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=read-only
+PrivateDevices=yes
+PrivateNetwork=yes
+PrivateTmp=yes
+ProtectClock=yes
+ProtectControlGroups=yes
+ProtectHostname=yes
+ProtectKernelLogs=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+RestrictAddressFamilies=AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
