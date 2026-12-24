@@ -42,10 +42,15 @@ const PHONE_QUERY = '(max-width: 799.98px), '
 
 // Loaded only when the radar is first opened.
 const RadarView = defineAsyncComponent(() => import('./RadarView.vue'));
+const RawView = defineAsyncComponent(() => import('./RawView.vue'));
+// The view switch and the room around it, which the raw list ends above.
+const SWITCH_PX = 70;
 
 const emit = defineEmits(['signed-out']);
 const { view, trailNotice } = useFeed(() => emit('signed-out'));
 const isPhone = useMediaQuery(PHONE_QUERY);
+// Too short for the raw list and the sheet together.
+const isShort = useMediaQuery('(max-height: 639.98px)');
 const farthestNm = useFarthest();
 
 const userSort = ref();
@@ -69,6 +74,7 @@ const bounds = ref({ low: parseBound(load('radar.low')), high: parseBound(load('
 const line = ref(parseLine(load('radar.line')));
 const range = ref(clampRange(Number(load('radar.range')) || RANGE.initial));
 const mapError = ref('');
+const sheetShown = computed(() => isPhone.value && !(mode.value === 'raw' && isShort.value));
 // The desktop pane starts open only where it leaves room for the other two.
 const historyExpanded = ref(window.innerHeight >= 900);
 
@@ -77,6 +83,8 @@ const flights = useFlights({
   colors: () => view.value.colors,
   // Leaves the map free for the track.
   onOpen: () => {
+    // A past flight has no raw messages; the choice is kept.
+    if (mode.value === 'raw') mode.value = '2d';
     historyOpen.value = false;
     sheetStop.value = 'peek';
   },
@@ -118,11 +126,11 @@ function show(hex) {
   if (item || selectedLast.value?.hex !== hex) selectedLast.value = item;
 }
 
-function select(hex) {
+function select(hex, { raise = true } = {}) {
   if (hex) flights.close();
   automatic = false;
   show(hex);
-  if (hex && sheetStop.value === 'peek') sheetStop.value = 'half';
+  if (hex && raise && sheetStop.value === 'peek') sheetStop.value = 'half';
 }
 
 // Leaves the map, the sheet and the focus where they are.
@@ -142,6 +150,8 @@ watch(isPhone, (phone) => {
 
 function setMode(next) {
   mapError.value = '';
+  // Raw messages are live only.
+  if (next === 'raw') flights.close();
   mode.value = next;
   save('mode', next);
 }
@@ -162,7 +172,7 @@ function setTiles(next) {
 }
 
 function resetView() {
-  ({ '2d': map2d, '3d': map3d, radar })[mode.value].value?.reset();
+  ({ '2d': map2d, '3d': map3d, radar })[mode.value]?.value?.reset();
 }
 
 function setLayers(next) {
@@ -290,6 +300,9 @@ onBeforeUnmount(() => {
           :inset="isPhone ? sheetHeight : 0" :exaggeration="exaggeration" :tiles="tiles"
           :curtain="curtain"
           @select="select" @failed="failed3d" />
+        <RawView v-if="mode === 'raw'" :view="view" :selected="selectedHex"
+          :inset="(sheetShown ? sheetHeight : 0) + SWITCH_PX" @select="select($event, { raise: false })"
+          @signed-out="emit('signed-out')" />
         <RadarView v-if="mode === 'radar'" ref="radar" :view="mapView" :selected="marked"
           :flight="flights.drawing" :covered="isPhone ? sheetPeek : 0"
           :inset="isPhone ? sheetHeight : 0" :layers="layers" :filter="bounds" :line="line"
@@ -302,12 +315,12 @@ onBeforeUnmount(() => {
         <MapControls :mode="mode" :exaggeration="exaggeration" :curtain="curtain"
           @update:curtain="setCurtain"
           :compact="isPhone && sheetStop !== 'peek'" :phone="isPhone"
-          :inset="isPhone ? sheetHeight : 0" @update:mode="setMode"
+          :inset="sheetShown ? sheetHeight : 0" @update:mode="setMode"
           @update:exaggeration="setExaggeration" :tiles="tiles" @update:tiles="setTiles"
           @reset="resetView" />
       </div>
 
-      <BottomSheet v-if="isPhone" v-model:stop="sheetStop" :page="page" @resize="sheetHeight = $event"
+      <BottomSheet v-if="sheetShown" v-model:stop="sheetStop" :page="page" @resize="sheetHeight = $event"
         @peek="sheetPeek = $event">
         <FlightDetails v-if="flights.past" :past="flights.past" />
         <AircraftDetails :colors="view.colors" v-else-if="selected" :item="selected" :receiver="view.receiver"
@@ -315,7 +328,7 @@ onBeforeUnmount(() => {
         <AircraftCards :colors="view.colors" v-show="!selected && !flights.past" :aircraft="sorted" :receiver="view.receiver"
           :sort="sort" :selected="selectedHex" @select="select" @sort="changeSort" />
       </BottomSheet>
-      <SidePanel v-else v-model:history-open="historyExpanded" :selected="page"
+      <SidePanel v-else-if="!isPhone" v-model:history-open="historyExpanded" :selected="page"
         :browsing="flights.tab === 'flights'" :past="Boolean(flights.past)"
         @signed-out="emit('signed-out')">
         <template #list>

@@ -59,6 +59,8 @@ type Options struct {
 	Flights FlightHistory
 	// Airspace is optional; without it there is no map.
 	Airspace AirspaceProvider
+	// Raw is optional; without it there is no raw data.
+	Raw RawFeed
 	// TimeZone defines the days of date filters; nil means local time.
 	TimeZone       *time.Location
 	AllowedOrigins []string
@@ -112,6 +114,7 @@ func New(opts Options) (*Server, error) {
 	mux.HandleFunc("GET /api/flights", s.requireAuth(s.handleFlights))
 	mux.HandleFunc("GET /api/flights/{id}", s.requireAuth(s.handleFlight))
 	mux.HandleFunc("GET /api/airspace", s.requireAuth(s.handleAirspace))
+	mux.HandleFunc("GET /ws/raw", s.requireAuth(s.handleRawSocket))
 	mux.HandleFunc("GET /ws", s.requireAuth(s.handleWebSocket))
 	if err := s.routeUIFiles(mux); err != nil {
 		return nil, err

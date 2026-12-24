@@ -50,6 +50,7 @@ func TestInvalidVariablesAreNamed(t *testing.T) {
 		also        map[string]string
 	}{
 		{"DECODER_MODE", "docker", nil},
+		{"RAW_ADDRESS", "30005", nil},
 		{"LOCATION_LAT", "1", nil},
 		{"LOCATION_LON", "1", nil},
 		{"LOCATION_LAT", "91", map[string]string{"LOCATION_LON": "0"}},

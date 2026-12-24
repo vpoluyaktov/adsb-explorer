@@ -54,6 +54,18 @@ func (s *Server) handleWebSocket(w http.ResponseWriter, r *http.Request, token s
 		s.writeError(w, http.StatusForbidden, "forbidden origin")
 		return
 	}
+	updates, unsubscribe := s.opts.Feed.Subscribe()
+	defer unsubscribe()
+	serveSocket(s, w, r, token, sess, websocket.CompressionDisabled, updates, send)
+}
+
+type writer[T any] func(context.Context, *websocket.Conn, T) error
+
+// serveSocket upgrades a request whose origin was checked and writes what
+// arrives on updates until the client, the session or the server ends.
+func serveSocket[T any](s *Server, w http.ResponseWriter, r *http.Request, token string, sess auth.Session,
+	compression websocket.CompressionMode, updates <-chan T, write writer[T],
+) {
 	if !s.track() {
 		s.writeError(w, http.StatusServiceUnavailable, "shutting down")
 		return
@@ -61,7 +73,7 @@ func (s *Server) handleWebSocket(w http.ResponseWriter, r *http.Request, token s
 	defer s.sockets.Done()
 
 	// The origin was verified above, including the proxy's forwarded host.
-	conn, err := websocket.Accept(w, r, &websocket.AcceptOptions{InsecureSkipVerify: true})
+	conn, err := websocket.Accept(w, r, &websocket.AcceptOptions{InsecureSkipVerify: true, CompressionMode: compression})
 	if err != nil {
 		s.opts.Logger.Debug("websocket accept", "error", err)
 		return
@@ -73,16 +85,15 @@ func (s *Server) handleWebSocket(w http.ResponseWriter, r *http.Request, token s
 		}
 	}()
 
-	updates, unsubscribe := s.opts.Feed.Subscribe()
-	defer unsubscribe()
-
 	ctx := conn.CloseRead(r.Context())
-	if err := s.stream(ctx, conn, token, sess, updates); err != nil {
+	if err := stream(ctx, s, conn, token, sess, updates, write); err != nil {
 		s.opts.Logger.Debug("websocket ended", "error", err)
 	}
 }
 
-func (s *Server) stream(ctx context.Context, conn *websocket.Conn, token string, sess auth.Session, updates <-chan feed.Snapshot) error {
+func stream[T any](ctx context.Context, s *Server, conn *websocket.Conn, token string, sess auth.Session,
+	updates <-chan T, write writer[T],
+) error {
 	ping := time.NewTicker(s.opts.PingInterval)
 	defer ping.Stop()
 	check := time.NewTicker(s.opts.SessionCheckInterval)
@@ -108,11 +119,11 @@ func (s *Server) stream(ctx context.Context, conn *websocket.Conn, token string,
 			if !alive() {
 				return ended()
 			}
-		case snap := <-updates:
+		case update := <-updates:
 			if !alive() {
 				return ended()
 			}
-			if err := send(ctx, conn, snap); err != nil {
+			if err := write(ctx, conn, update); err != nil {
 				return err
 			}
 		case <-ping.C:

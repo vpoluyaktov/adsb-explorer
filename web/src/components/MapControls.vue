@@ -1,7 +1,9 @@
 <script setup>
 import { CURTAINS, EXAGGERATION, MODES } from '../prefs.js';
 
-const MODE_NAMES = { '2d': '2D', '3d': '3D', radar: 'Radar' };
+const MODE_NAMES = {
+  '2d': '2D', '3d': '3D', radar: 'Radar', raw: 'Raw',
+};
 
 defineProps({
   mode: { type: String, required: true },
@@ -44,13 +46,15 @@ defineEmits(['update:mode', 'update:exaggeration', 'update:tiles', 'update:curta
         </button>
       </div>
       <div class="button-row">
-        <button type="button" class="map-button" @click="$emit('reset')">Reset view</button>
-        <button v-if="mode !== 'radar'" type="button" class="map-button" :aria-pressed="tiles" aria-label="Street map"
+        <button v-if="mode !== 'raw'" type="button" class="map-button" @click="$emit('reset')">
+          Reset view
+        </button>
+        <button v-if="mode === '2d' || mode === '3d'" type="button" class="map-button" :aria-pressed="tiles" aria-label="Street map"
           @click="$emit('update:tiles', !tiles)">
           Map
         </button>
         <div class="mode-switch" role="group" aria-label="Map mode">
-          <button v-for="name in MODES" :key="name" type="button" :class="{ word: name === 'radar' }"
+          <button v-for="name in MODES" :key="name" type="button" :class="{ word: name === 'radar' || name === 'raw' }"
             :aria-pressed="mode === name" @click="$emit('update:mode', name)">
             {{ MODE_NAMES[name] }}
           </button>

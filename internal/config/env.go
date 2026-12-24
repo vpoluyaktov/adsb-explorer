@@ -3,10 +3,17 @@ package config
 import (
 	"errors"
 	"fmt"
+	"net"
 	"strconv"
 	"strings"
 	"time"
 )
+
+func validAddress(address string) bool {
+	host, port, err := net.SplitHostPort(address)
+	n, perr := strconv.Atoi(port)
+	return err == nil && perr == nil && host != "" && n > 0 && n <= 65535
+}
 
 func validDecoderMode(mode string) bool { return mode == DecoderSystemd || mode == DecoderProcess }
 
@@ -29,6 +36,12 @@ func (c *Config) ApplyEnv(getenv func(string) string) error {
 	}
 	if v := get("APP_DATA_DIR"); v != "" {
 		c.DataDir = v
+	}
+	if v := get("RAW_ADDRESS"); v != "" {
+		if !validAddress(v) {
+			return invalid("RAW_ADDRESS", "host:port")
+		}
+		c.RawAddress = v
 	}
 	if v := get("SDR_DEVICE"); v != "" {
 		c.SDRDevice = v

@@ -385,6 +385,7 @@ Edit `config.json` in the repository folder, then run `systemctl restart adsb-ex
 | `history_days` | `30` | Days to keep flights and their tracks; `0` keeps everything. Lowering it deletes older flights |
 | `stats_days` | `365` | Days to keep daily statistics; `0` keeps everything. Lowering it deletes older days |
 | `allowed_origins` | `[]` | Extra origins allowed to open the WebSocket, for unusual proxy setups |
+| `raw_address` | not set | `host:port` of a decoder's Beast output, for the Raw screen with a decoder service. The Docker setup has its own and ignores this |
 
 ### Add your location
 

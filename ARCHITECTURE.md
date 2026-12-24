@@ -481,6 +481,50 @@ A view-only imitation of the STARS display of US approach controllers, with FAA 
 - Tap or click selects, the same selection as in 2D and 3D; the details panel stays. A past flight shown in Radar uses the same screen with its track.
 - iPhone: canvas fills the screen above the sheet; controls in one bar at the bottom with range, layers, filter and line; touch targets at least 44 px; safe areas; no page zoom while pinching. The surrounding controls become dark on this screen. Loaded only when opened. Draw on updates and gestures, not continuously.
 
+## Raw data screen (owner request, 2026-12-24)
+
+Shows the 1090 MHz messages themselves as they arrive, with their meaning in plain words. Fourth choice next to 2D, 3D and Radar: **Raw**.
+
+### Source
+
+- Process mode adds `--net --net-bind-address 127.0.0.1 --net-bo-port 30005` to the decoder and turns its other ports off, inputs included. Nothing is published from the container. The app reads the Beast stream, reconnects with backoff, and follows release and start of the dongle. Other modes: optional config `raw_address` (`RAW_ADDRESS`, `host:port`); without it the screen says that raw data is not set up.
+- The app stays connected to the decoder only while someone watches, plus 60 s. The map feed never depends on this stream: any failure here leaves everything else working.
+- The decoder forwards only messages that passed its checks, after repairing single-bit errors. The UI says "messages the decoder accepted", not "everything received".
+- A Beast parser and a Mode S decoder in `internal/modes`: pure functions, no input may panic, fuzz tests, and published reference messages as test vectors.
+
+### Decoding
+
+- Every message: time received, hex, downlink format (DF), address, signal level in dBFS, kind, and a short text.
+- DF17/18: identification (callsign, category), surface and airborne position (altitude, even/odd, position decoded relative to the receiver where valid, otherwise omitted), velocity (speed, track, vertical rate), status and emergency (type 28), operational status (31). DF11 all-call reply, DF4/20 altitude, DF5/21 squawk, DF0/16 air-to-air. Comm-B content of DF20/21 is shown as hex and called undecoded; never guess.
+- DF0/4/5/16/20/21 carry their address mixed with the checksum. Show such an address only if the feed currently knows that aircraft; otherwise omit it.
+- Positions are shown only within 180 nm (airborne) or 45 nm (surface) of the receiver, where decoding from one message is unambiguous. Collision-avoidance reports and target state (type 29) are labelled as not decoded.
+- GPS height (types 20 to 22) keeps its raw value and is labelled as not converted: public decoders disagree about its unit.
+- Unknown or reserved types get an honest text such as `reserved type 24`. Values marked unavailable in the message are omitted.
+
+### API
+
+- `GET /ws/raw` (auth, same origin, session and ping rules as `/ws`), one batch every 250 ms, also when empty at least every 5 s; on connect the last 200 messages. At most 400 messages per batch; `dropped` counts the rest. A slow client loses batches and never blocks others. At most 5 watchers, otherwise `503`.
+
+```json
+{"state": "ok", "per_second": 48.5, "dropped": 0, "counts": {"position": 812, "velocity": 790, "identification": 60, "status": 70, "all_call": 300, "altitude": 410, "squawk": 90, "air_to_air": 500, "other": 3},
+ "messages": [{"n": 10231, "t": 1767268800.123, "hex": "8D4840D6202CC371C32CE0576098", "df": 17, "tc": 4, "icao": "4840d6", "rssi": -12.4, "kind": "identification", "text": "Callsign KLM1023",
+   "fields": [{"name": "Format", "bits": [1, 5], "value": "17", "text": "ADS-B from a transponder"}, {"name": "Address", "bits": [9, 32], "value": "4840D6"}]}]}
+```
+
+- A message has `"emergency": true` for the squawks 7500, 7600, 7700 and an emergency status report.
+- `/ws/raw` uses WebSocket compression (the stream is large and repetitive, and phones may be on mobile data).
+- `state`: `ok`, `connecting`, `released`, `off` (not set up), `error` (with `error`). `counts` cover the last 60 s. `fields` lists all bits of the message in order, 1-based and inclusive, without gaps.
+
+### Display
+
+- A calm list, newest at the top: time, kind as a colored chip, callsign (from the feed) or address, meaning, signal, and the hex in monospace with the parts tinted (format, address, data, checksum). On the iPhone two lines per message: meaning first, hex below; no sideways scrolling of the page.
+- **Pause** freezes the list while counting what arrives. Scrolling down also holds the list in place and offers "N new, jump to top". Keep at most 1000 messages in the browser and draw only the visible rows.
+- Filters: kind, and **Selected only** for the selected aircraft. Tapping a message selects its aircraft if known and opens its breakdown: every field with bits, raw value and meaning in plain words.
+- On top: messages per second and a small bar per kind for the last minute, usable as the kind filter.
+- Colors: chips use the app's palette; red only for emergencies, yellow never. Light and dark mode. Loaded only when opened; the stream closes when leaving the screen or hiding the page.
+- A past flight has no raw messages; choosing Raw returns to live.
+- Raw messages are never stored on disk or written to the log.
+
 ## Privacy
 
 Recorded test fixtures have positions shifted by a constant offset that is not recorded anywhere. Synthetic fixtures (emergency squawks, readsb dialect) are named `synthetic_*`. The running app shows only received data.

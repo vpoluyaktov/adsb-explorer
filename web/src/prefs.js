@@ -1,7 +1,7 @@
 // Choices remembered on this device. Storage can be unavailable, for example in private mode.
 export const EXAGGERATION = { min: 1, max: 10, initial: 3 };
 
-export const MODES = ['2d', '3d', 'radar'];
+export const MODES = ['2d', '3d', 'radar', 'raw'];
 
 export const parseMode = (value) => (MODES.includes(value) ? value : '2d');
 

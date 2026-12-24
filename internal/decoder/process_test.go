@@ -157,3 +157,28 @@ func TestProcessNeverFallsBackToAnotherDongle(t *testing.T) {
 		t.Errorf("a decoder was started: %v", err)
 	}
 }
+
+// The decoder serves Beast output to this computer only; every other port is off.
+func TestProcessNetworkArguments(t *testing.T) {
+	p, dir := newProcess(t, "", "exit 0")
+	if err := p.Begin(); err != nil {
+		t.Fatal(err)
+	}
+	var args string
+	eventually(t, "the arguments", func() bool {
+		b, err := os.ReadFile(filepath.Join(dir, "args"))
+		args = strings.TrimSpace(string(b))
+		return err == nil && args != ""
+	})
+	for _, want := range []string{
+		"--net-bind-address 127.0.0.1", "--net-bo-port 30005", "--net-bi-port 0", "--net-ri-port 0",
+		"--net-ro-port 0", "--net-sbs-port 0", "--net-http-port 0",
+	} {
+		if !strings.Contains(args+" ", " "+want+" ") {
+			t.Errorf("%q not in %q", want, args)
+		}
+	}
+	if decoder.BeastAddress != "127.0.0.1:30005" || strings.Count(args, "--net-bind-address") != 1 {
+		t.Errorf("%s: %q", decoder.BeastAddress, args)
+	}
+}

@@ -24,6 +24,8 @@ import (
 	"adsb-explorer/internal/health"
 	"adsb-explorer/internal/history"
 	"adsb-explorer/internal/lookup"
+	"adsb-explorer/internal/modes"
+	"adsb-explorer/internal/rawfeed"
 	"adsb-explorer/internal/server"
 	"adsb-explorer/web"
 )
@@ -186,6 +188,9 @@ func run() error {
 	}
 	options.Lookup = lookup.NewService(lookups)
 
+	rawData := newRawData(cfg, aircraftFeed, monitor)
+	options.Raw = rawData
+
 	handler, err := server.New(options)
 	if err != nil {
 		return err
@@ -211,6 +216,7 @@ func run() error {
 	}
 	go monitor.Run(ctx)
 	go aircraftFeed.Run(ctx)
+	go rawData.Run(ctx)
 	serveErr := make(chan error, 1)
 	go func() { serveErr <- httpServer.Serve(listener) }()
 	slog.Info("listening", "address", listener.Addr().String())
@@ -307,4 +313,28 @@ func dataDirError(cfg config.Config, err error) error {
 			"(or the DATA_DIR set in .env)", uid, gid)
 	}
 	return fmt.Errorf("data folder %s is not writable by user %d; fix it with: %s: %w", cfg.DataDir, uid, fix, err)
+}
+
+// newRawData sets up the raw data screen. It reads the decoder's port only
+// while somebody watches.
+func newRawData(cfg config.Config, aircraftFeed *feed.Feed, monitor *decoder.Monitor) *rawfeed.Hub {
+	opts := rawfeed.Options{
+		Address:  cfg.RawAddress,
+		Released: func() bool { return monitor.State() == decoder.StateStopped },
+		Known: func() map[string]bool {
+			list := aircraftFeed.Snapshot().Aircraft
+			known := make(map[string]bool, len(list))
+			for _, a := range list {
+				known[a.Hex] = true
+			}
+			return known
+		},
+	}
+	if cfg.DecoderMode == config.DecoderProcess {
+		opts.Address = decoder.BeastAddress
+	}
+	if l := cfg.Location; l != nil {
+		opts.Receiver = &modes.Position{Lat: l.Lat, Lon: l.Lon}
+	}
+	return rawfeed.New(opts)
 }

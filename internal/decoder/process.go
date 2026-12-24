@@ -26,7 +26,17 @@ const (
 	defaultKillAfter    = 5 * time.Second
 	defaultReadyAfter   = 3 * time.Second
 	listTimeout         = 15 * time.Second
+
+	// BeastAddress is where a decoder run by Process serves what it receives.
+	BeastAddress = "127.0.0.1:30005"
 )
+
+// networkArgs open the Beast output on this computer only and turn every other
+// port off, inputs included; 0 does that.
+var networkArgs = []string{
+	"--net", "--net-bind-address", "127.0.0.1", "--net-bo-port", "30005",
+	"--net-bi-port", "0", "--net-ri-port", "0", "--net-ro-port", "0", "--net-sbs-port", "0", "--net-http-port", "0",
+}
 
 // ProcessOptions configures a Process. OutputDir and DataDir are required.
 type ProcessOptions struct {
@@ -211,6 +221,7 @@ func (p *Process) supervise(ctx context.Context, done chan<- struct{}) {
 // until the next attempt.
 func (p *Process) runOnce(ctx context.Context, out *lineLog) (State, error) {
 	args := []string{"--quiet", "--fix", "--write-json", p.opts.OutputDir, "--write-json-every", "1"}
+	args = append(args, networkArgs...)
 	index := -1
 	if p.opts.Serial != "" {
 		var err error

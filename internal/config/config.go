@@ -59,6 +59,9 @@ type Config struct {
 	StatsDays int `json:"stats_days"`
 	// DecoderMode is DecoderSystemd or DecoderProcess.
 	DecoderMode string `json:"decoder_mode"`
+	// RawAddress is host:port of a Beast output for the raw data screen, outside
+	// process mode, which has its own.
+	RawAddress string `json:"raw_address"`
 	// SDRDevice is the serial number of the dongle in process mode; empty takes
 	// the first one. Only the SDR_DEVICE environment variable sets it.
 	SDRDevice string `json:"-"`
@@ -119,6 +122,9 @@ func (c Config) validate() error {
 	}
 	if c.HistoryDays < 0 || c.StatsDays < 0 {
 		return errors.New("history_days and stats_days must not be negative")
+	}
+	if c.RawAddress != "" && !validAddress(c.RawAddress) {
+		return fmt.Errorf("raw_address %q is not host:port", c.RawAddress)
 	}
 	if !validDecoderMode(c.DecoderMode) {
 		return fmt.Errorf("decoder_mode %q is not %q or %q", c.DecoderMode, DecoderSystemd, DecoderProcess)

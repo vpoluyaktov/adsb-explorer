@@ -1267,6 +1267,532 @@ button.record {
   font-size: 0.7rem;
 }
 
+/* Where the slider and the button row do not fit side by side, the slider goes above. */
+@media (max-width: 799.98px) and (orientation: portrait) {
+  .map-controls {
+    flex-wrap: wrap;
+  }
+
+  .slider-stack {
+    flex: 0 0 11rem;
+  }
+}
+
+/* Raw data */
+
+.raw {
+  --hex-format: #9b10a8;
+  --hex-address: #0059d1;
+  --hex-data: var(--text);
+  --hex-checksum: var(--muted);
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  padding: 0.4rem calc(0.6rem + var(--safe-right)) var(--inset) calc(0.6rem + var(--safe-left));
+  background: var(--bg);
+}
+
+@media (prefers-color-scheme: dark) {
+  .raw {
+    --hex-format: #f08cf8;
+    --hex-address: #6db1ff;
+  }
+}
+
+/* One color per kind; white on each is readable. Red is kept for emergencies. */
+.k-position { --kind: #006cfc; }
+.k-velocity { --kind: #00718a; }
+.k-identification { --kind: #8a24fc; }
+.k-altitude { --kind: #0000ea; }
+.k-squawk { --kind: #a84200; }
+.k-all_call { --kind: #1f7000; }
+.k-status { --kind: #663606; }
+.k-air_to_air { --kind: #780c60; }
+.k-other { --kind: #004272; }
+.raw .emergency { --kind: #c20f26; }
+
+.raw-head {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.raw-rate {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.05;
+}
+
+.raw-rate strong {
+  font-size: 1.6rem;
+  font-variant-numeric: tabular-nums;
+  min-width: 2.2em;
+}
+
+.raw-rate span {
+  color: var(--muted);
+  font-size: 0.65rem;
+}
+
+.raw-spark {
+  flex: 1;
+  min-width: 0;
+  height: 36px;
+}
+
+.raw-spark polyline {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+}
+
+.raw-toggle {
+  flex: none;
+  min-height: 44px;
+  padding: 0 0.6rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+
+.raw-toggle.pause {
+  min-width: 5.6rem;
+}
+
+.raw-toggle[aria-pressed="true"] {
+  color: #fff;
+  background: var(--gradient);
+}
+
+.raw-toggle:disabled {
+  opacity: 0.45;
+}
+
+.raw-kinds {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 0.25rem;
+}
+
+.raw-kinds button:not([class]) {
+  --kind: var(--accent);
+}
+
+.raw-kinds button {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 46px;
+  padding: 2px 2px 6px;
+  overflow: hidden;
+  background: var(--surface);
+  border: 2px solid transparent;
+  border-radius: 10px;
+}
+
+.raw-kinds span {
+  font-size: 0.7rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.raw-kinds small {
+  color: var(--muted);
+  font-size: 0.7rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.raw-kinds button[class^="k-"] span {
+  color: var(--text);
+}
+
+.raw-kinds button[aria-pressed="true"] {
+  border-color: var(--kind);
+  box-shadow: inset 0 0 0 40px color-mix(in srgb, var(--kind) 14%, transparent);
+}
+
+.raw-kinds svg {
+  position: absolute;
+  right: 6px;
+  bottom: 3px;
+  left: 6px;
+  width: calc(100% - 12px);
+  height: 4px;
+}
+
+.raw-kinds rect {
+  fill: var(--kind);
+}
+
+.raw-kinds rect.track {
+  fill: var(--line);
+}
+
+@media (prefers-color-scheme: dark) {
+  .raw-kinds rect:not(.track) {
+    fill: color-mix(in srgb, var(--kind) 70%, #fff);
+  }
+}
+
+/* A short screen gets the kinds in one row that scrolls, leaving the list some height. */
+@media (max-height: 639.98px) {
+  .raw-kinds {
+    display: flex;
+    flex: none;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .raw-kinds button {
+    flex: 0 0 4.8rem;
+  }
+
+  .raw-foot,
+  .raw-rate span {
+    display: none;
+  }
+}
+
+@media (max-width: 359.98px) {
+  .raw-kinds span {
+    font-size: 0.64rem;
+  }
+}
+
+.raw-strip {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.raw-body {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+
+.raw-list {
+  position: absolute;
+  inset: 0;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  overflow-anchor: none;
+  background: var(--surface);
+  border-radius: 12px;
+}
+
+.raw-space {
+  position: relative;
+  overflow: hidden;
+}
+
+.raw-row {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  display: grid;
+  grid-template-areas: "chip text text" "who hex time";
+  grid-template-columns: 5.2rem minmax(0, 1fr) auto;
+  align-content: center;
+  align-items: center;
+  gap: 3px 0.5rem;
+  height: 62px;
+  padding: 0 0.5rem 0 0.4rem;
+  text-align: left;
+  background: transparent;
+  border-bottom: 1px solid var(--line);
+  border-left: 4px solid var(--kind);
+  border-radius: 0;
+  animation: raw-in 0.9s ease-out;
+}
+
+/* A new row lights up in its kind's color. */
+@keyframes raw-in {
+  from { background-color: color-mix(in srgb, var(--kind) 18%, transparent); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .raw-row {
+    animation: none;
+  }
+}
+
+.raw-row.mine {
+  box-shadow: inset 0 0 0 100px color-mix(in srgb, var(--accent) 9%, transparent);
+}
+
+.raw-row.emergency {
+  box-shadow: inset 0 0 0 100px color-mix(in srgb, var(--kind) 16%, transparent);
+}
+
+.raw-row > * {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.raw-chip {
+  grid-area: chip;
+  padding: 2px 4px;
+  color: #fff;
+  font-size: 0.68rem;
+  font-weight: 800;
+  text-align: center;
+  background: var(--kind);
+  border-radius: 6px;
+}
+
+.raw-row .raw-text {
+  grid-area: text;
+  display: -webkit-box;
+  padding-right: 1.6rem;
+  font-size: 0.85rem;
+  font-weight: 650;
+  line-height: 1.2;
+  white-space: normal;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.raw-who {
+  grid-area: who;
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.raw-time {
+  grid-area: time;
+  color: var(--muted);
+  font-size: 0.7rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.raw-row .raw-hex {
+  grid-area: hex;
+  font-size: 0.68rem;
+}
+
+@media (max-width: 359.98px) {
+  .raw-row {
+    grid-template-columns: 5.2rem minmax(0, 1fr) 0;
+  }
+
+  .raw-time {
+    display: none;
+  }
+}
+
+.raw-hex {
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+
+.hex-format { color: var(--hex-format); }
+.hex-address { color: var(--hex-address); }
+.hex-data { color: var(--hex-data); }
+.hex-checksum { color: var(--hex-checksum); }
+
+.raw-row .raw-signal {
+  position: absolute;
+  top: 0.6rem;
+  right: 0.5rem;
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 14px;
+}
+
+.raw-signal i {
+  width: 3px;
+  background: var(--line);
+  border-radius: 1px;
+}
+
+.raw-signal i:nth-child(1) { height: 5px; }
+.raw-signal i:nth-child(2) { height: 8px; }
+.raw-signal i:nth-child(3) { height: 11px; }
+.raw-signal i:nth-child(4) { height: 14px; }
+
+.bars-1 i:nth-child(-n + 1),
+.bars-2 i:nth-child(-n + 2),
+.bars-3 i:nth-child(-n + 3),
+.bars-4 i:nth-child(-n + 4) {
+  background: var(--accent);
+}
+
+.wide .raw-row .raw-text {
+  display: block;
+  padding: 0;
+  white-space: nowrap;
+}
+
+.wide .raw-row .raw-signal {
+  position: static;
+  grid-area: signal;
+}
+
+.wide .raw-row {
+  grid-template-areas: "time chip who text signal hex";
+  grid-template-columns: 3.6rem 5.2rem 4.8rem minmax(0, 1fr) auto 12.2rem;
+  height: 40px;
+}
+
+.raw-quiet {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  text-align: center;
+  pointer-events: none;
+}
+
+.raw-quiet p + p {
+  max-width: 24rem;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.raw-jump {
+  position: absolute;
+  top: 0.4rem;
+  left: 50%;
+  min-height: 44px;
+  padding: 0 1rem;
+  color: #fff;
+  font-weight: 800;
+  white-space: nowrap;
+  background: var(--gradient);
+  border-radius: 22px;
+  box-shadow: 0 4px 16px rgb(20 10 70 / 35%);
+  transform: translateX(-50%);
+}
+
+.raw-foot {
+  color: var(--muted);
+  font-size: 0.65rem;
+  text-align: center;
+}
+
+.raw-detail {
+  position: fixed;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 1200;
+  display: flex;
+  flex-direction: column;
+  max-height: 85dvh;
+  padding: 0 var(--safe-right) var(--safe-bottom) var(--safe-left);
+  background: var(--surface);
+  border-radius: 22px 22px 0 0;
+  box-shadow: 0 -8px 30px rgb(20 10 70 / 45%);
+}
+
+@media (min-width: 800px) and (min-height: 500px) {
+  .raw-detail {
+    position: absolute;
+    top: 0;
+    left: auto;
+    width: min(26rem, 100%);
+    max-height: none;
+    border-radius: 22px 0 0 22px;
+  }
+
+  /* The list stays readable beside the breakdown. */
+  .raw.split {
+    padding-right: min(26.5rem, 50%);
+  }
+
+  .raw.split .raw-kinds {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+}
+
+.raw-detail header {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.5rem 0.6rem 0.5rem 1rem;
+  border-bottom: 3px solid var(--kind);
+}
+
+.raw-detail header strong {
+  font-size: 1.2rem;
+}
+
+.raw-close {
+  width: 44px;
+  height: 44px;
+  margin-left: auto;
+  background: var(--raised);
+  border-radius: 12px;
+}
+
+.raw-detail-body {
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 0.6rem 1rem 1rem;
+}
+
+.raw-meaning {
+  font-size: 1.15rem;
+  font-weight: 700;
+}
+
+.raw-detail-body > .raw-hex {
+  display: block;
+  margin-top: 0.6rem;
+  font-size: 1.1rem;
+  overflow-wrap: anywhere;
+}
+
+.raw-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.2rem 0.8rem;
+  margin: 0.2rem 0 0.6rem;
+  padding: 0;
+  font-size: 0.72rem;
+  font-weight: 700;
+  list-style: none;
+}
+
+.raw-detail dl > div {
+  padding: 0.45rem 0;
+  border-top: 1px solid var(--line);
+}
+
+.raw-detail dt {
+  font-weight: 700;
+}
+
+.raw-detail dt small {
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.raw-detail dd {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.2rem 0.7rem;
+  margin: 0;
+}
+
+.raw-detail dd code {
+  color: var(--accent);
+  overflow-wrap: anywhere;
+}
+
 /* Past flight */
 
 .past-bar {
