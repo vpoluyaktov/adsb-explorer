@@ -12,7 +12,7 @@ export const LAYERS = [
   ['airways', 'Airways', false], ['artcc', 'Center boundary', false], ['rings', 'Range rings', true],
 ];
 
-const KIND_LAYERS = {
+export const KIND_LAYERS = {
   B: 'bcd', C: 'bcd', D: 'bcd', 'MODE-C': 'bcd', E: 'e', R: 'special', P: 'special', MOA: 'special', W: 'special', A: 'special', NSA: 'special', ARTCC: 'artcc',
 };
 export const layerOf = (kind) => KIND_LAYERS[kind];

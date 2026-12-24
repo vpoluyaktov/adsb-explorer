@@ -18,7 +18,7 @@ export const COLORS = {
 export const FONT = 'ui-monospace, "SF Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace';
 
 // Stroke, dash pattern per kind of area.
-const AREA_STYLES = {
+export const AREA_STYLES = {
   B: [COLORS.map, []],
   C: [COLORS.map, []],
   D: [COLORS.map, [6, 4]],
@@ -32,6 +32,48 @@ const AREA_STYLES = {
   NSA: [COLORS.dim, [3, 3]],
   ARTCC: [COLORS.dim, [14, 6]],
 };
+
+// The map's single marks, which the legend draws with the same functions.
+export function drawCross(context, x, y) {
+  context.strokeStyle = COLORS.map;
+  context.beginPath();
+  context.moveTo(x - 5, y);
+  context.lineTo(x + 5, y);
+  context.moveTo(x, y - 5);
+  context.lineTo(x, y + 5);
+  context.stroke();
+}
+
+export function drawAirportRing(context, x, y) {
+  context.strokeStyle = COLORS.map;
+  context.lineWidth = 1;
+  context.beginPath();
+  context.arc(x, y, 3, 0, 2 * Math.PI);
+  context.stroke();
+}
+
+export function drawNavaid(context, x, y) {
+  context.strokeStyle = COLORS.dim;
+  context.beginPath();
+  for (let i = 0; i < 6; i += 1) {
+    const a = (i * Math.PI) / 3;
+    context[i ? 'lineTo' : 'moveTo'](x + 5 * Math.cos(a), y + 5 * Math.sin(a));
+  }
+  context.closePath();
+  context.stroke();
+  context.fillStyle = COLORS.dim;
+  context.fillRect(x - 1, y - 1, 2, 2);
+}
+
+export function drawFix(context, x, y) {
+  context.strokeStyle = COLORS.dim;
+  context.beginPath();
+  context.moveTo(x, y - 4);
+  context.lineTo(x + 4, y + 3);
+  context.lineTo(x - 4, y + 3);
+  context.closePath();
+  context.stroke();
+}
 
 // Names that would cover one already written are left out.
 function labeller(context, labels) {
@@ -141,11 +183,7 @@ export function drawMap(context, {
       const at = screen.at(airport.at);
       stroke(COLORS.map, [], airport.runways, view.range <= 15 ? 2 : 1.25);
       if (!airport.runways.length || view.range > 45) {
-        context.strokeStyle = COLORS.map;
-        context.lineWidth = 1;
-        context.beginPath();
-        context.arc(at.x, at.y, 3, 0, 2 * Math.PI);
-        context.stroke();
+        drawAirportRing(context, at.x, at.y);
       }
       write(airport.id, at.x + 6, at.y + 9, { color: COLORS.map });
     }
@@ -155,29 +193,14 @@ export function drawMap(context, {
   if (layers.navaids) {
     for (const navaid of data.navaids.filter((n) => near(n.at))) {
       const { x, y } = screen.at(navaid.at);
-      context.strokeStyle = COLORS.dim;
-      context.beginPath();
-      for (let i = 0; i < 6; i += 1) {
-        const a = (i * Math.PI) / 3;
-        context[i ? 'lineTo' : 'moveTo'](x + 5 * Math.cos(a), y + 5 * Math.sin(a));
-      }
-      context.closePath();
-      context.stroke();
-      context.fillStyle = COLORS.dim;
-      context.fillRect(x - 1, y - 1, 2, 2);
+      drawNavaid(context, x, y);
       if (view.range <= 80) write(navaid.id, x + 7, y - 6);
     }
   }
   if (layers.fixes && view.range <= 45) {
     for (const fix of data.fixes.filter((f) => near(f.at))) {
       const { x, y } = screen.at(fix.at);
-      context.strokeStyle = COLORS.dim;
-      context.beginPath();
-      context.moveTo(x, y - 4);
-      context.lineTo(x + 4, y + 3);
-      context.lineTo(x - 4, y + 3);
-      context.closePath();
-      context.stroke();
+      drawFix(context, x, y);
       if (view.range <= 15) write(fix.id, x + 6, y);
     }
   }
@@ -189,13 +212,7 @@ export function drawMap(context, {
   }
   if (receiver) {
     const { x, y } = screen.at([0, 0]);
-    context.strokeStyle = COLORS.map;
-    context.beginPath();
-    context.moveTo(x - 5, y);
-    context.lineTo(x + 5, y);
-    context.moveTo(x, y - 5);
-    context.lineTo(x, y + 5);
-    context.stroke();
+    drawCross(context, x, y);
   }
   drawCompass(context, rect, magVar, write);
   return labels;

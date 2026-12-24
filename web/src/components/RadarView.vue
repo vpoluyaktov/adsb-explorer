@@ -21,6 +21,7 @@ import {
 import { EMERGENCY_COLOR } from '../colors.js';
 import { smoothPath } from '../smooth.js';
 import { knownTypes } from '../types.js';
+import RadarLegend from './RadarLegend.vue';
 
 const props = defineProps({
   view: { type: Object, required: true },
@@ -46,6 +47,8 @@ const root = ref();
 const mapCanvas = ref();
 const trafficCanvas = ref();
 const probe = ref();
+const legend = ref();
+const legendButton = ref();
 const size = reactive({ width: 0, height: 0 });
 const { data, error } = useAirspace(() => emit('signed-out'));
 const blinkQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -129,7 +132,7 @@ function flightShapes(screen, project) {
 // Where the controls lie over the scope, for the data blocks to avoid.
 function controlBoxes() {
   const origin = root.value.getBoundingClientRect();
-  return [...root.value.parentElement.querySelectorAll('.radar-bar, .map-controls .button-row')]
+  return [...root.value.parentElement.querySelectorAll('.radar-bar, .map-controls .button-row, .radar-legend-button')]
     .map((element) => {
       const box = element.getBoundingClientRect();
       return {
@@ -393,6 +396,11 @@ defineExpose({ reset, zoom });
       <p v-else-if="error">{{ error }}</p>
       <p v-else-if="data && !hasMap">No airspace map data.<br>Run <span>adsb-explorer -fetch-maps</span></p>
     </div>
+    <button ref="legendButton" type="button" class="radar-legend-button" aria-haspopup="dialog"
+      @click="legend.open()">
+      Legend
+    </button>
+    <RadarLegend ref="legend" @closed="legendButton.focus()" />
     <p class="radar-note">
       NOT FOR NAVIGATION<span v-if="hasMap" :class="{ old: age > STALE_MAP_DAYS }">
         · FAA AIS · map {{ age }} d old</span>

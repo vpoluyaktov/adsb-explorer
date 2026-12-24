@@ -1416,7 +1416,8 @@ button.record {
   background: #000;
 }
 
-.radar canvas {
+/* The scope's two layers only; the legend has canvases of its own. */
+.radar > canvas {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -1444,7 +1445,7 @@ button.record {
 .radar-status {
   top: 30px;
   left: calc(34px + var(--safe-left));
-  right: calc(70px + var(--safe-right));
+  right: calc(112px + var(--safe-right));
 }
 
 .radar-status p {
@@ -1461,6 +1462,21 @@ button.record {
   padding: 1px 6px;
   color: #fff;
   border: 1px solid #fff;
+}
+
+/* Inside the compass numbers, under MAG or TRUE; the bar below has no room for it. */
+.radar-legend-button {
+  position: absolute;
+  top: 48px;
+  right: calc(34px + var(--safe-right));
+  min-width: 44px;
+  padding: 0 0.6rem;
+  color: #ddd;
+  font-size: 0.8rem;
+  font-weight: 700;
+  background: #161618;
+  border: 1px solid #3a3a40;
+  border-radius: 12px;
 }
 
 .radar-note {
@@ -1585,6 +1601,142 @@ button.record {
   background: #000;
   border: 1px solid #3a3a40;
   border-radius: 10px;
+}
+
+/* The legend. */
+.legend {
+  width: min(40rem, 100% - 2rem);
+  max-width: 100%;
+  max-height: calc(100% - 3rem);
+  padding: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  color: #ddd;
+  background: #101012;
+  border: 1px solid #3a3a40;
+  border-radius: 16px;
+}
+
+.legend::backdrop {
+  background: rgb(0 0 0 / 65%);
+}
+
+@media (max-width: 799.98px), (max-height: 499.98px) and (pointer: coarse) {
+  .legend {
+    width: 100%;
+    height: 100%;
+    max-height: 100%;
+    margin: 0;
+    border: 0;
+    border-radius: 0;
+  }
+}
+
+/* Stays at the top while the rest scrolls, so that closing is always at hand. */
+.legend header {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: calc(0.5rem + var(--safe-top)) calc(0.8rem + var(--safe-right)) 0.5rem
+    calc(0.8rem + var(--safe-left));
+  background: #101012;
+  border-bottom: 1px solid #3a3a40;
+}
+
+.legend header button {
+  flex: none;
+  width: 44px;
+  color: #ddd;
+  background: #222226;
+}
+
+.legend-body {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  padding: 0.8rem calc(0.8rem + var(--safe-right)) calc(1.5rem + var(--safe-bottom))
+    calc(0.8rem + var(--safe-left));
+}
+
+.legend h3 {
+  margin: 0 0 0.5rem;
+  color: #fff;
+  font-size: 1.05rem;
+}
+
+.legend section > p {
+  margin-top: 0.4rem;
+}
+
+.legend ul,
+.legend ol {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.legend li {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.7rem;
+}
+
+.legend canvas {
+  flex: none;
+  background: #000;
+  border-radius: 8px;
+}
+
+.sample-small {
+  width: 96px;
+  height: 40px;
+}
+
+.sample-big {
+  display: block;
+  width: 288px;
+  max-width: 100%;
+  height: 190px;
+  margin: 0 auto 0.75rem;
+}
+
+.legend-number {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 1.4rem;
+  height: 1.4rem;
+  color: #000;
+  font-size: 0.8rem;
+  font-weight: 800;
+  background: #ffd9a0;
+  border-radius: 50%;
+}
+
+@media (max-width: 359.98px) {
+  .radar-controls {
+    right: calc(0.3rem + var(--safe-right));
+    left: calc(0.3rem + var(--safe-left));
+  }
+
+  .radar-bar {
+    gap: 0.2rem;
+  }
+
+  .radar-bar > button {
+    min-width: 44px;
+    padding: 0 0.3rem;
+  }
+
+  .radar-range span {
+    min-width: 2.9rem;
+  }
 }
 
 /* In the radar the view switch keeps clear of the bar below it. */
@@ -2672,4 +2824,8 @@ button.record {
     justify-content: flex-end;
     margin-left: auto;
   }
+}
+
+.legend .nowrap {
+  white-space: nowrap;
 }

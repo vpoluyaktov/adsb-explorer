@@ -474,6 +474,7 @@ A view-only imitation of the STARS display of US approach controllers, with FAA 
 - No conflict or terrain warnings: the receiver does not hear every aircraft, so they would mislead.
 - Always shown, small: `NOT FOR NAVIGATION`, the source, and the age of the map data. Older than 56 days: amber. No data: targets, rings and compass still work, with a short hint.
 - Tap or click selects, the same selection as in 2D and 3D; the details panel stays. A past flight shown in Radar uses the same screen with its track.
+- **Legend** (owner request, 2026-12-24): a button on this screen only opens a pop-up explaining it in plain words, most useful first: an example target with every part named, symbols, colors, emergencies, map lines and numbers, the buttons. The samples are drawn by the same code, colors and dash patterns as the scope, so they cannot differ from it. It never opens by itself.
 - iPhone: canvas fills the screen above the sheet; controls in one bar at the bottom with range, layers, filter and line; touch targets at least 44 px; safe areas; no page zoom while pinching. The surrounding controls become dark on this screen. Loaded only when opened. Draw on updates and gestures, not continuously.
 
 ## Raw data screen (owner request, 2026-12-24)

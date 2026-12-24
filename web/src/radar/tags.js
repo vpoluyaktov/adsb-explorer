@@ -4,7 +4,7 @@ export const ALTERNATE_MS = 4000;
 // Without a position for this long a target is dimmed.
 export const DIM_AFTER_S = 15;
 
-const EMERGENCY_CODES = { general: 'EM', radio_failure: 'RF', hijack: 'HJ' };
+export const EMERGENCY_CODES = { general: 'EM', radio_failure: 'RF', hijack: 'HJ' };
 const VFR_SQUAWK = '1200';
 
 export const emergencyCode = (item) => (
