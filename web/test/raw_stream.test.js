@@ -110,3 +110,43 @@ test('the stream reconnects, follows the page and ends with the session', async 
   assert.equal(listeners.visibilitychange, undefined);
   mock.timers.reset();
 });
+
+test('a full server is named, and the skipped note goes away', async () => {
+  mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  session = 200;
+  globalThis.fetch = async (url) => (url === 'ws/raw'
+    ? { status: 503, ok: false, json: async () => ({ error: 'too many watchers' }) }
+    : { status: 200, ok: true });
+  sockets.length = 0;
+  let stream;
+  const app = createApp({
+    setup() {
+      stream = useRawStream(() => {});
+      return () => h('p');
+    },
+  });
+  app.mount({});
+
+  // Refused twice: the screen asks why.
+  sockets[0].onclose();
+  mock.timers.tick(1000);
+  await settle();
+  sockets[1].onclose();
+  await settle();
+  assert.equal(stream.status.value.full, true);
+  mock.timers.tick(2000);
+  await settle();
+  sockets[2].send({ ...batch(1), dropped: 7 });
+  assert.equal(stream.status.value.full, false);
+  assert.equal(stream.status.value.dropped, 7);
+
+  // Quiet batches follow; the note ends after 10 s.
+  for (let n = 0; n < 3; n += 1) {
+    mock.timers.tick(5000);
+    sockets[2].send(batch());
+  }
+  assert.equal(stream.status.value.dropped, 0);
+
+  app.unmount();
+  mock.timers.reset();
+});
