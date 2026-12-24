@@ -1,5 +1,5 @@
 <script setup>
-import { EXAGGERATION } from '../prefs.js';
+import { CURTAINS, EXAGGERATION } from '../prefs.js';
 
 defineProps({
   mode: { type: String, required: true },
@@ -7,7 +7,9 @@ defineProps({
   inset: { type: Number, default: 0 },
   // Leaves out the slider where the map is short.
   compact: { type: Boolean, default: false },
-  curtain: { type: Boolean, required: true },
+  curtain: { type: String, required: true },
+  // Narrow screens have the curtain switch above the slider rather than in the button row.
+  phone: { type: Boolean, default: false },
   tiles: { type: Boolean, required: true },
 });
 defineEmits(['update:mode', 'update:exaggeration', 'update:tiles', 'update:curtain', 'reset']);
@@ -16,10 +18,14 @@ defineEmits(['update:mode', 'update:exaggeration', 'update:tiles', 'update:curta
 <template>
   <div class="map-controls" :style="{ '--inset': `${inset}px` }">
     <div v-if="mode === '3d' && !compact" class="slider-stack">
-      <button type="button" class="map-button curtain-button" :aria-pressed="curtain"
-        @click="$emit('update:curtain', !curtain)">
-        Curtain
-      </button>
+      <div v-if="phone" class="mode-switch curtain-switch" role="group"
+        aria-label="Curtain">
+        <span aria-hidden="true">Curtain</span>
+        <button v-for="name in CURTAINS" :key="name" type="button"
+          :aria-pressed="curtain === name" @click="$emit('update:curtain', name)">
+          {{ name[0].toUpperCase() + name.slice(1) }}
+        </button>
+      </div>
       <label class="exaggeration">
         <span>height ×{{ exaggeration }}</span>
         <input type="range" :min="EXAGGERATION.min" :max="EXAGGERATION.max" step="1"
@@ -27,16 +33,26 @@ defineEmits(['update:mode', 'update:exaggeration', 'update:tiles', 'update:curta
       </label>
     </div>
     <div class="mode-stack">
-      <button type="button" class="map-button" @click="$emit('reset')">Reset view</button>
-      <button type="button" class="map-button" :aria-pressed="tiles" aria-label="Street map"
-        @click="$emit('update:tiles', !tiles)">
-        Map
-      </button>
-      <div class="mode-switch" role="group" aria-label="Map mode">
-        <button v-for="name in ['2d', '3d']" :key="name" type="button"
-          :aria-pressed="mode === name" @click="$emit('update:mode', name)">
-          {{ name.toUpperCase() }}
+      <div v-if="mode === '3d' && !phone" class="mode-switch curtain-switch" role="group"
+        aria-label="Curtain">
+        <span aria-hidden="true">Curtain</span>
+        <button v-for="name in CURTAINS" :key="name" type="button"
+          :aria-pressed="curtain === name" @click="$emit('update:curtain', name)">
+          {{ name[0].toUpperCase() + name.slice(1) }}
         </button>
+      </div>
+      <div class="button-row">
+        <button type="button" class="map-button" @click="$emit('reset')">Reset view</button>
+        <button type="button" class="map-button" :aria-pressed="tiles" aria-label="Street map"
+          @click="$emit('update:tiles', !tiles)">
+          Map
+        </button>
+        <div class="mode-switch" role="group" aria-label="Map mode">
+          <button v-for="name in ['2d', '3d']" :key="name" type="button"
+            :aria-pressed="mode === name" @click="$emit('update:mode', name)">
+            {{ name.toUpperCase() }}
+          </button>
+        </div>
       </div>
     </div>
   </div>

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import {
-  FEET_TO_M, NM_TO_M, RING_RADII_NM, circlePoints, climbPitch, fillAltitudes, heightMeters, isMoving,
+  FEET_TO_M, NM_TO_M, RING_RADII_NM, aircraftScale, circlePoints, climbPitch, fillAltitudes, heightMeters, isMoving,
   fitCamera, makeFrame, mercator, modelScale, nextMotion, pickNearest, positionAt, thinLabels,
   worldOffset,
 } from '../src/map3d/math.js';
@@ -190,4 +190,17 @@ test('unavailable storage does not break the app', (t) => {
   globalThis.window = { get localStorage() { throw new Error('denied'); } };
   assert.equal(load('mode'), null);
   assert.doesNotThrow(() => save('mode', '2d'));
+});
+
+test('aircraft grow with the area of the map, from phone size to 1.8 times', () => {
+  for (const [w, h] of [[0, 0], [390, 640], [430, 560], [500, 500]]) assert.equal(aircraftScale(w, h), 1);
+  close(aircraftScale(775, 775), 1.4);
+  for (const [w, h] of [[1050, 1050], [1400, 900], [3840, 2160]]) close(aircraftScale(w, h), 1.8);
+  assert.equal(aircraftScale(900, 600), aircraftScale(600, 900));
+  let previous = 1;
+  for (let side = 0; side <= 1600; side += 50) {
+    const scale = aircraftScale(side, side);
+    assert.ok(scale >= previous && scale <= 1.8, `${side}: ${scale}`);
+    previous = scale;
+  }
 });

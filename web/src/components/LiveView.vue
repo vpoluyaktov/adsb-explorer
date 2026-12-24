@@ -122,7 +122,7 @@ function setExaggeration(next) {
 
 function setCurtain(next) {
   curtain.value = next;
-  save('curtain', next ? 'on' : 'off');
+  save('curtain', next);
 }
 
 function setTiles(next) {
@@ -230,7 +230,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown));
           @select="select" @failed="failed3d" />
         <MapControls :mode="mode" :exaggeration="exaggeration" :curtain="curtain"
           @update:curtain="setCurtain"
-          :compact="isPhone && sheetStop !== 'peek'"
+          :compact="isPhone && sheetStop !== 'peek'" :phone="isPhone"
           :inset="isPhone ? sheetHeight : 0" @update:mode="setMode"
           @update:exaggeration="setExaggeration" :tiles="tiles" @update:tiles="setTiles"
           @reset="resetView" />

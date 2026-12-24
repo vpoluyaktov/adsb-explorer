@@ -6,8 +6,13 @@ export const parseMode = (value) => (value === '3d' ? '3d' : '2d');
 // The street map is shown unless it was switched off.
 export const parseTiles = (value) => value !== 'off';
 
-// The curtain below the 3D trails is off unless it was switched on.
-export const parseCurtain = (value) => value === 'on';
+// Which 3D trails get a curtain. 'on' is how an earlier version stored showing all.
+export const CURTAINS = ['off', 'selected', 'all'];
+
+export function parseCurtain(value) {
+  if (value === 'on') return 'all';
+  return CURTAINS.includes(value) ? value : 'off';
+}
 
 export function parseExaggeration(value) {
   const number = Math.round(Number(value));

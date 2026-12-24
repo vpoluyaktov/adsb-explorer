@@ -954,6 +954,23 @@ tbody tr.emergency[aria-selected="true"] {
   background: #c20f26;
 }
 
+.ring3d {
+  position: absolute;
+  top: 0;
+  left: 0;
+  visibility: hidden;
+  border: 2px solid;
+  border-radius: 50%;
+  opacity: 0.85;
+}
+
+@media (prefers-color-scheme: dark) {
+  /* The darker aircraft colors need the light edge the dark map's trails have. */
+  .ring3d {
+    box-shadow: 0 0 0 1px rgb(255 255 255 / 55%), inset 0 0 0 1px rgb(255 255 255 / 55%);
+  }
+}
+
 .receiver3d {
   width: 16px;
   height: 16px;
@@ -1005,7 +1022,7 @@ tbody tr.emergency[aria-selected="true"] {
   pointer-events: auto;
 }
 
-/* The curtain toggle above the height slider: the row below is full on a narrow phone. */
+/* On a phone the curtain switch is above the height slider: the row below is full. */
 .slider-stack {
   display: flex;
   flex: 0 1 11rem;
@@ -1048,6 +1065,11 @@ tbody tr.emergency[aria-selected="true"] {
   gap: 0.35rem;
 }
 
+.button-row {
+  display: flex;
+  gap: 0.35rem;
+}
+
 .mode-switch,
 .map-button {
   background: var(--surface);
@@ -1081,13 +1103,23 @@ tbody tr.emergency[aria-selected="true"] {
   line-height: 1.1;
 }
 
-.curtain-button {
-  width: 4.5rem;
-  color: var(--text);
-  background: var(--surface);
-  border: 0;
-  border-radius: 14px;
-  box-shadow: 0 4px 16px rgb(20 10 70 / 30%);
+.curtain-switch {
+  flex: none;
+  align-items: center;
+}
+
+.curtain-switch span {
+  padding: 0 0.3rem 0 0.6rem;
+  font-size: 0.68rem;
+  font-weight: 700;
+}
+
+.mode-switch.curtain-switch button {
+  width: auto;
+  min-width: 44px;
+  height: 44px;
+  padding: 0 0.4rem;
+  font-size: 0.75rem;
 }
 
 /* Without the street map; the colours of src/grid.js. */
@@ -1147,12 +1179,6 @@ tbody tr.emergency[aria-selected="true"] {
   stroke: #fff;
   stroke-width: 1.5;
   filter: drop-shadow(0 2px 2px rgb(0 0 0 / 45%));
-}
-
-.plane .selected svg {
-  width: 40px;
-  height: 40px;
-  stroke-width: 2.2;
 }
 
 .plane .selected::before,
@@ -1278,5 +1304,24 @@ tbody tr.emergency[aria-selected="true"] {
 @media (prefers-color-scheme: dark) {
   .swatch {
     box-shadow: 0 0 0 1.5px #fff;
+  }
+}
+
+/* A narrow desktop map: the slider and the curtain switch move up a line rather than run
+   into each other or off the map; the other buttons stay where they are. */
+@media (min-width: 800px) and (min-height: 500px), (min-width: 800px) and (pointer: fine) {
+  .map-controls {
+    flex-wrap: wrap;
+  }
+
+  .slider-stack {
+    flex: 0 0 11rem;
+  }
+
+  .mode-stack {
+    flex: 0 1 auto;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    margin-left: auto;
   }
 }

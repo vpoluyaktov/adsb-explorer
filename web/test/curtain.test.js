@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import {
   curtainGeometry, fillAltitudes, heightMeters, wallQuad,
 } from '../src/map3d/math.js';
-import { parseCurtain } from '../src/prefs.js';
+import { CURTAINS, parseCurtain } from '../src/prefs.js';
 
 const chunks = (values, size) => Array.from(
   { length: values.length / size }, (_, i) => values.slice(i * size, (i + 1) * size),
@@ -13,10 +13,13 @@ const chunks = (values, size) => Array.from(
 const vertices = (values) => chunks(values, 3).map((v) => v.join());
 const posts = (points, gap) => chunks(curtainGeometry(points, gap).posts, 6);
 
-test('the curtain is off unless it was switched on', () => {
-  assert.equal(parseCurtain('on'), true);
-  for (const value of ['off', null, undefined, '', '1', 'true']) {
-    assert.equal(parseCurtain(value), false, String(value));
+test('the curtain choice is off, selected or all; off by default', () => {
+  assert.deepEqual(CURTAINS, ['off', 'selected', 'all']);
+  for (const choice of CURTAINS) assert.equal(parseCurtain(choice), choice);
+  // Stored by the earlier on/off switch.
+  assert.equal(parseCurtain('on'), 'all');
+  for (const value of [null, undefined, '', '1', 'true', 'ALL', 'x']) {
+    assert.equal(parseCurtain(value), 'off', String(value));
   }
 });
 

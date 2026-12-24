@@ -23,11 +23,12 @@ const AIRCRAFT_PX = 17;
 // The sky starts this far below the computed end of the ground, so that no edge shows.
 const HORIZON_DROP_PX = 5;
 const WALL_OPACITY = 0.25;
-const SELECTED_WALL_OPACITY = 0.42;
 // Folds of the curtain per fitted radius, and the radius without one.
 const FOLDS_PER_RADIUS = 30;
 const DEFAULT_RADIUS_NM = 25;
 const PICK_RADIUS_PX = 30;
+// Radius of the ring around the selected aircraft, as a share of the aircraft's size.
+const RING_SHARE = 1.3;
 const LABEL_MARGIN_PX = 8;
 // How far the haze reaches below the horizon and fades into the sky above it, as shares
 // of the view height.
@@ -37,7 +38,7 @@ const SKY_BLEND = 0.3;
 const SKY_BLEND_VISIBLE = 0.7;
 // Line widths in CSS pixels.
 const WIDTHS = {
-  trail: 3.5, selected: 6, casing: 10, edge: 6, stem: 1.5, outline: 3, fold: 1,
+  trail: 3.5, edge: 6, stem: 1.5, outline: 3, fold: 1,
 };
 
 export function createAircraftLayer({
@@ -101,14 +102,16 @@ export function createAircraftLayer({
   const lineMaterial = (options) => new LineMaterial({ transparent: true, ...options });
   const lines = {
     trail: lineMaterial({ vertexColors: true, opacity: 0.8 }),
-    selected: lineMaterial({ vertexColors: true }),
-    casing: lineMaterial({ color: '#ffffff', depthWrite: false }),
     edge: lineMaterial({ color: '#ffffff', opacity: 0.55, depthWrite: false }),
     stem: lineMaterial({ color: '#6b6890', opacity: 0.75 }),
     // Drawn before the bodies and without depth: they cover it, leaving a rim around them.
     outline: lineMaterial({ color: '#ffffff', transparent: false, depthWrite: false }),
   };
 
+  // HTML, so it is a true circle facing the viewer at any tilt. Below the labels.
+  const ring = document.createElement('div');
+  ring.className = 'ring3d';
+  labels.prepend(ring);
   const planes = new Map();
   const trails = new Map();
   const walls = new Map();
@@ -206,7 +209,7 @@ export function createAircraftLayer({
     trail.objects = [];
   }
 
-  function buildTrail(points, selected, color) {
+  function buildTrail(points, color) {
     const feet = fillAltitudes(points);
     const at = points.map((p, i) => frame.toLocal(p.lon, p.lat,
       heightMeters(feet[i], false, state.exaggeration)));
@@ -218,10 +221,8 @@ export function createAircraftLayer({
       colors.push(r, g, b, r, g, b);
     }
     const geometry = () => new LineSegmentsGeometry().setPositions(positions);
-    const main = addLines(geometry().setColors(colors), selected ? lines.selected : lines.trail,
-      selected ? 3 : 1);
-    // A white casing sets the trail off from a dark ground, and marks the selected one.
-    if (selected) return [addLines(geometry(), lines.casing, 2), main];
+    const main = addLines(geometry().setColors(colors), lines.trail, 1);
+    // A white casing sets the trails off from a dark ground.
     return dark ? [addLines(geometry(), lines.edge, 0), main] : [main];
   }
 
@@ -230,15 +231,14 @@ export function createAircraftLayer({
     for (const [hex, points] of visible) {
       if (!trails.has(hex)) trails.set(hex, { key: '', objects: [] });
       const trail = trails.get(hex);
-      const selected = hex === state.selected;
       const { item } = planes.get(hex);
       const color = colorOf(state.view.colors, item);
-      const key = [points.length, points[0]?.t, points[points.length - 1]?.t, selected, color,
+      const key = [points.length, points[0]?.t, points[points.length - 1]?.t, color,
         state.exaggeration].join();
       if (trail.key === key) continue;
       trail.key = key;
       removeTrail(trail);
-      if (points.length > 1) trail.objects = buildTrail(points, selected, color);
+      if (points.length > 1) trail.objects = buildTrail(points, color);
     }
     for (const [hex, trail] of trails) {
       if (!visible.has(hex)) {
@@ -284,7 +284,7 @@ export function createAircraftLayer({
     const at = points.map((p, i) => frame.toLocal(p.lon, p.lat,
       heightMeters(feet[i], false, state.exaggeration)));
     const material = new MeshBasicMaterial({
-      color, transparent: true, side: DoubleSide, depthWrite: false,
+      color, opacity: WALL_OPACITY, transparent: true, side: DoubleSide, depthWrite: false,
     });
     // The last stretch follows the aircraft as it is drawn, so it is a mesh of its own.
     const { wall, posts } = curtainGeometry(at.slice(0, -1), gap);
@@ -298,13 +298,16 @@ export function createAircraftLayer({
       objects.push(addLines(new LineSegmentsGeometry().setPositions(posts), lines[fold], -1));
     }
     return {
-      objects, material, head, from, fold,
+      objects, head, from, fold,
     };
   }
 
   function updateWalls() {
-    const visible = state.curtain
-      ? visibleTrails(state.view.trails, state.view.aircraft) : new Map();
+    const trails = visibleTrails(state.view.trails, state.view.aircraft);
+    // Whatever has no wall any more is removed below, which frees its buffers.
+    const visible = new Map([...trails].filter(([hex]) => (
+      state.curtain === 'all' || (state.curtain === 'selected' && hex === state.selected)
+    )));
     const radius = fitRadiusNm(state.farthestNm) || DEFAULT_RADIUS_NM;
     const gap = (radius * NM_TO_M) / FOLDS_PER_RADIUS;
     for (const [hex, points] of visible) {
@@ -316,8 +319,6 @@ export function createAircraftLayer({
         removeWall(hex);
         walls.set(hex, { key, ...buildWall(hex, points, color, gap) });
       }
-      const { material } = walls.get(hex);
-      if (material) material.opacity = hex === state.selected ? SELECTED_WALL_OPACITY : WALL_OPACITY;
     }
     for (const hex of walls.keys()) {
       if (!visible.has(hex) || visible.get(hex).length < 2) removeWall(hex);
@@ -352,7 +353,7 @@ export function createAircraftLayer({
       const emergency = Boolean(plane.item.emergency);
       const beat = emergency && !reducedMotion ? (now % 1200) / 1200 : 0;
       animating ||= emergency && !reducedMotion;
-      const emphasis = hex === state.selected || emergency ? 1.35 : 1;
+      const emphasis = emergency ? 1.35 : 1;
       placeWallHead(hex, [x, y, z]);
       plane.body.position.set(x, y, z);
       plane.body.scale.setScalar(size * emphasis);
@@ -374,6 +375,21 @@ export function createAircraftLayer({
     return animating;
   }
 
+  // An emergency aircraft keeps only its red ring.
+  const ringed = (hex, plane) => hex === state.selected && !plane.item.emergency;
+
+  function placeRing() {
+    const plane = planes.get(state.selected);
+    const shown = Boolean(plane?.screen) && ringed(state.selected, plane);
+    ring.style.visibility = shown ? 'visible' : 'hidden';
+    if (!shown) return;
+    const radius = RING_SHARE * AIRCRAFT_PX * enlarged;
+    ring.style.width = `${2 * radius}px`;
+    ring.style.height = `${2 * radius}px`;
+    ring.style.color = colorOf(state.view.colors, plane.item);
+    ring.style.transform = `translate(${plane.screen.x - radius}px, ${plane.screen.y - radius}px)`;
+  }
+
   function placeLabels(width) {
     const boxes = [];
     for (const [hex, plane] of planes) {
@@ -383,7 +399,7 @@ export function createAircraftLayer({
         plane.size = { width: plane.element.offsetWidth, height: plane.element.offsetHeight };
       }
       // To the left of the aircraft where the right side has no room.
-      const clear = AIRCRAFT_PX * enlarged;
+      const clear = AIRCRAFT_PX * enlarged * (ringed(hex, plane) ? RING_SHARE + 0.1 : 1);
       const right = plane.screen.x + clear;
       const x = right + plane.size.width <= width - 4
         ? right : Math.max(4, plane.screen.x - clear - plane.size.width);
@@ -407,6 +423,7 @@ export function createAircraftLayer({
   }
 
   function dispose() {
+    ring.remove();
     skyMesh.geometry.dispose();
     skyMaterial.dispose();
     for (const plane of planes.values()) removePlane(plane);
@@ -469,6 +486,7 @@ export function createAircraftLayer({
       placeSky(viewport.height / ratio);
       renderer.render(skyScene, camera);
       renderer.render(scene, camera);
+      placeRing();
       placeLabels(viewport.width / ratio);
       if (animating && !document.hidden) map.triggerRepaint();
     },

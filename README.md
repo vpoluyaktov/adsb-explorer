@@ -41,7 +41,7 @@ Use the **2D | 3D** switch on the map. The choice is remembered on that device.
 
 - Drag, pinch or scroll to move and zoom, and rotate or tilt the view. **Reset view** goes back to north up and the default tilt.
 - Each aircraft has a line down to the ground. If its altitude is unknown, it is shown at ground level.
-- **Curtain** hangs a see-through wall from each trail down to the ground, in the aircraft's color, so that climbs and descents are easier to see. It is off at first, and your choice is remembered on that device.
+- **Curtain** hangs a see-through wall from a trail down to the ground, in the aircraft's color, so that climbs and descents are easier to see. Choose **Off**, **Selected** (only the selected aircraft) or **All**. It is off at first, and your choice is remembered on that device.
 - **Heights are exaggerated,** 3 times by default, so that they are visible. Change this with the height slider, from 1 to 10 times.
 - The sky is only a backdrop, blue in light mode and dark in dark mode; it does not show the weather. The ground is flat and at sea level, with no terrain. Altitudes are pressure altitudes, so they are not exact heights above the ground.
 

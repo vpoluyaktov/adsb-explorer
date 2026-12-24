@@ -187,7 +187,7 @@ Errors: `400 {"error":"invalid request"}`, `401 {"error":"invalid credentials"}`
 ### Web UI
 
 - Aircraft icon: inline SVG built with DOM APIs, rotated to `track`; a neutral dot-style icon when `track` is unknown. Rotation is set through `element.style` (allowed by the CSP, `style` attributes in markup are not).
-- Trails for all aircraft, the selected one emphasized.
+- Trails for all aircraft, all drawn the same; the selected one is not emphasized (owner request). Selection shows as the highlighted label and a thin, light ring around the aircraft, in 2D and 3D; it does not pulse and stays clearly weaker than the red emergency ring.
 - Range rings at 25, 50, 100 and 150 nautical miles around `location`, labelled, plus a marker for the location. None without `location`.
 - Clicking a marker or table row selects the aircraft and opens a details panel: callsign, hex, squawk, altitude, ground speed, track, vertical rate, position, distance and bearing from `location`, signal, messages, last seen. Unknown values show as a dash. See Automatic selection.
 - Table: callsign/hex, altitude, speed, distance, squawk, seen. Click or keyboard to sort, toggling direction; unknown values always sort last; default distance ascending (callsign without `location`). The sort survives updates.
@@ -308,7 +308,7 @@ A second map mode next to the Leaflet 2D map, which stays the default and unchan
 - Opens around `location` with the same radius as the 2D auto zoom, tilted about 60 degrees. Rotate, tilt, pan and pinch by touch and mouse, plus a "reset view" button (north up, default tilt). Automatic framing stops once the user moves the camera.
 - Aircraft: simple low-poly 3D model, readable at phone size at any zoom and larger on large map areas (owner request), the aircraft's own color with an outline or shading that reads against the map, rotated to `track`, pitched by climb angle from `vert_rate` and `speed` (clamped to 20 degrees after exaggeration; level when unknown). Emergencies red and pulsing. Unknown altitude: at ground level. `on_ground`: ground level.
 - Height = altitude in feet converted to meters times an exaggeration of 1x to 10x, slider, default 3x, remembered. Altitudes are pressure altitudes above sea level; the ground is flat at sea level. The UI says "height x3".
-- Vertical line from each aircraft to the ground with a small ground mark. Trails as 3D lines with enough width to see on a phone, in the aircraft's color, following the same visibility rule as 2D, the selected one emphasized; a trail point without altitude uses the nearest known one in that trail.
+- Vertical line from each aircraft to the ground with a small ground mark. Trails as 3D lines with enough width to see on a phone, in the aircraft's color, following the same visibility rule as 2D, the selected one drawn like the others; a trail point without altitude uses the nearest known one in that trail.
 - Between snapshots, movement is interpolated toward the last received position over about one second; never extrapolated beyond it. No interpolation with `prefers-reduced-motion` or after a gap longer than 5 s.
 - Labels with callsign and altitude next to aircraft (HTML, `textContent`), thinned out when they overlap; selected and emergency labels always show.
 - Tapping an aircraft selects it exactly as in 2D (nearest projected aircraft within a finger-sized radius). Range rings and the location marker lie on the ground.
@@ -349,7 +349,7 @@ Above the horizon the 3D view shows a sky instead of the page background: clear 
 - On desktop the switch comes first in the row "Curtain, Reset view, Map, 2D | 3D" at the bottom right, so the others stay in place when it appears; on the phone it sits above the height slider (owner request).
 - Shown only in 3D: a see-through wall hangs from every visible trail down to the ground, in the aircraft's color, with thin vertical lines like curtain folds. The trail stays as the solid top edge.
 - The wall follows the trail exactly: same visibility, height exaggeration and joined gaps, up to the aircraft's current drawn position. Vertical lines stand at received points, thinned so they stay apart on screen at the usual zoom. No wall where the altitude is unknown for the whole trail or on the ground.
-- Walls must not hide things: map, aircraft, labels and other walls stay readable through them (about 25 % opacity, the selected one stronger), seen from both sides, without flicker where walls cross. Tapping a wall does nothing.
+- Walls must not hide things: map, aircraft, labels and other walls stay readable through them (about 25 % opacity, the selected one the same), seen from both sides, without flicker where walls cross. Tapping a wall does nothing.
 - Must stay smooth on an iPhone with 15 aircraft at 600 points each: update buffers only when a trail or the exaggeration changes, and free them when switched off.
 
 ## Smooth trails (owner request, 2026-12-23)
@@ -358,7 +358,39 @@ Above the horizon the 3D view shows a sky instead of the page background: clear 
 - The drawn path passes through every received point. Where points are more than about 5 s apart, the straight line is replaced by a curve that leaves in the direction flown before the gap and arrives in the direction flown after it (cubic Hermite in local nautical miles). Directions come from several received points on each side, so position jitter does not bend the curve; with too few points on a side, use the direction to the neighbors.
 - The curve must stay plausible: no loops or cusps, no overshoot far beyond the end points, tangent length limited by the gap's distance. Where the directions contradict each other so much that no plausible curve exists, keep the straight line. Altitude is interpolated without overshoot.
 - The end at the aircraft follows its drawn position; earlier parts must not wobble as new points arrive. Compute only for changed trails; at most about 30 extra points per gap.
+- Past flights are drawn with the same function.
 - The curve is an estimate, not a received path. The README says so. Curtain folds stand only at received points.
+
+## Flight history (owner request, 2026-12-23)
+
+Every received aircraft can be found later, with filters and search, and its past track shown on the map.
+
+### Recording
+
+- A **flight** is one continuous reception of a hex: a silence of more than 30 min starts a new flight. Aircraft never heard with a position are recorded too, without a track. Fewer than 3 messages: not recorded.
+- Stored per flight: hex, last known callsign, first and last time, lowest and highest altitude, nearest and farthest distance (same validity rules as the farthest contact) with the time of the farthest, any emergency squawk, number of track points. Never stored: adsbdb routes (data terms).
+- Track points (time, lat, lon, altitude) as received, thinned: at least 5 s apart, except where track or altitude changes noticeably (5 degrees, 200 ft). Compact encoding; expected size about 1 to 2 MB per day.
+- Written in one transaction per minute, and on shutdown, never per snapshot (hard disks, SD cards). A crash loses at most about a minute. After a restart, a flight heard less than 30 min ago continues.
+- Kept for `history_days` (config, default 365, 0 keeps everything); older flights are pruned daily. Day statistics and the all-time record stay.
+- Schema version 2 with a migration that keeps all existing data. A write failure (for example a full disk) is logged once per outage, shown in the UI's history as "not recording", never affects live data, and recording resumes by itself. Below 200 MB free space recording pauses.
+
+### API (auth)
+
+`GET /api/flights?q=&from=&to=&min_alt=&max_alt=&min_nm=&emergency=1&sort=time|distance|altitude&cursor=&limit=50` (limit at most 200), newest first by default:
+
+```json
+{"flights": [{"id": 812, "hex": "abc123", "flight": "TEST123", "registration": "N00000", "type": "B39M", "first": "2026-01-01T12:00:00Z", "last": "2026-01-01T12:09:30Z", "min_alt": 3900, "max_alt": 35000, "min_nm": 13.9, "max_nm": 23.7, "emergency": "", "points": 118}], "next": "opaque or empty", "recording": true}
+```
+
+- `q` matches the beginning of callsign, hex or registration, ignoring case, spaces and hyphens; no wildcards from input. `from` and `to` are RFC 3339 or `YYYY-MM-DD` in the server's time zone, `to` inclusive for dates; a flight matches when it overlaps the range. Unknown values are omitted. Invalid parameters are `400`. Registration and type come from the aircraft cache only; searching never calls adsbdb.
+- `GET /api/flights/{id}` returns the same object plus `"track": [{"t": 1767268800, "lat": 10.6, "lon": 20.6, "alt": 3850}]`, same point shape as `/api/trails`. Unknown id `404`.
+- The farthest contact in `/api/history` gets `"flight_id"` when that flight is stored.
+
+### UI
+
+- History gets a **Flights** list: search box, date range (today, 7 days, 30 days, custom), and filters for altitude, distance and emergency; load more while scrolling. Phone: inside the history view. Desktop: in the history pane, which can grow for it.
+- Selecting a flight shows its track on the map in 2D and 3D, with curtain and smoothing like live trails, frames it, marks start and end with times, and shows its details. A clear bar "Past flight, date and time" with **Back to live** makes the mode unmistakable; live aircraft are hidden meanwhile and return afterwards. The live connection stays open, and an emergency banner still appears.
+- "All-time farthest" is a link to its flight when stored.
 
 ## Privacy
 

@@ -113,16 +113,15 @@ function renderMarkers() {
   }
 }
 
-// A white casing sets the trail off from a dark ground, and marks the selected one.
-function drawTrail(group, points, selected, color) {
+// A white casing sets the trails off from a dark ground.
+function drawTrail(group, points, color) {
   group.clearLayers();
   const latlngs = points.map((p) => [p.lat, p.lon]);
   const line = (stroke, weight, opacity) => L.polyline(latlngs, {
     color: stroke, weight, opacity, renderer, interactive: false,
   }).addTo(group);
-  if (selected) line('#ffffff', 9, 0.9);
-  else if (darkQuery.matches) line('#ffffff', 5, 0.55);
-  line(color, selected ? 5 : 3, selected || darkQuery.matches ? 1 : 0.75);
+  if (darkQuery.matches) line('#ffffff', 5, 0.55);
+  line(color, 3, darkQuery.matches ? 1 : 0.75);
 }
 
 function renderTrails() {
@@ -132,16 +131,13 @@ function renderTrails() {
   for (const [hex, points] of trails) {
     if (!trailLayers.has(hex)) trailLayers.set(hex, { group: L.layerGroup().addTo(map), key: '' });
     const layer = trailLayers.get(hex);
-    const selected = hex === props.selected;
     const color = colorOf(colors, items.get(hex));
-    const key = [points.length, points[0]?.t, points[points.length - 1]?.t, selected, color,
+    const key = [points.length, points[0]?.t, points[points.length - 1]?.t, color,
       darkQuery.matches].join();
     if (layer.key === key) continue;
     layer.key = key;
-    drawTrail(layer.group, points, selected, color);
+    drawTrail(layer.group, points, color);
   }
-  // Redrawn trails land on top, so lift the selected one again.
-  trailLayers.get(props.selected)?.group.eachLayer((line) => line.bringToFront());
   for (const [hex, { group }] of trailLayers) {
     if (!trails.has(hex)) {
       group.remove();

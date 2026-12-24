@@ -10,8 +10,8 @@ const props = defineProps({
   // Height of whatever covers the bottom now, for the attribution.
   inset: { type: Number, default: 0 },
   exaggeration: { type: Number, required: true },
-  // Whether walls hang from the trails.
-  curtain: { type: Boolean, default: false },
+  // Which trails have a wall hanging from them: 'off', 'selected' or 'all'.
+  curtain: { type: String, default: 'off' },
   // Whether the street map is shown.
   tiles: { type: Boolean, default: true },
 });
