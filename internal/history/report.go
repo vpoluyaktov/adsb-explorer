@@ -87,11 +87,14 @@ func (s *Store) Report(ctx context.Context) (Report, error) {
 
 	if r := s.record; r != nil {
 		c := &Contact{Hex: r.hex, Flight: r.flight, NM: r.nm, Time: time.Unix(r.time.Unix(), 0).UTC(), Altitude: r.altitude}
-		// The position can be slightly older than the flight's first message.
+		// The position can be slightly older than the flight's first message,
+		// and a flight in progress is saved only up to the last flush. An earlier
+		// flight ended at least FlightGap before this one began.
 		at := r.time.Unix()
 		var id int64
 		err := s.db.QueryRowContext(ctx, `SELECT id FROM flights WHERE hex = ? AND first <= ? AND last >= ?
-			ORDER BY first DESC LIMIT 1`, r.hex, at+MaxPositionAge, at).Scan(&id)
+			ORDER BY first DESC LIMIT 1`, r.hex, at+MaxPositionAge,
+			at-int64(FlightGap/time.Second)+MaxPositionAge).Scan(&id)
 		switch {
 		case err == nil:
 			c.FlightID = &id

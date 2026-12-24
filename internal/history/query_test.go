@@ -323,3 +323,21 @@ func TestSearchOnClosedDatabase(t *testing.T) {
 		t.Errorf("Flight: %v", err)
 	}
 }
+
+func TestFarthestLinksTheFlightInProgress(t *testing.T) {
+	t.Parallel()
+	r := open(t)
+	r.record(north("a1", 50))
+	r.flush()
+	r.after(40*time.Second, north("a1", 60))
+	report := r.report()
+	if report.Farthest == nil || report.Farthest.NM < 59 || report.Farthest.FlightID == nil {
+		t.Errorf("record not yet saved: %s", asJSON(t, report))
+	}
+	// A new flight that is not saved yet must not link to the earlier one.
+	r.after(history.FlightGap + time.Minute) // writes, so the next one stays in memory
+	r.after(10*time.Second, north("a1", 70))
+	if report := r.report(); report.Farthest.FlightID != nil {
+		t.Errorf("unsaved flight: %s", asJSON(t, report))
+	}
+}

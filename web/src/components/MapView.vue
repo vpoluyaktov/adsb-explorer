@@ -22,6 +22,8 @@ const props = defineProps({
   farthestNm: { type: Number, default: undefined },
   // Height at the bottom that auto-zoom keeps clear.
   covered: { type: Number, default: 0 },
+  // A past flight to show instead of live aircraft; see flightDrawing.
+  flight: { type: Object, default: undefined },
 });
 const emit = defineEmits(['select']);
 
@@ -39,6 +41,9 @@ const hovering = window.matchMedia('(hover: hover)').matches;
 // Where the shown labels are, in the order they are stacked.
 let labelBoxes = [];
 const trailLayers = new Map();
+let flightLayer;
+// The live framing, to return to after a past flight.
+let liveFraming;
 let map;
 let streets;
 let grid;
@@ -278,9 +283,80 @@ function fitRecord(receiver, radius) {
   }));
 }
 
+// Remembers the live framing before the first past flight moves the map. The view and the
+// flight change together, so either of their watchers can get here first.
+function keepLiveFraming() {
+  liveFraming ??= { center: map.getCenter(), zoom: map.getZoom(), userMoved };
+}
+
+// Room for the end labels beside the track, and for the controls below it.
+function frameFlight() {
+  const { points } = props.flight;
+  if (!points.length) return;
+  const size = map.getSize();
+  const key = `flight,${props.flight.id},${props.covered},${size.x},${size.y}`;
+  if (key === fitKey || !size.x || !size.y) return;
+  fitKey = key;
+  keepLiveFraming();
+  const bounds = L.latLngBounds(smoothPath(points).map((p) => [p.lat, p.lon]));
+  move(() => map.fitBounds(bounds, {
+    paddingTopLeft: [36, 36],
+    paddingBottomRight: [110, props.covered + 90],
+    maxZoom: points.length > 1 ? 13 : 10,
+    animate: false,
+  }));
+}
+
+function endMarkers({ kind, text, point }, color) {
+  const position = [point.lat, point.lon];
+  const element = document.createElement('span');
+  element.className = `plane-label past-label ${kind}`;
+  element.textContent = text;
+  return [
+    L.circleMarker(position, {
+      radius: 6, weight: 3, color: kind === 'start' ? color : '#ffffff',
+      fillColor: kind === 'start' ? '#ffffff' : color, fillOpacity: 1, interactive: false,
+    }),
+    L.marker(position, {
+      icon: L.divIcon({ html: element, className: 'label-anchor', iconSize: [0, 0] }),
+      pane: 'labels', interactive: false, keyboard: false,
+    }),
+  ];
+}
+
+function renderFlight() {
+  flightLayer.clearLayers();
+  if (!props.flight) return;
+  const { points, color, ends } = props.flight;
+  if (!points.length) return;
+  const trail = L.layerGroup().addTo(flightLayer);
+  if (points.length > 1) drawTrail(trail, points, color);
+  for (const end of ends) {
+    for (const layer of endMarkers(end, color)) layer.addTo(flightLayer);
+  }
+}
+
+function changeFlight(flight, previous) {
+  if (flight && !previous) keepLiveFraming();
+  if (flight?.id !== previous?.id) userMoved = false;
+  renderFlight();
+  if (!flight && liveFraming) {
+    ({ userMoved } = liveFraming);
+    const { center, zoom } = liveFraming;
+    move(() => map.setView(center, zoom, { animate: false }));
+    liveFraming = undefined;
+    fitKey = '';
+  }
+  centerMap();
+}
+
 // Never moves the map after the user has panned or zoomed it.
 function centerMap() {
   if (userMoved) return;
+  if (props.flight) {
+    frameFlight();
+    return;
+  }
   const { receiver } = props.view;
   const radius = fitRadiusNm(props.farthestNm);
   if (receiver && radius) {
@@ -338,7 +414,11 @@ function createGrid() {
   return layer;
 }
 
-const redrawGrid = () => grid.redraw();
+// The ground has changed between light and dark.
+function redrawGrid() {
+  grid.redraw();
+  renderFlight();
+}
 
 // Back to the initial view, with auto zoom on again.
 function reset() {
@@ -372,6 +452,7 @@ onMounted(() => {
   darkQuery.addEventListener('change', redrawGrid);
   renderer = L.canvas({ padding: 0.5 });
   rings = L.layerGroup().addTo(map);
+  flightLayer = L.layerGroup().addTo(map);
   map.on('dragstart zoomstart', touched);
   map.on('zoomend', showRingLabels);
   map.on('moveend zoomend resize', placeLabels);
@@ -383,6 +464,7 @@ onMounted(() => {
   observer.observe(container.value);
   applyInset();
   render();
+  if (props.flight) changeFlight(props.flight);
 });
 onBeforeUnmount(() => {
   darkQuery.removeEventListener('change', redrawGrid);
@@ -395,6 +477,7 @@ watch(() => [props.view, props.selected], render);
 watch(() => [props.farthestNm, props.covered], centerMap);
 watch(() => props.inset, applyInset);
 watch(() => props.tiles, applyGround);
+watch(() => props.flight, changeFlight);
 
 defineExpose({ reset });
 </script>

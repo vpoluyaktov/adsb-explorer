@@ -6,6 +6,10 @@ const props = defineProps({
   // The selected aircraft, or empty.
   selected: { type: String, default: '' },
   historyOpen: { type: Boolean, required: true },
+  // Gives the history pane more room, for the flight list.
+  browsing: { type: Boolean, default: false },
+  // A past flight is shown, so the list of live aircraft, hidden on the map, is left out.
+  past: { type: Boolean, default: false },
 });
 const emit = defineEmits(['update:historyOpen', 'signed-out']);
 
@@ -14,11 +18,11 @@ watch(() => props.selected, () => { details.value.scrollTop = 0; });
 </script>
 
 <template>
-  <aside class="panel">
-    <section class="pane list-pane" aria-label="Aircraft list">
+  <aside class="panel" :class="{ browsing: browsing && historyOpen, past }">
+    <section v-show="!past" class="pane list-pane" aria-label="Aircraft list">
       <slot name="list" />
     </section>
-    <section ref="details" class="pane details-pane" aria-label="Selected aircraft">
+    <section ref="details" class="pane details-pane" :aria-label="past ? 'Past flight' : 'Selected aircraft'">
       <slot name="details">
         <p class="empty muted">No aircraft are being received.</p>
       </slot>

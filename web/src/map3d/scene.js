@@ -14,6 +14,8 @@ const PITCH = 60;
 // Without a record: Leaflet's zoom 8 in MapLibre's 512 px tiles.
 const DEFAULT_ZOOM = 7;
 const MAX_ZOOM = 12;
+// A past flight heard at one place only, as close as the 2D map shows it.
+const POINT_ZOOM = 9;
 // Room in pixels for models and labels around the outermost points, and for the
 // screen edge above and the controls below.
 const MARGIN = { side: 30, top: 30, bottom: 88 };
@@ -89,6 +91,9 @@ export function createScene({
   let userMoved = false;
   let styled = false;
   let destroyed = false;
+  // The live camera, to return to after a past flight.
+  let liveCamera;
+  let shownFlight;
 
   function updateRings() {
     const receiver = state.view.receiver;
@@ -137,24 +142,36 @@ export function createScene({
     }
   }
 
+  function maxZoom(radius, flight) {
+    if (flight) return flight.points.length > 1 ? MAX_ZOOM : POINT_ZOOM;
+    return radius ? MAX_ZOOM : DEFAULT_ZOOM;
+  }
+
   // Frames the 2D map's radius and every aircraft at its drawn height.
   function frameView(force = false) {
     if (!state || (userMoved && !force)) return;
-    const { receiver, aircraft } = state.view;
-    const positions = aircraft.filter(hasPosition);
+    const { flight } = state;
+    // A past flight is framed on its own; without a track the camera stays.
+    const receiver = flight ? undefined : state.view.receiver;
+    const positions = flight
+      ? flight.points.map((p) => ({ lat: p.lat, lon: p.lon, altitude: p.alt }))
+      : state.view.aircraft.filter(hasPosition);
     if (!receiver && !positions.length) return;
     const radius = receiver ? fitRadiusNm(state.farthestNm) : undefined;
     const { clientWidth: width, clientHeight: height } = container;
     // Without a location the first aircraft frame the view once.
-    const key = receiver
+    let key = receiver
       ? [receiver.lat, receiver.lon, radius, state.covered, width, height].join() : 'aircraft';
+    if (flight) key = ['flight', flight.id, state.covered, width, height].join();
     if (!width || !height || (key === frameKey && !force)) return;
     frameKey = key;
 
-    const center = receiver || {
-      lat: positions.reduce((sum, a) => sum + a.lat, 0) / positions.length,
-      lon: positions.reduce((sum, a) => sum + a.lon, 0) / positions.length,
-    };
+    // The middle of a track, however its points are spread along it.
+    const middle = (name) => (flight
+      ? (positions.reduce((low, a) => Math.min(low, a[name]), Infinity)
+        + positions.reduce((high, a) => Math.max(high, a[name]), -Infinity)) / 2
+      : positions.reduce((sum, a) => sum + a[name], 0) / positions.length);
+    const center = receiver || { lat: middle('lat'), lon: middle('lon') };
     const points = positions.map((a) => worldOffset(center, a.lon, a.lat,
       heightMeters(a.altitude, a.on_ground, state.exaggeration)));
     if (radius) {
@@ -165,7 +182,8 @@ export function createScene({
     const scale = aircraftScale(width, height);
     const box = {
       left: MARGIN.side * scale,
-      right: width - MARGIN.side * scale,
+      // The end labels of a past flight stand to the right of their points.
+      right: width - (flight ? 105 : MARGIN.side) * scale,
       top: MARGIN.top * scale,
       bottom: Math.max(MARGIN.top + 80, height - state.covered - MARGIN.bottom),
     };
@@ -176,7 +194,7 @@ export function createScene({
     const shift = 2 * fit.anchorY - height;
     map.jumpTo({
       center: [center.lon, center.lat],
-      zoom: Math.min(fit.zoom, radius ? MAX_ZOOM : DEFAULT_ZOOM),
+      zoom: Math.min(fit.zoom, maxZoom(radius, flight)),
       pitch: PITCH,
       bearing: 0,
       padding: {
@@ -210,14 +228,38 @@ export function createScene({
     updateGrid();
   }
 
+  // Keeps the live camera while past flights are looked at.
+  function switchFlight(next) {
+    if (next?.id === shownFlight) return;
+    if (next && shownFlight === undefined) {
+      liveCamera = frameKey ? {
+        camera: {
+          center: map.getCenter(), zoom: map.getZoom(), pitch: map.getPitch(),
+          bearing: map.getBearing(), padding: map.getPadding(),
+        },
+        userMoved,
+      } : undefined;
+    }
+    shownFlight = next?.id;
+    userMoved = false;
+    frameKey = '';
+    if (!next && liveCamera) {
+      ({ userMoved } = liveCamera);
+      map.jumpTo(liveCamera.camera);
+      liveCamera = undefined;
+    }
+  }
+
   function apply() {
     if (!styled || !state) return;
+    switchFlight(state.flight);
     updateRings();
     frameView();
     applyGround();
     if (!layer) {
       // The local origin waits until there is something nearby to put it at.
-      const origin = state.view.receiver || state.view.aircraft.find(hasPosition);
+      const origin = state.view.receiver || state.view.aircraft.find(hasPosition)
+        || state.flight?.points[0];
       if (!origin) return;
       layer = createAircraftLayer({
         frame: makeFrame(origin.lon, origin.lat),

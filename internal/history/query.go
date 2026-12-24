@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"math"
 	"net/url"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -116,13 +117,25 @@ func parseBound(text string, zone *time.Location, end bool) (time.Time, error) {
 	if text == "" {
 		return time.Time{}, nil
 	}
-	if day, err := time.ParseInLocation(dayLayout, text, zone); err == nil {
+	if day, err := time.Parse(dayLayout, text); err == nil {
 		if end {
-			return day.AddDate(0, 0, 1).Add(-time.Second), nil
+			return dayStart(day.AddDate(0, 0, 1), zone).Add(-time.Second), nil
 		}
-		return day, nil
+		return dayStart(day, zone), nil
 	}
 	return time.Parse(time.RFC3339, text)
+}
+
+// dayStart returns the first second of a calendar day, given as midnight UTC,
+// in zone. Daylight saving can skip midnight, where time.Date may answer with an
+// instant of the previous day.
+func dayStart(day time.Time, zone *time.Location) time.Time {
+	const reach = 36 * time.Hour // more than any offset from UTC
+	from, name := day.Add(-reach), day.Format(dayLayout)
+	seconds := sort.Search(int(2*reach/time.Second), func(i int) bool {
+		return from.Add(time.Duration(i)*time.Second).In(zone).Format(dayLayout) >= name
+	})
+	return from.Add(time.Duration(seconds) * time.Second).In(zone)
 }
 
 // A cursor holds the sort key and id of the last flight of a page.
@@ -143,7 +156,7 @@ func decodeCursor(cursor, order string) (key float64, id int64, err error) {
 	}
 	key, kerr := strconv.ParseFloat(parts[1], 64)
 	id, ierr := strconv.ParseInt(parts[2], 10, 64)
-	if kerr != nil || ierr != nil {
+	if kerr != nil || ierr != nil || math.IsNaN(key) || math.IsInf(key, 0) {
 		return 0, 0, bad
 	}
 	return key, id, nil

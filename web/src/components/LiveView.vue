@@ -1,10 +1,11 @@
 <script setup>
 import {
-  computed, nextTick, onBeforeUnmount, onMounted, ref, watch,
+  computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch,
 } from 'vue';
 import { logout } from '../api.js';
 import { useFarthest } from '../composables/useFarthest.js';
 import { useFeed } from '../composables/useFeed.js';
+import { useFlights } from '../composables/useFlights.js';
 import { useMediaQuery } from '../composables/useMediaQuery.js';
 import { decoderNotice } from '../decoder.js';
 import {
@@ -24,10 +25,12 @@ import AircraftDetails from './AircraftDetails.vue';
 import AircraftTable from './AircraftTable.vue';
 import BottomSheet from './BottomSheet.vue';
 import DecoderControl from './DecoderControl.vue';
+import FlightDetails from './FlightDetails.vue';
 import HistoryView from './HistoryView.vue';
 import Map3D from './Map3D.vue';
 import MapControls from './MapControls.vue';
 import MapView from './MapView.vue';
+import PastFlightBar from './PastFlightBar.vue';
 import SidePanel from './SidePanel.vue';
 
 // Narrow screens, and phones on their side.
@@ -57,6 +60,22 @@ const map3d = ref();
 const mapError = ref('');
 // The desktop pane starts open only where it leaves room for the other two.
 const historyExpanded = ref(window.innerHeight >= 900);
+
+const flights = useFlights({
+  onUnauthorized: () => emit('signed-out'),
+  colors: () => view.value.colors,
+  // Leaves the map free for the track.
+  onOpen: () => {
+    historyOpen.value = false;
+    sheetStop.value = 'peek';
+  },
+});
+provide('flights', flights);
+// The live aircraft are hidden while a past flight is shown.
+const mapView = computed(() => (flights.past
+  ? { ...view.value, aircraft: [], trails: new Map() } : view.value));
+const marked = computed(() => (flights.past ? undefined : selectedHex.value));
+const page = computed(() => (flights.past ? `past-${flights.past.id}` : selectedHex.value));
 
 const sort = computed(() => userSort.value || defaultSort(view.value.receiver));
 const sorted = computed(() => sortAircraft(view.value.aircraft, sort.value, view.value.receiver));
@@ -89,6 +108,7 @@ function show(hex) {
 }
 
 function select(hex) {
+  if (hex) flights.close();
   automatic = false;
   show(hex);
   if (hex && sheetStop.value === 'peek') sheetStop.value = 'half';
@@ -160,7 +180,7 @@ async function close() {
 function onKeydown(event) {
   // Escape in the confirm dialog only cancels the dialog.
   if (event.key === 'Escape' && isPhone.value && selectedHex.value
-    && !event.target.closest('dialog')) close();
+    && !flights.past && !event.target.closest('dialog')) close();
 }
 
 async function signOut() {
@@ -175,7 +195,10 @@ async function signOut() {
 }
 
 onMounted(() => document.addEventListener('keydown', onKeydown));
-onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown));
+onBeforeUnmount(() => {
+  document.removeEventListener('keydown', onKeydown);
+  flights.dispose();
+});
 </script>
 
 <template>
@@ -217,13 +240,17 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown));
       <small>This is the received squawk code, which can be set in error.</small>
     </div>
 
+    <PastFlightBar v-if="flights.past" :past="flights.past" @retry="flights.retry()"
+      @close="flights.close()" />
+
     <main class="stage">
       <div class="map-area">
         <div class="map2d" :class="{ 'map-hidden': mode === '3d' }">
-          <MapView ref="map2d" :view="view" :selected="selectedHex" :tiles="tiles" :inset="isPhone ? sheetHeight : 0"
+          <MapView ref="map2d" :view="mapView" :selected="marked" :flight="flights.drawing" :tiles="tiles"
+            :inset="isPhone ? sheetHeight : 0"
             :farthest-nm="farthestNm" :covered="isPhone ? sheetPeek : 0" @select="select" />
         </div>
-        <Map3D v-if="mode === '3d'" ref="map3d" :view="view" :selected="selectedHex"
+        <Map3D v-if="mode === '3d'" ref="map3d" :view="mapView" :selected="marked" :flight="flights.drawing"
           :farthest-nm="farthestNm" :covered="isPhone ? sheetPeek : 0"
           :inset="isPhone ? sheetHeight : 0" :exaggeration="exaggeration" :tiles="tiles"
           :curtain="curtain"
@@ -236,21 +263,24 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown));
           @reset="resetView" />
       </div>
 
-      <BottomSheet v-if="isPhone" v-model:stop="sheetStop" :page="selectedHex" @resize="sheetHeight = $event"
+      <BottomSheet v-if="isPhone" v-model:stop="sheetStop" :page="page" @resize="sheetHeight = $event"
         @peek="sheetPeek = $event">
-        <AircraftDetails :colors="view.colors" v-if="selected" :item="selected" :receiver="view.receiver"
+        <FlightDetails v-if="flights.past" :past="flights.past" />
+        <AircraftDetails :colors="view.colors" v-else-if="selected" :item="selected" :receiver="view.receiver"
           :status="lost" closable @close="close" />
-        <AircraftCards :colors="view.colors" v-show="!selected" :aircraft="sorted" :receiver="view.receiver"
+        <AircraftCards :colors="view.colors" v-show="!selected && !flights.past" :aircraft="sorted" :receiver="view.receiver"
           :sort="sort" :selected="selectedHex" @select="select" @sort="changeSort" />
       </BottomSheet>
-      <SidePanel v-else v-model:history-open="historyExpanded" :selected="selectedHex"
+      <SidePanel v-else v-model:history-open="historyExpanded" :selected="page"
+        :browsing="flights.tab === 'flights'" :past="Boolean(flights.past)"
         @signed-out="emit('signed-out')">
         <template #list>
           <AircraftTable :colors="view.colors" :aircraft="sorted" :receiver="view.receiver" :sort="sort"
-            :selected="selectedHex" @select="select" @sort="changeSort" />
+            :selected="marked" @select="select" @sort="changeSort" />
         </template>
-        <template v-if="selected" #details>
-          <AircraftDetails :colors="view.colors" :item="selected" :receiver="view.receiver" :status="lost" />
+        <template v-if="flights.past || selected" #details>
+          <FlightDetails v-if="flights.past" :past="flights.past" />
+          <AircraftDetails v-else :colors="view.colors" :item="selected" :receiver="view.receiver" :status="lost" />
         </template>
       </SidePanel>
     </main>

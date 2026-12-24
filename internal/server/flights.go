@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"net/url"
 	"strconv"
 
 	"adsb-explorer/internal/auth"
@@ -17,7 +18,18 @@ type FlightHistory interface {
 }
 
 func (s *Server) handleFlights(w http.ResponseWriter, r *http.Request, _ string, _ auth.Session) {
-	query, err := history.ParseQuery(r.URL.Query(), s.opts.TimeZone)
+	if s.opts.Flights == nil {
+		s.writeError(w, http.StatusServiceUnavailable, "history unavailable")
+		return
+	}
+	// Not r.URL.Query(), which drops what it cannot decode and so would widen
+	// the search.
+	values, err := url.ParseQuery(r.URL.RawQuery)
+	if err != nil {
+		s.writeError(w, http.StatusBadRequest, "invalid request")
+		return
+	}
+	query, err := history.ParseQuery(values, s.opts.TimeZone)
 	if err != nil {
 		s.writeError(w, http.StatusBadRequest, "invalid request")
 		return
@@ -32,6 +44,10 @@ func (s *Server) handleFlights(w http.ResponseWriter, r *http.Request, _ string,
 }
 
 func (s *Server) handleFlight(w http.ResponseWriter, r *http.Request, _ string, _ auth.Session) {
+	if s.opts.Flights == nil {
+		s.writeError(w, http.StatusServiceUnavailable, "history unavailable")
+		return
+	}
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil {
 		s.writeError(w, http.StatusNotFound, "not found")

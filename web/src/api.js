@@ -5,6 +5,8 @@ export const fetchMe = (options) => fetch('api/me', options);
 export const fetchTrails = () => fetch('api/trails');
 export const fetchLookup = (url) => fetch(url);
 export const fetchHistory = () => fetch('api/history');
+export const fetchFlights = (url) => fetch(url);
+export const fetchFlight = (id) => fetch(`api/flights/${encodeURIComponent(id)}`);
 export const setDecoder = (action) => fetch('api/decoder', {
   method: 'POST',
   headers: JSON_HEADERS,

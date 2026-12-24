@@ -116,6 +116,9 @@ export function createAircraftLayer({
   const planes = new Map();
   const trails = new Map();
   const walls = new Map();
+  // The start and end marks of a past flight.
+  let ends = [];
+  let endsKey = '';
   let renderer;
   let map;
   let state = { view: { aircraft: [], trails: new Map() }, selected: undefined, exaggeration: 3 };
@@ -228,13 +231,70 @@ export function createAircraftLayer({
     return dark ? [addLines(geometry(), lines.edge, 0), main] : [main];
   }
 
+  // What has a trail now: the live aircraft, or the past flight being shown.
+  function drawnTrails() {
+    const { flight } = state;
+    if (flight) {
+      return new Map(flight.points.length
+        ? [[`past-${flight.id}`, { points: flight.points, color: flight.color }]] : []);
+    }
+    return new Map([...visibleTrails(state.view.trails, state.view.aircraft)]
+      .map(([hex, points]) => [hex,
+        { points, color: colorOf(state.view.colors, planes.get(hex).item) }]));
+  }
+
+  function removeEnds() {
+    for (const end of ends) {
+      end.dot.remove();
+      end.element.remove();
+    }
+    ends = [];
+  }
+
+  function updateEnds() {
+    const { flight } = state;
+    const key = flight ? [flight.id, flight.points.length, state.exaggeration].join() : '';
+    if (key === endsKey) return;
+    endsKey = key;
+    removeEnds();
+    if (!flight?.points.length) return;
+    const feet = fillAltitudes(flight.points);
+    ends = flight.ends.map(({ kind, text, point: at }) => {
+      const dot = document.createElement('div');
+      dot.className = `past-dot ${kind}`;
+      dot.style.setProperty('--c', flight.color);
+      const element = document.createElement('span');
+      element.className = `plane-label past-label ${kind}`;
+      element.textContent = text;
+      labels.append(dot, element);
+      const height = heightMeters(feet[kind === 'start' ? 0 : feet.length - 1], false,
+        state.exaggeration);
+      return {
+        dot, element, local: frame.toLocal(at.lon, at.lat, height),
+      };
+    });
+  }
+
+  function placeEnds(viewport) {
+    const ratio = map.getPixelRatio();
+    for (const { dot, element, local } of ends) {
+      point.set(...local).applyMatrix4(view);
+      const shown = -point.z > 0;
+      point.applyMatrix4(projection);
+      const x = ((point.x + 1) / 2) * (viewport.width / ratio);
+      const y = ((1 - point.y) / 2) * (viewport.height / ratio);
+      for (const node of [dot, element]) node.style.display = shown ? '' : 'none';
+      dot.style.transform = `translate(${x}px, ${y}px)`;
+      element.style.left = `${x}px`;
+      element.style.top = `${y}px`;
+    }
+  }
+
   function updateTrails() {
-    const visible = visibleTrails(state.view.trails, state.view.aircraft);
-    for (const [hex, points] of visible) {
+    const visible = drawnTrails();
+    for (const [hex, { points, color }] of visible) {
       if (!trails.has(hex)) trails.set(hex, { key: '', objects: [] });
       const trail = trails.get(hex);
-      const { item } = planes.get(hex);
-      const color = colorOf(state.view.colors, item);
       const key = [points.length, points[0]?.t, points[points.length - 1]?.t, color,
         state.exaggeration].join();
       if (trail.key === key) continue;
@@ -309,16 +369,16 @@ export function createAircraftLayer({
   }
 
   function updateWalls() {
-    const trails = visibleTrails(state.view.trails, state.view.aircraft);
     // Whatever has no wall any more is removed below, which frees its buffers.
-    const visible = new Map([...trails].filter(([hex]) => (
-      state.curtain === 'all' || (state.curtain === 'selected' && hex === state.selected)
+    // A past flight is the chosen one, so "selected" shows its wall too.
+    const visible = new Map([...drawnTrails()].filter(([hex]) => (
+      state.curtain === 'all'
+      || (state.curtain === 'selected' && (Boolean(state.flight) || hex === state.selected))
     )));
     const radius = fitRadiusNm(state.farthestNm) || DEFAULT_RADIUS_NM;
     const gap = (radius * NM_TO_M) / FOLDS_PER_RADIUS;
-    for (const [hex, points] of visible) {
+    for (const [hex, { points, color }] of visible) {
       if (points.length < 2) continue;
-      const color = colorOf(state.view.colors, planes.get(hex).item);
       const key = [points.length, points[0].t, points[points.length - 1].t, color,
         state.exaggeration, gap].join();
       if (walls.get(hex)?.key !== key) {
@@ -327,7 +387,7 @@ export function createAircraftLayer({
       }
     }
     for (const hex of walls.keys()) {
-      if (!visible.has(hex) || visible.get(hex).length < 2) removeWall(hex);
+      if (!visible.has(hex) || visible.get(hex).points.length < 2) removeWall(hex);
     }
   }
 
@@ -424,6 +484,7 @@ export function createAircraftLayer({
 
   function dispose() {
     ring.remove();
+    removeEnds();
     skyMesh.geometry.dispose();
     skyMaterial.dispose();
     for (const plane of planes.values()) removePlane(plane);
@@ -466,6 +527,7 @@ export function createAircraftLayer({
         updatePlanes(false);
         updateTrails();
         updateWalls();
+        updateEnds();
       }
       const viewport = { width: gl.drawingBufferWidth, height: gl.drawingBufferHeight };
       // view = inverse(P) * (mercator to clip) * (local to mercator), so that three.js, and
@@ -488,6 +550,7 @@ export function createAircraftLayer({
       renderer.render(scene, camera);
       placeRing();
       placeLabels(viewport.width / ratio);
+      placeEnds(viewport);
       if (animating && !document.hidden) map.triggerRepaint();
     },
 
@@ -499,6 +562,7 @@ export function createAircraftLayer({
         updatePlanes(rescaled);
         updateTrails();
         updateWalls();
+        updateEnds();
         map.triggerRepaint();
       } else {
         dirty = true;

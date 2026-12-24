@@ -898,6 +898,219 @@ tbody tr.emergency[aria-selected="true"] {
   font-size: 0.75rem;
 }
 
+/* Flights */
+
+.tabs,
+.flight-filters .chips {
+  padding: 0 0 0.5rem;
+}
+
+.tabs button,
+.flight-filters .chips button {
+  flex: 1;
+  min-width: 44px;
+  padding: 0 0.4rem;
+}
+
+.flight-filters {
+  margin-bottom: 0.6rem;
+}
+
+.flight-filters input {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 0.7rem;
+  background: var(--raised);
+  border: 2px solid var(--line);
+  border-radius: 12px;
+}
+
+.flight-filters input[type="search"] {
+  margin-bottom: 0.5rem;
+}
+
+.filter-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: end;
+  gap: 0.5rem;
+  margin-bottom: 0.5rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.filter-actions {
+  display: flex;
+  gap: 0.4rem;
+  margin-bottom: 0.5rem;
+}
+
+.filter-actions button {
+  flex: 1;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.filter-actions button:disabled {
+  opacity: 0.45;
+}
+
+.filter-grid .toggle {
+  font-weight: 700;
+}
+
+.filter-grid .toggle[aria-pressed="true"] {
+  color: #fff;
+  background: var(--gradient);
+}
+
+.flight-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.flight-card[aria-current="true"] {
+  box-shadow: inset 0 0 0 2px var(--c);
+}
+
+.flight-card .card-distance {
+  font-size: 0.85rem;
+}
+
+.flights .error {
+  margin-bottom: 0.5rem;
+}
+
+.flight-alert {
+  font-weight: 800;
+}
+
+.load-more {
+  width: 100%;
+  margin-top: 0.5rem;
+  font-weight: 700;
+}
+
+.not-recording {
+  margin-bottom: 0.6rem;
+  padding: 0.5rem 0.7rem;
+  font-weight: 700;
+  border: 2px solid var(--accent);
+  border-radius: 12px;
+}
+
+button.record {
+  display: block;
+  width: 100%;
+  text-align: left;
+}
+
+.record-link {
+  margin-top: 0.35rem;
+  font-weight: 800;
+  text-decoration: underline;
+}
+
+.panel.browsing .list-pane {
+  flex: 0.6 1 0;
+  min-height: min(10rem, 25%);
+}
+
+.panel.browsing .details-pane {
+  flex: 1 1 0;
+}
+
+.panel.browsing .history-pane {
+  flex: 1.7 1 0;
+  max-height: none;
+}
+
+/* Without the list, the flight's details start the panel. */
+.panel.past .details-pane {
+  border-top: 0;
+}
+
+/* Dates and ranges are longer than the live values. */
+.flight-details .tiles dd {
+  font-size: 0.95rem;
+}
+
+/* Past flight */
+
+.past-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.35rem calc(0.6rem + var(--safe-right)) 0.35rem calc(0.8rem + var(--safe-left));
+  color: #fff;
+  background: #1c1a33;
+  border-bottom: 4px solid #8b5cf6;
+}
+
+.past-bar p {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  font-size: 0.8rem;
+}
+
+.past-bar strong {
+  font-size: 0.95rem;
+}
+
+.past-bar button {
+  flex: none;
+  padding: 0 0.8rem;
+  font-weight: 800;
+  background: rgb(255 255 255 / 18%);
+}
+
+.past-bar .back {
+  color: #3b2fb5;
+  background: #fff;
+}
+
+.plane-label.past-label {
+  visibility: visible;
+  pointer-events: none;
+}
+
+/* The start reads below its point and the end above, so that they never cover each other. */
+.past-label.start {
+  transform: translate(9px, 3px);
+}
+
+.past-label.end {
+  transform: translate(9px, calc(-100% - 3px));
+}
+
+.label-anchor .past-label {
+  cursor: default;
+}
+
+.label-anchor .past-label::after {
+  content: none;
+}
+
+.past-dot {
+  position: absolute;
+  top: -7px;
+  left: -7px;
+  width: 14px;
+  height: 14px;
+  background: var(--c);
+  border: 3px solid #fff;
+  border-radius: 50%;
+}
+
+.past-dot.start {
+  background: #fff;
+  border-color: var(--c);
+}
+
 /* 3D view */
 
 .map2d {

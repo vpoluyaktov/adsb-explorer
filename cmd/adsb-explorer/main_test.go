@@ -265,7 +265,15 @@ func TestStartsWithUnusableHistory(t *testing.T) {
 	lines := bufio.NewScanner(stderr)
 	for lines.Scan() {
 		logs.WriteString(lines.Text() + "\n")
-		if strings.Contains(lines.Text(), "listening") {
+		if m := regexp.MustCompile(`listening.*address=(\S+)`).FindStringSubmatch(lines.Text()); m != nil {
+			// Flight search stays behind login without a usable database.
+			res, err := http.Get("http://" + m[1] + "/api/flights")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := res.Body.Close(); err != nil || res.StatusCode != http.StatusUnauthorized {
+				t.Errorf("flights without history: %d %v", res.StatusCode, err)
+			}
 			if err := cmd.Process.Signal(syscall.SIGTERM); err != nil {
 				t.Fatal(err)
 			}

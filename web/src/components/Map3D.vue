@@ -14,6 +14,8 @@ const props = defineProps({
   curtain: { type: String, default: 'off' },
   // Whether the street map is shown.
   tiles: { type: Boolean, default: true },
+  // A past flight to show instead of live aircraft; see flightDrawing.
+  flight: { type: Object, default: undefined },
 });
 const emit = defineEmits(['select', 'failed']);
 
@@ -31,6 +33,7 @@ const state = () => ({
   exaggeration: props.exaggeration,
   tiles: props.tiles,
   curtain: props.curtain,
+  flight: props.flight,
 });
 
 function fail(message) {
@@ -67,7 +70,7 @@ onBeforeUnmount(() => {
   scene?.destroy();
 });
 watch(() => [props.view, props.selected, props.farthestNm, props.covered, props.exaggeration,
-  props.tiles, props.curtain], () => scene?.update(state()));
+  props.tiles, props.curtain, props.flight], () => scene?.update(state()));
 
 defineExpose({ reset: () => scene?.reset() });
 </script>

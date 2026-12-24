@@ -124,6 +124,8 @@ func run() error {
 		slog.Error("history disabled", "error", err)
 	} else {
 		options.History = store
+		options.Flights = store
+		options.TimeZone = time.Local // as the store's days
 		lookups.Cache = store
 		// Before serving and polling, so the first snapshot already has them.
 		trails, err := store.RecentTrails(ctx, time.Now().Add(-feed.TrailMaxAge))

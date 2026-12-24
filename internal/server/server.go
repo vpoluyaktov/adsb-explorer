@@ -55,7 +55,7 @@ type Options struct {
 	Lookup Lookuper
 	// History is optional; without it history is unavailable.
 	History Historian
-	// Flights is optional; without it there are no flight search routes.
+	// Flights is optional; without it flight search is unavailable.
 	Flights FlightHistory
 	// TimeZone defines the days of date filters; nil means local time.
 	TimeZone       *time.Location
@@ -107,10 +107,8 @@ func New(opts Options) (*Server, error) {
 	mux.HandleFunc("POST /api/decoder", s.requireAuth(s.handleDecoder))
 	mux.HandleFunc("GET /api/lookup/{hex}", s.requireAuth(s.handleLookup))
 	mux.HandleFunc("GET /api/history", s.requireAuth(s.handleHistory))
-	if opts.Flights != nil {
-		mux.HandleFunc("GET /api/flights", s.requireAuth(s.handleFlights))
-		mux.HandleFunc("GET /api/flights/{id}", s.requireAuth(s.handleFlight))
-	}
+	mux.HandleFunc("GET /api/flights", s.requireAuth(s.handleFlights))
+	mux.HandleFunc("GET /api/flights/{id}", s.requireAuth(s.handleFlight))
 	mux.HandleFunc("GET /ws", s.requireAuth(s.handleWebSocket))
 	if err := s.routeUIFiles(mux); err != nil {
 		return nil, err
