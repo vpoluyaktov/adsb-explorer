@@ -7,8 +7,9 @@ defineProps({
   inset: { type: Number, default: 0 },
   // Leaves out the slider where the map is short.
   compact: { type: Boolean, default: false },
+  tiles: { type: Boolean, required: true },
 });
-defineEmits(['update:mode', 'update:exaggeration', 'reset']);
+defineEmits(['update:mode', 'update:exaggeration', 'update:tiles', 'reset']);
 </script>
 
 <template>
@@ -19,8 +20,10 @@ defineEmits(['update:mode', 'update:exaggeration', 'reset']);
         :value="exaggeration" @input="$emit('update:exaggeration', Number($event.target.value))">
     </label>
     <div class="mode-stack">
-      <button v-if="mode === '3d'" type="button" class="reset-view" @click="$emit('reset')">
-        Reset view
+      <button type="button" class="map-button" @click="$emit('reset')">Reset view</button>
+      <button type="button" class="map-button" :aria-pressed="tiles" aria-label="Street map"
+        @click="$emit('update:tiles', !tiles)">
+        Map
       </button>
       <div class="mode-switch" role="group" aria-label="Map mode">
         <button v-for="name in ['2d', '3d']" :key="name" type="button"

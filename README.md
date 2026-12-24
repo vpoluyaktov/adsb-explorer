@@ -15,7 +15,7 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for the design and API.
 |---|---|---|
 | 1 | Live map and aircraft list, login, systemd units, CI | done |
 | 2 | Rotated icons, trails, range rings, details, sortable table, emergency squawks, phone layout, dongle release | done |
-| 3 | Aircraft and route lookups, history | current |
+| 3 | Aircraft and route lookups, history, 3D view | done |
 | 4 | Optional Claude API features | not yet built |
 | 5 | Raspberry Pi builds, Nginx Proxy Manager guide | not yet built |
 
@@ -24,13 +24,26 @@ CI already cross-compiles for arm64 and armv7, but nothing has been tested on a 
 ## Using the map
 
 - **Icons** point in the direction of travel and are colored by altitude, like the trails; the legend shows the scale. An aircraft that has not reported a track gets a neutral dot.
-- **Trails** show where each aircraft has been in the last 10 minutes. They are kept in memory only, so restarting the service clears them.
-- **Range rings** at 25, 50, 100 and 150 nautical miles, and a marker for the receiver, appear once you [add your location](#add-your-location). So do distances and bearings.
-- **Details:** select an aircraft on the map or in the list. Escape or the close button closes them. A dash means the value has not been received.
+- **Trails** show where each aircraft has been in the last 10 minutes. A trail disappears when its aircraft is lost. If the aircraft comes back within 10 minutes, the old trail returns, joined to the new part by a straight line. Trails are kept in memory only, so restarting the service clears them.
+- **Range rings** at 5, 10, 25, 50, 100 and 150 nautical miles, and a marker for the receiver, appear once you [add your location](#add-your-location). So do distances and bearings.
+- **Zoom:** with your location set, the map zooms to fit the farthest aircraft ever received. It stops doing that once you move the map; **Reset view** turns it back on.
+- **Map** shows or hides the street map, in 2D and 3D. When hidden, you see a plain green grid instead, and the browser requests nothing from OpenStreetMap. Your choice is remembered on that device.
+- **Details:** select an aircraft on the map or in the list. On a computer they open in the side panel, on a phone in the bottom sheet. Escape or the close button closes them. A dash means the value has not been received.
 - **Lookups:** the details also show registration, type, owner and route when the online database adsbdb has them. This is not received data and can be wrong or out of date. The route is looked up by callsign, so it is the least certain. See [Lookups and privacy](#lookups-and-privacy).
-- **History:** opened from the top bar. It shows the farthest aircraft ever received, today's number of different aircraft, and a chart of the last 30 days with data. Distances need [your location](#add-your-location).
-- **List:** on a computer it is a table beside the map; click a column heading to sort, and again to reverse. On a phone it is a sheet at the bottom of the screen; drag or tap its handle to resize it, and use the buttons above the cards to sort. It starts sorted by distance, or by callsign if no location is set.
+- **History:** on a computer it is at the bottom of the side panel; on a phone, tap the aircraft count in the top bar. It shows the farthest aircraft ever received, today's number of different aircraft, and a chart of the last 30 days with data. Distances need [your location](#add-your-location).
+- **List:** on a computer it is a table at the top of the side panel; click a column heading to sort, and again to reverse. On a phone it is a sheet at the bottom of the screen; drag or tap its handle to resize it, and use the buttons above the cards to sort. It starts sorted by distance, or by callsign if no location is set.
 - **Emergency squawks** 7500 (hijack), 7600 (radio failure) and 7700 (general emergency) turn the aircraft red, pin it to the top of the list and show a banner. This is only the code that was received. It can be set by mistake, so it does not confirm an emergency.
+
+### 3D view
+
+Use the **2D | 3D** switch on the map. The choice is remembered on that device.
+
+- Drag, pinch or scroll to move and zoom, and rotate or tilt the view. **Reset view** goes back to north up and the default tilt.
+- Each aircraft has a line down to the ground. An aircraft with unknown altitude is gray and shown at ground level.
+- **Heights are exaggerated,** 3 times by default, so that they are visible. Change this with the height slider, from 1 to 10 times.
+- The ground is flat and at sea level, with no terrain. Altitudes are pressure altitudes, so they are not exact heights above the ground.
+
+3D needs WebGL 2 in the browser. If it is not available, the app returns to 2D and says so.
 
 ### Release the dongle
 
@@ -165,11 +178,11 @@ The app uses two outside services. Lookups happen only when someone opens an air
 | Service | Contacted by | When | What it receives |
 |---|---|---|---|
 | [adsbdb](https://www.adsbdb.com) | the server | details opened, answer not cached | the aircraft's hex address and callsign, and the server's public IP address |
-| [OpenStreetMap](https://www.openstreetmap.org) | the viewer's browser | map shown | the map area being viewed, the viewer's IP address, and what browsers normally send, including the address you open the app at (such as `http://<host>:8095`) |
+| [OpenStreetMap](https://www.openstreetmap.org) | the viewer's browser | street map shown, in 2D or 3D | the map area being viewed, the viewer's IP address, and what browsers normally send, including the address you open the app at (such as `http://<host>:8095`) |
 
 Neither is sent your configured location, username or password. The aircraft you look up and the map area you view can still hint at roughly where you are.
 
-To turn off adsbdb lookups, set `"lookups": false` in `config.json` and restart the app. Map tiles are not affected.
+To turn off adsbdb lookups, set `"lookups": false` in `config.json` and restart the app. To stop requests to OpenStreetMap, turn off **Map** on each device you use.
 
 ### Credits and terms
 
@@ -267,7 +280,7 @@ cat /run/adsb-decoder/aircraft.json
 
 **Aircraft are in the list but not on the map.** Not every aircraft sends a position, and decoding one takes several messages. A weak signal makes this more common.
 
-**The map background is empty.** Tiles need internet access in the browser. Aircraft still show without it.
+**The map background is empty or a green grid.** A green grid means the street map is hidden; turn on **Map**. Otherwise, tiles need internet access in the browser. Aircraft still show without it.
 
 ## Development
 

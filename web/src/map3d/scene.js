@@ -3,6 +3,7 @@ import { Map as MapLibreMap, Marker, setWorkerUrl } from 'maplibre-gl';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import 'maplibre-gl/dist/maplibre-gl.css';
 
+import { gridColors, gridLines } from '../grid.js';
 import { fitRadiusNm, hasPosition } from '../lib.js';
 import { createAircraftLayer } from './layer.js';
 import {
@@ -19,26 +20,35 @@ const MARGIN = { side: 30, top: 56, bottom: 88 };
 
 setWorkerUrl(workerUrl);
 
-function style(dark) {
+function streetSource() {
+  return {
+    type: 'raster',
+    tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],
+    tileSize: 256,
+    maxzoom: 19,
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+  };
+}
+
+function streetLayer(dark) {
   // Swapping the brightness limits inverts the tiles, as the 2D map does in dark mode.
   const paint = dark ? {
     'raster-brightness-min': 0.9, 'raster-brightness-max': 0.08, 'raster-hue-rotate': 180,
   } : {};
+  return { id: 'osm', type: 'raster', source: 'osm', paint };
+}
+
+// Starts without the street map, so that nothing is requested when it is switched off.
+function style(dark) {
+  const empty = { type: 'geojson', data: { type: 'FeatureCollection', features: [] } };
   return {
     version: 8,
-    sources: {
-      osm: {
-        type: 'raster',
-        tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],
-        tileSize: 256,
-        maxzoom: 19,
-        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
-      },
-      rings: { type: 'geojson', data: { type: 'FeatureCollection', features: [] } },
-    },
+    sources: { grid: empty, rings: empty },
     layers: [
-      { id: 'background', type: 'background', paint: { 'background-color': dark ? '#100e22' : '#e8e6f5' } },
-      { id: 'osm', type: 'raster', source: 'osm', paint },
+      { id: 'background', type: 'background', paint: { 'background-color': gridColors(dark).background } },
+      {
+        id: 'grid', type: 'line', source: 'grid', paint: { 'line-color': gridColors(dark).line, 'line-width': 1 },
+      },
       {
         id: 'rings',
         type: 'line',
@@ -52,9 +62,10 @@ function style(dark) {
 export function createScene({
   container, labels, onSelect, onFail,
 }) {
+  const dark = window.matchMedia('(prefers-color-scheme: dark)').matches;
   const map = new MapLibreMap({
     container,
-    style: style(window.matchMedia('(prefers-color-scheme: dark)').matches),
+    style: style(dark),
     center: [0, 0],
     zoom: 1,
     pitch: PITCH,
@@ -67,6 +78,7 @@ export function createScene({
   let layer;
   let markers = [];
   let ringsKey = '';
+  let gridKey = '';
   let frameKey = '';
   let userMoved = false;
   let styled = false;
@@ -165,10 +177,35 @@ export function createScene({
     showRingLabels();
   }
 
+  function updateGrid() {
+    if (!styled || state?.tiles !== false) return;
+    const { lng, lat } = map.getCenter();
+    const { key, lines } = gridLines({ lon: lng, lat }, map.getZoom());
+    if (key === gridKey) return;
+    gridKey = key;
+    map.getSource('grid').setData({
+      type: 'Feature', properties: {}, geometry: { type: 'MultiLineString', coordinates: lines },
+    });
+  }
+
+  // The street map is added and removed, not hidden: no source, no requests, no attribution.
+  function applyGround() {
+    if (state.tiles && !map.getSource('osm')) {
+      map.addSource('osm', streetSource());
+      map.addLayer(streetLayer(dark), 'grid');
+    } else if (!state.tiles && map.getSource('osm')) {
+      map.removeLayer('osm');
+      map.removeSource('osm');
+    }
+    map.setLayoutProperty('grid', 'visibility', state.tiles ? 'none' : 'visible');
+    updateGrid();
+  }
+
   function apply() {
     if (!styled || !state) return;
     updateRings();
     frameView();
+    applyGround();
     if (!layer) {
       // The local origin waits until there is something nearby to put it at.
       const origin = state.view.receiver || state.view.aircraft.find(hasPosition);
@@ -192,6 +229,7 @@ export function createScene({
   // Only movements that come from the user carry the original event.
   map.on('movestart', (event) => { if (event.originalEvent) userMoved = true; });
   map.on('moveend', showRingLabels);
+  map.on('moveend', updateGrid);
   map.on('resize', () => frameView());
   map.on('click', (event) => {
     const hex = layer?.pick(event.point);

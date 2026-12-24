@@ -2,6 +2,7 @@
 import L from 'leaflet';
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { EMERGENCY_COLOR, aircraftColor, trailSegments } from '../altitude.js';
+import { gridColors } from '../grid.js';
 import {
   circleBounds, fitRadiusNm, formatAltitude, formatSpeed, hasPosition, label, visibleTrails,
 } from '../lib.js';
@@ -9,6 +10,8 @@ import {
 const props = defineProps({
   view: { type: Object, required: true },
   selected: { type: String, default: undefined },
+  // Whether the street map is shown.
+  tiles: { type: Boolean, default: true },
   inset: { type: Number, default: 0 },
   farthestNm: { type: Number, default: undefined },
   // Height at the bottom that auto-zoom keeps clear.
@@ -27,6 +30,9 @@ const container = ref();
 const markers = new Map();
 const trailLayers = new Map();
 let map;
+let streets;
+let grid;
+const darkQuery = window.matchMedia('(prefers-color-scheme: dark)');
 let renderer;
 let rings;
 let observer;
@@ -206,18 +212,68 @@ function render() {
   centerMap();
 }
 
+// Exactly one of the street map and the grid is on the map.
+function applyGround() {
+  const [wanted, other] = props.tiles ? [streets, grid] : [grid, streets];
+  other.remove();
+  wanted.addTo(map);
+  container.value.parentElement.classList.toggle('plain', !props.tiles);
+}
+
+// Grid tiles are drawn here: a line along two edges and two through the middle.
+function createGrid() {
+  const layer = L.gridLayer({ pane: 'grid', maxZoom: 19 });
+  layer.createTile = () => {
+    const tile = document.createElement('canvas');
+    const ratio = Math.min(3, window.devicePixelRatio || 1);
+    tile.width = 256 * ratio;
+    tile.height = 256 * ratio;
+    const context = tile.getContext('2d');
+    const colors = gridColors(darkQuery.matches);
+    context.scale(ratio, ratio);
+    context.fillStyle = colors.background;
+    context.fillRect(0, 0, 256, 256);
+    context.fillStyle = colors.line;
+    for (const at of [0, 128]) {
+      context.fillRect(at, 0, 1, 256);
+      context.fillRect(0, at, 256, 1);
+    }
+    return tile;
+  };
+  return layer;
+}
+
+const redrawGrid = () => grid.redraw();
+
+// Back to the initial view, with auto zoom on again.
+function reset() {
+  userMoved = false;
+  fitKey = '';
+  centeredOnReceiver = false;
+  fittedToAircraft = false;
+  centerMap();
+}
+
 const touched = () => { if (!moving) userMoved = true; };
 // Arrow keys pan without a drag; zoom keys are caught by zoomstart.
 const pressed = (event) => { if (event.key.startsWith('Arrow')) userMoved = true; };
 const applyInset = () => container.value.style.setProperty('--inset', `${props.inset}px`);
 
 onMounted(() => {
-  map = L.map(container.value, { zoomControl: false, zoomSnap: 0.25 }).setView([0, 0], 2);
+  map = L.map(container.value, { zoomControl: false, zoomSnap: 0.25, maxZoom: 19 })
+    .setView([0, 0], 2);
+  // Leaves room for the OpenStreetMap credit on one line.
+  map.attributionControl.setPrefix(false);
+  // Its own pane, so that the dark mode filter on street tiles leaves the grid alone.
+  map.createPane('grid').style.zIndex = 200;
   L.control.zoom({ position: 'topright' }).addTo(map);
-  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  streets = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
     maxZoom: 19,
     attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
-  }).addTo(map);
+  });
+  grid = createGrid();
+  applyGround();
+  darkQuery.addEventListener('change', redrawGrid);
   renderer = L.canvas({ padding: 0.5 });
   rings = L.layerGroup().addTo(map);
   map.on('dragstart zoomstart', touched);
@@ -232,12 +288,16 @@ onMounted(() => {
   render();
 });
 onBeforeUnmount(() => {
+  darkQuery.removeEventListener('change', redrawGrid);
   observer.disconnect();
   map.remove();
 });
 watch(() => [props.view, props.selected], render);
 watch(() => [props.farthestNm, props.covered], centerMap);
 watch(() => props.inset, applyInset);
+watch(() => props.tiles, applyGround);
+
+defineExpose({ reset });
 </script>
 
 <template>

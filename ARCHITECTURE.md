@@ -281,7 +281,7 @@ None (owner's decision, 2026-12-23): text information only, no photo API, images
 
 ## Trail display (owner feedback, 2026-12-23)
 
-A trail is drawn only while its aircraft is on the map (present in the current snapshot with a position). Trail data is still kept for 10 minutes by server and client, so the trail returns if the aircraft does.
+A trail is drawn only while its aircraft is on the map (present in the current snapshot with a position). When the aircraft is lost, its trail disappears with it. Trail data is still kept for 10 minutes by server and client: if the aircraft returns, its old trail returns too and is joined to the new part with a normal line, however long the gap was (owner decision). Selected or not, in 2D and 3D.
 
 ## Desktop panel (owner request, 2026-12-23)
 
@@ -313,6 +313,11 @@ A second map mode next to the Leaflet 2D map, which stays the default and unchan
 - Labels with callsign and altitude next to aircraft (HTML, `textContent`), thinned out when they overlap; selected and emergency labels always show.
 - Tapping an aircraft selects it exactly as in 2D (nearest projected aircraft within a finger-sized radius). Range rings and the location marker lie on the ground.
 - Pure functions, no three.js or DOM: feet to scaled meters, climb pitch, interpolation, picking, trail altitude filling, label thinning.
+
+## Map controls (owner request, 2026-12-23)
+
+- "Reset view" also in 2D: fits the all-time farthest radius like the initial view and resumes auto zoom. In 3D unchanged.
+- A "Map" toggle, in 2D and 3D, shows or hides the street map; default shown, remembered on the device, shared by both modes. Hidden means a plain green background (dark green in dark mode) with a subtle square grid anchored to the ground, drawn locally, and **no requests to OpenStreetMap**; its attribution is then hidden. Rings, trails, aircraft and the location marker are unaffected.
 
 ## Privacy
 

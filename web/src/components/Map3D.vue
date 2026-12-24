@@ -10,6 +10,8 @@ const props = defineProps({
   // Height of whatever covers the bottom now, for the attribution.
   inset: { type: Number, default: 0 },
   exaggeration: { type: Number, required: true },
+  // Whether the street map is shown.
+  tiles: { type: Boolean, default: true },
 });
 const emit = defineEmits(['select', 'failed']);
 
@@ -25,6 +27,7 @@ const state = () => ({
   farthestNm: props.farthestNm,
   covered: props.covered,
   exaggeration: props.exaggeration,
+  tiles: props.tiles,
 });
 
 function fail(message) {
@@ -60,8 +63,8 @@ onBeforeUnmount(() => {
   unmounted = true;
   scene?.destroy();
 });
-watch(() => [props.view, props.selected, props.farthestNm, props.covered, props.exaggeration],
-  () => scene?.update(state()));
+watch(() => [props.view, props.selected, props.farthestNm, props.covered, props.exaggeration,
+  props.tiles], () => scene?.update(state()));
 
 defineExpose({ reset: () => scene?.reset() });
 </script>

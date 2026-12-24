@@ -3,6 +3,9 @@ export const EXAGGERATION = { min: 1, max: 10, initial: 3 };
 
 export const parseMode = (value) => (value === '3d' ? '3d' : '2d');
 
+// The street map is shown unless it was switched off.
+export const parseTiles = (value) => value !== 'off';
+
 export function parseExaggeration(value) {
   const number = Math.round(Number(value));
   const { min, max, initial } = EXAGGERATION;

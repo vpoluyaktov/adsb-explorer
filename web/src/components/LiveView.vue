@@ -6,7 +6,9 @@ import { useFeed } from '../composables/useFeed.js';
 import { useMediaQuery } from '../composables/useMediaQuery.js';
 import { decoderNotice } from '../decoder.js';
 import { defaultSort, emergencyMeaning, formatText, label, sortAircraft, toggleSort } from '../lib.js';
-import { load, parseExaggeration, parseMode, save } from '../prefs.js';
+import {
+  load, parseExaggeration, parseMode, parseTiles, save,
+} from '../prefs.js';
 import AircraftCards from './AircraftCards.vue';
 import AircraftDetails from './AircraftDetails.vue';
 import AircraftTable from './AircraftTable.vue';
@@ -39,6 +41,8 @@ const controlError = ref('');
 const historyOpen = ref(false);
 const mode = ref(parseMode(load('mode')));
 const exaggeration = ref(parseExaggeration(load('exaggeration')));
+const tiles = ref(parseTiles(load('tiles')));
+const map2d = ref();
 const map3d = ref();
 const mapError = ref('');
 // The desktop pane starts open only where it leaves room for the other two.
@@ -78,6 +82,15 @@ function setMode(next) {
 function setExaggeration(next) {
   exaggeration.value = next;
   save('exaggeration', next);
+}
+
+function setTiles(next) {
+  tiles.value = next;
+  save('tiles', next ? 'on' : 'off');
+}
+
+function resetView() {
+  (mode.value === '3d' ? map3d : map2d).value?.reset();
 }
 
 // Falls back to 2D without forgetting the choice.
@@ -166,18 +179,19 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown));
     <main class="stage">
       <div class="map-area">
         <div class="map2d" :class="{ 'map-hidden': mode === '3d' }">
-          <MapView :view="view" :selected="selectedHex" :inset="isPhone ? sheetHeight : 0"
+          <MapView ref="map2d" :view="view" :selected="selectedHex" :tiles="tiles" :inset="isPhone ? sheetHeight : 0"
             :farthest-nm="farthestNm" :covered="isPhone ? sheetPeek : 0" @select="select" />
         </div>
         <Map3D v-if="mode === '3d'" ref="map3d" :view="view" :selected="selectedHex"
           :farthest-nm="farthestNm" :covered="isPhone ? sheetPeek : 0"
-          :inset="isPhone ? sheetHeight : 0" :exaggeration="exaggeration"
+          :inset="isPhone ? sheetHeight : 0" :exaggeration="exaggeration" :tiles="tiles"
           @select="select" @failed="failed3d" />
         <AltitudeLegend />
         <MapControls :mode="mode" :exaggeration="exaggeration"
           :compact="isPhone && sheetStop !== 'peek'"
           :inset="isPhone ? sheetHeight : 0" @update:mode="setMode"
-          @update:exaggeration="setExaggeration" @reset="map3d?.reset()" />
+          @update:exaggeration="setExaggeration" :tiles="tiles" @update:tiles="setTiles"
+          @reset="resetView" />
       </div>
 
       <BottomSheet v-if="isPhone" v-model:stop="sheetStop" :page="selectedHex" @resize="sheetHeight = $event"

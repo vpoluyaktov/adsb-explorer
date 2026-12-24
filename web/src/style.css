@@ -1009,6 +1009,7 @@ tbody tr.emergency[aria-selected="true"] {
   display: flex;
   flex: 0 1 11rem;
   flex-direction: column;
+  white-space: nowrap;
   min-width: 0;
   margin-right: auto;
   padding: 0.25rem 0.7rem 0;
@@ -1029,11 +1030,12 @@ tbody tr.emergency[aria-selected="true"] {
 /* One row, to leave the map as much height as possible. */
 .mode-stack {
   display: flex;
-  gap: 0.4rem;
+  flex: none;
+  gap: 0.35rem;
 }
 
 .mode-switch,
-.reset-view {
+.map-button {
   background: var(--surface);
   border-radius: 14px;
   box-shadow: 0 4px 16px rgb(20 10 70 / 30%);
@@ -1044,23 +1046,36 @@ tbody tr.emergency[aria-selected="true"] {
 }
 
 .mode-switch button {
-  width: 48px;
+  width: 44px;
+  padding: 0;
   font-weight: 800;
   background: transparent;
 }
 
-.mode-switch button[aria-pressed="true"] {
+.mode-switch button[aria-pressed="true"],
+.map-button[aria-pressed="true"] {
   color: #fff;
   background: var(--gradient);
 }
 
-.reset-view {
-  width: 4rem;
+.map-button {
+  width: 3.3rem;
   height: 44px;
   padding: 0;
   font-size: 0.75rem;
   font-weight: 700;
   line-height: 1.1;
+}
+
+/* Without the street map; the colours of src/grid.js. */
+.map2d.plain .leaflet-container {
+  background: #cfe3c8;
+}
+
+@media (prefers-color-scheme: dark) {
+  .map2d.plain .leaflet-container {
+    background: #1e3326;
+  }
 }
 
 /* Legend */
