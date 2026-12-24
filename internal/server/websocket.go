@@ -56,7 +56,7 @@ func (s *Server) handleWebSocket(w http.ResponseWriter, r *http.Request, token s
 	}
 	updates, unsubscribe := s.opts.Feed.Subscribe()
 	defer unsubscribe()
-	serveSocket(s, w, r, token, sess, websocket.CompressionDisabled, updates, send)
+	serveSocket(s, w, r, token, sess, updates, send)
 }
 
 type writer[T any] func(context.Context, *websocket.Conn, T) error
@@ -64,7 +64,7 @@ type writer[T any] func(context.Context, *websocket.Conn, T) error
 // serveSocket upgrades a request whose origin was checked and writes what
 // arrives on updates until the client, the session or the server ends.
 func serveSocket[T any](s *Server, w http.ResponseWriter, r *http.Request, token string, sess auth.Session,
-	compression websocket.CompressionMode, updates <-chan T, write writer[T],
+	updates <-chan T, write writer[T],
 ) {
 	if !s.track() {
 		s.writeError(w, http.StatusServiceUnavailable, "shutting down")
@@ -73,7 +73,8 @@ func serveSocket[T any](s *Server, w http.ResponseWriter, r *http.Request, token
 	defer s.sockets.Done()
 
 	// The origin was verified above, including the proxy's forwarded host.
-	conn, err := websocket.Accept(w, r, &websocket.AcceptOptions{InsecureSkipVerify: true, CompressionMode: compression})
+	// No compression: iPhone Safari drops compressed connections.
+	conn, err := websocket.Accept(w, r, &websocket.AcceptOptions{InsecureSkipVerify: true, CompressionMode: websocket.CompressionDisabled})
 	if err != nil {
 		s.opts.Logger.Debug("websocket accept", "error", err)
 		return

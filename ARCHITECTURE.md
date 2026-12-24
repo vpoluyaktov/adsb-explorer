@@ -511,13 +511,15 @@ Shows the 1090 MHz messages themselves as they arrive, with their meaning in pla
    "fields": [{"name": "Format", "bits": [1, 5], "value": "17", "text": "ADS-B from a transponder"}, {"name": "Address", "bits": [9, 32], "value": "4840D6"}]}]}
 ```
 
-- A message has `"emergency": true` for the squawks 7500, 7600, 7700 and an emergency status report.
-- `/ws/raw` uses WebSocket compression (the stream is large and repetitive, and phones may be on mobile data).
+- A message has `"emergency"` for the squawks 7500 (`"hijack"`), 7600 (`"radio_failure"`), 7700 (`"general"`) and an emergency status report; omitted otherwise.
+- `/ws/raw` is not compressed, like `/ws`: on a real iPhone the compressed connection kept dropping, probably because of Safari. It costs about 100 KB/s per watcher at 100 messages per second.
 - `state`: `ok`, `connecting`, `released`, `off` (not set up), `error` (with `error`). `counts` cover the last 60 s. `fields` lists all bits of the message in order, 1-based and inclusive, without gaps.
 
 ### Display
 
 - A calm list, newest at the top: time, kind as a colored chip, callsign (from the feed) or address, meaning, signal, and the hex in monospace with the parts tinted (format, address, data, checksum). On the iPhone two lines per message: meaning first, hex below; no sideways scrolling of the page.
+- Steady: what arrives is put on screen about once a second (list, rate, counts, sparkline), the first messages at once. Older rows slide down by at most two rows in 300 ms, transform only; none with reduced motion. Notices lie over the list and move nothing.
+- A lost connection, or the server still `connecting`, shows only after 3 s; until then the last figures stay. `released`, `off` and `error` show at once. Reconnect waits 1 s and doubles to 30 s; it starts over only after a connection has delivered for 10 s. A hidden page keeps no timers.
 - **Pause** freezes the list while counting what arrives. Scrolling down also holds the list in place and offers "N new, jump to top". Keep at most 1000 messages in the browser and draw only the visible rows.
 - Filters: kind, and **Selected only** for the selected aircraft. Tapping a message selects its aircraft if known and opens its breakdown: every field with bits, raw value and meaning in plain words.
 - On top: messages per second and a small bar per kind for the last minute, usable as the kind filter.

@@ -44,6 +44,18 @@ export function newCount(buffer, filter) {
   return count;
 }
 
+// How many matching messages now stand above the one that was newest; 0 if none was shown.
+export function addedAbove(messages, previous, filter) {
+  const top = previous.find((m) => matches(m, filter));
+  if (!top) return 0;
+  let count = 0;
+  for (const message of messages) {
+    if (message === top) break;
+    if (matches(message, filter)) count += 1;
+  }
+  return count;
+}
+
 // The rows to draw of a list of count rows of one height, with some spare on both sides.
 export function visibleRange(count, rowHeight, scrollTop, height, spare = 4) {
   const first = Math.max(0, Math.min(count, Math.floor(scrollTop / rowHeight) - spare));

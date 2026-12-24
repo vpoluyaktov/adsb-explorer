@@ -1321,14 +1321,15 @@ button.record {
 
 .raw-rate {
   display: flex;
+  flex: none;
   flex-direction: column;
+  width: 6.6rem;
   line-height: 1.05;
 }
 
 .raw-rate strong {
   font-size: 1.6rem;
   font-variant-numeric: tabular-nums;
-  min-width: 2.2em;
 }
 
 .raw-rate span {
@@ -1361,7 +1362,7 @@ button.record {
 }
 
 .raw-toggle.pause {
-  min-width: 5.6rem;
+  width: 6.2rem;
 }
 
 .raw-toggle[aria-pressed="true"] {
@@ -1458,6 +1459,10 @@ button.record {
   .raw-rate span {
     display: none;
   }
+
+  .raw-rate {
+    width: 3.6rem;
+  }
 }
 
 @media (max-width: 359.98px) {
@@ -1466,9 +1471,20 @@ button.record {
   }
 }
 
+/* Over the list, so that nothing moves when a notice comes or goes. */
 .raw-strip {
+  position: absolute;
+  bottom: 0.4rem;
+  left: 50%;
+  padding: 0.3rem 0.8rem;
   color: var(--muted);
   font-size: 0.8rem;
+  white-space: nowrap;
+  pointer-events: none;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  transform: translateX(-50%);
 }
 
 .raw-body {
@@ -1510,18 +1526,6 @@ button.record {
   border-bottom: 1px solid var(--line);
   border-left: 4px solid var(--kind);
   border-radius: 0;
-  animation: raw-in 0.9s ease-out;
-}
-
-/* A new row lights up in its kind's color. */
-@keyframes raw-in {
-  from { background-color: color-mix(in srgb, var(--kind) 18%, transparent); }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .raw-row {
-    animation: none;
-  }
 }
 
 .raw-row.mine {

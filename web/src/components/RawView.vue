@@ -3,7 +3,9 @@ import {
   computed, nextTick, onBeforeUnmount, onMounted, ref, watch,
 } from 'vue';
 import { useRawStream } from '../composables/useRawStream.js';
-import { newCount, shownMessages, visibleRange } from '../raw/buffer.js';
+import {
+  addedAbove, newCount, shownMessages, visibleRange,
+} from '../raw/buffer.js';
 import {
   countOf, countShares, isEmergency, kindKey, kindName, KINDS, partName, rateText, senderName,
   signalBars, splitHex, timeText,
@@ -21,6 +23,9 @@ const emit = defineEmits(['select', 'signed-out']);
 // Above this width a message fits on one line.
 const WIDE_PX = 760;
 const ROW_PX = { wide: 40, narrow: 68 };
+// New rows slide in from at most this far above, however many arrived.
+const SLIDE_ROWS = 2;
+const SLIDE_MS = 300;
 
 const { buffer, status, setHeld } = useRawStream(() => emit('signed-out'));
 
@@ -31,6 +36,10 @@ const scrolled = ref(false);
 const open = ref();
 const root = ref();
 const list = ref();
+const space = ref();
+const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+// The message under the finger, which may move before the click arrives.
+let pressed;
 const scrollTop = ref(0);
 const height = ref(0);
 const wide = ref(false);
@@ -83,6 +92,24 @@ const quiet = computed(() => {
 
 watch(() => paused.value || scrolled.value, setHeld);
 watch(() => props.selected, (hex) => { if (!hex) selectedOnly.value = false; });
+
+// After the rows are patched and before they are painted: start them where they were and
+// let them move down. Only the container is transformed.
+watch(() => buffer.value.messages, (messages, previous) => {
+  if (buffer.value.held || reducedMotion.matches) return;
+  const added = addedAbove(messages, previous, filter.value);
+  if (!added) return;
+  const distance = Math.min(added, SLIDE_ROWS) * rowPx.value;
+  space.value?.animate([{ transform: `translateY(-${distance}px)` }, { transform: 'none' }],
+    { duration: SLIDE_MS, easing: 'ease-out' });
+}, { flush: 'post' });
+
+function tap(event) {
+  const n = event.target.closest('.raw-row')?.dataset.n;
+  const message = pressed ?? rows.value.find((row) => String(row.message.n) === n)?.message;
+  pressed = undefined;
+  if (message) show(message);
+}
 
 function toTop() {
   if (list.value) list.value.scrollTop = 0;
@@ -172,18 +199,15 @@ onBeforeUnmount(() => observer.disconnect());
       </button>
     </div>
 
-    <p v-if="notice && shown.length" class="raw-strip" role="status">{{ notice[0] }}</p>
-    <p v-else-if="status.dropped" class="raw-strip">
-      {{ status.dropped }} messages skipped to keep up.
-    </p>
-
     <div class="raw-body">
       <div ref="list" class="raw-list" tabindex="0" aria-label="Messages, newest first"
         @scroll.passive="onScroll">
-        <div class="raw-space" :style="{ height: `${shown.length * rowPx}px` }">
+        <div ref="space" class="raw-space" :style="{ height: `${shown.length * rowPx}px` }"
+          @click="tap" @pointercancel="pressed = undefined" @keydown="pressed = undefined">
           <button v-for="{ message, top } in rows" :key="message.n" type="button" class="raw-row"
             :class="[`k-${kindKey(message.kind)}`, { emergency: isEmergency(message), mine: message.icao && message.icao === selected }]"
-            :style="{ transform: `translateY(${top}px)` }" @click="show(message)">
+            :style="{ transform: `translateY(${top}px)` }" :data-n="message.n"
+            @pointerdown="pressed = message">
             <span class="raw-time">{{ timeText(message.t) }}</span>
             <span class="raw-chip">{{ kindName(message.kind) }}</span>
             <span class="raw-who">{{ senderName(message, callsigns) }}</span>
@@ -198,6 +222,10 @@ onBeforeUnmount(() => observer.disconnect());
         <p><strong>{{ quiet[0] }}</strong></p>
         <p>{{ quiet[1] }}</p>
       </div>
+      <p v-if="notice && shown.length" class="raw-strip" role="status">{{ notice[0] }}</p>
+      <p v-else-if="status.dropped" class="raw-strip">
+        {{ status.dropped }} messages skipped to keep up.
+      </p>
       <button v-if="arrived || scrolled" type="button" class="raw-jump" @click="jump">
         ↑ {{ arrived ? `${arrived} new, jump to top` : 'Jump to top' }}
       </button>

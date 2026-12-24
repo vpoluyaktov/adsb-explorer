@@ -31,11 +31,7 @@ func (s *Server) handleRawSocket(w http.ResponseWriter, r *http.Request, token s
 		return
 	}
 	defer stop()
-	// The batches repeat themselves and are large, so they are compressed with a
-	// window kept across them. That costs 1.2 MB per watcher, of which there are
-	// few. The other mode, without it, is the one iOS 15 failed on. A browser
-	// that does not offer compression gets none.
-	serveSocket(s, w, r, token, sess, websocket.CompressionContextTakeover, batches, func(ctx context.Context, conn *websocket.Conn, data []byte) error {
+	serveSocket(s, w, r, token, sess, batches, func(ctx context.Context, conn *websocket.Conn, data []byte) error {
 		ctx, cancel := context.WithTimeout(ctx, writeTimeout)
 		defer cancel()
 		if err := conn.Write(ctx, websocket.MessageText, data); err != nil {

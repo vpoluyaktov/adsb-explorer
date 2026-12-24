@@ -52,20 +52,23 @@ func TestRawSocket(t *testing.T) {
 		t.Errorf("after logout: %v", err)
 	}
 
-	// Compressed for a browser that offers it, and only here.
+	// Nothing is compressed, also for a browser that offers it.
 	cookie = e.session(t)
-	signedIn = http.Header{"Cookie": {cookie.String()}}
-	offer := &websocket.DialOptions{HTTPHeader: signedIn, CompressionMode: websocket.CompressionContextTakeover}
-	for path, want := range map[string]bool{"/ws/raw": true, "/ws": false} {
-		conn, res, err := websocket.Dial(testContext(t), ts.URL+path, offer)
-		if err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() { _ = conn.CloseNow() })
-		extensions := res.Header.Get("Sec-WebSocket-Extensions")
-		if strings.HasPrefix(extensions, "permessage-deflate") != want || strings.Contains(extensions, "no_context") {
-			t.Errorf("%s: extensions %q", path, extensions)
-		}
+	offer := &websocket.DialOptions{
+		HTTPHeader:      http.Header{"Cookie": {cookie.String()}},
+		CompressionMode: websocket.CompressionContextTakeover,
+	}
+	batches <- []byte(`{"state":"ok","messages":[` + strings.Repeat(`{},`, 500) + `{}]}`)
+	conn, res, err := websocket.Dial(testContext(t), ts.URL+"/ws/raw", offer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = conn.CloseNow() })
+	if got := res.Header.Get("Sec-WebSocket-Extensions"); got != "" {
+		t.Errorf("negotiated %q", got)
+	}
+	if _, data, err := conn.Read(testContext(t)); err != nil || !strings.HasPrefix(string(data), `{"state":"ok"`) {
+		t.Errorf("batch: %s %v", data, err)
 	}
 
 	for name, raw := range map[string]server.RawFeed{"full": rawStub{full: true}, "absent": nil} {

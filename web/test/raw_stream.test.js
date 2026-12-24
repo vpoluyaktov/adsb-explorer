@@ -42,7 +42,7 @@ const batch = (...numbers) => ({
 });
 
 test('the stream reconnects, follows the page and ends with the session', async () => {
-  mock.timers.enable({ apis: ['setTimeout'] });
+  mock.timers.enable({ apis: ['setTimeout', 'Date'] });
   let stream;
   let signedOut = 0;
   const app = createApp({
@@ -57,9 +57,10 @@ test('the stream reconnects, follows the page and ends with the session', async 
   sockets[0].send(batch(1, 2));
   assert.equal(stream.status.value.state, 'ok');
 
-  // A drop: one new socket after the wait, and nothing listed twice.
+  // A brief drop shows nothing: one new socket after the wait, and nothing listed twice.
   sockets[0].onclose();
-  assert.equal(stream.status.value.state, 'connecting');
+  assert.equal(stream.status.value.state, 'ok');
+  assert.equal(stream.status.value.perSecond, 2);
   mock.timers.tick(1000);
   await settle();
   assert.equal(sockets.length, 2);
@@ -70,9 +71,19 @@ test('the stream reconnects, follows the page and ends with the session', async 
   // Silence for 15 s counts as a drop.
   mock.timers.tick(15000);
   assert.ok(sockets[1].closed);
-  mock.timers.tick(1000);
+  // The connection had not stayed up, so the wait has doubled.
+  mock.timers.tick(1999);
+  await settle();
+  assert.equal(sockets.length, 2);
+  mock.timers.tick(1);
   await settle();
   assert.equal(sockets.length, 3);
+
+  // A loss that lasts is shown.
+  mock.timers.tick(1000);
+  assert.equal(stream.status.value.state, 'connecting');
+  assert.equal(stream.status.value.perSecond, undefined);
+  assert.deepEqual(stream.status.value.counts, { position: 3 });
 
   // Hidden: closed and no retry. Visible: open again.
   document.hidden = true;
