@@ -48,6 +48,9 @@ type Options struct {
 	Interval time.Duration
 	// DecoderState reports the decoder service state; nil means unknown.
 	DecoderState func() decoder.State
+	// DecoderReason says why the decoder is not running; it replaces the read
+	// error when not empty. Optional.
+	DecoderReason func() string
 }
 
 // Feed keeps the latest snapshot.
@@ -58,6 +61,7 @@ type Feed struct {
 	log      *slog.Logger
 	interval time.Duration
 	state    func() decoder.State
+	reason   func() string
 
 	mu     sync.Mutex
 	latest Snapshot
@@ -89,6 +93,7 @@ func New(src Source, opts Options) *Feed {
 		log:      opts.Logger,
 		interval: opts.Interval,
 		state:    opts.DecoderState,
+		reason:   opts.DecoderReason,
 		subs:     make(map[chan Snapshot]struct{}),
 		trails:   make(map[string][]Point),
 	}
@@ -155,6 +160,10 @@ func (f *Feed) down(now time.Time, reason string) Snapshot {
 	state := f.state()
 	if state == decoder.StateStopped {
 		reason = ""
+	} else if reason != "" && f.reason != nil {
+		if known := f.reason(); known != "" {
+			reason = known
+		}
 	}
 	return Snapshot{
 		Now:      now.UTC().Truncate(time.Second),

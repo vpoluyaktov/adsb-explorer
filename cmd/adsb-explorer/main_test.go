@@ -26,6 +26,11 @@ const runMain = "ADSB_EXPLORER_TEST_RUN_MAIN"
 
 func TestMain(m *testing.M) {
 	if os.Getenv(runMain) == "1" {
+		// Never the installed decoder: a test without a fake gets none.
+		decoderExecutable = os.Getenv(fakeDecoder)
+		if decoderExecutable == "" {
+			decoderExecutable = "/nonexistent/decoder"
+		}
 		main()
 		os.Exit(0)
 	}

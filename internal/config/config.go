@@ -36,6 +36,14 @@ func (l *Location) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
+// Decoder modes.
+const (
+	// DecoderSystemd controls the decoder's systemd service.
+	DecoderSystemd = "systemd"
+	// DecoderProcess runs the decoder as a child process.
+	DecoderProcess = "process"
+)
+
 // Config is the application configuration.
 type Config struct {
 	Listen         string    `json:"listen"`
@@ -49,6 +57,11 @@ type Config struct {
 	HistoryDays int `json:"history_days"`
 	// StatsDays is how long daily statistics are kept; 0 keeps everything.
 	StatsDays int `json:"stats_days"`
+	// DecoderMode is DecoderSystemd or DecoderProcess.
+	DecoderMode string `json:"decoder_mode"`
+	// SDRDevice is the serial number of the dongle in process mode; empty takes
+	// the first one. Only the SDR_DEVICE environment variable sets it.
+	SDRDevice string `json:"-"`
 }
 
 // Default returns the configuration used for omitted fields.
@@ -61,6 +74,7 @@ func Default() Config {
 		Lookups:        true,
 		HistoryDays:    30,
 		StatsDays:      365,
+		DecoderMode:    DecoderSystemd,
 	}
 }
 
@@ -105,6 +119,9 @@ func (c Config) validate() error {
 	}
 	if c.HistoryDays < 0 || c.StatsDays < 0 {
 		return errors.New("history_days and stats_days must not be negative")
+	}
+	if !validDecoderMode(c.DecoderMode) {
+		return fmt.Errorf("decoder_mode %q is not %q or %q", c.DecoderMode, DecoderSystemd, DecoderProcess)
 	}
 	if l := c.Location; l != nil {
 		if l.Lat < -90 || l.Lat > 90 {

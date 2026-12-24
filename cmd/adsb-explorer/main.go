@@ -6,6 +6,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"net"
 	"net/http"
@@ -19,14 +20,18 @@ import (
 	"adsb-explorer/internal/config"
 	"adsb-explorer/internal/decoder"
 	"adsb-explorer/internal/feed"
+	"adsb-explorer/internal/health"
 	"adsb-explorer/internal/history"
 	"adsb-explorer/internal/lookup"
 	"adsb-explorer/internal/server"
 	"adsb-explorer/web"
 )
 
-// shutdownTimeout leaves room for the history flush within Docker's 10s.
+// shutdownTimeout bounds closing connections; the history flush has no limit.
 const shutdownTimeout = 5 * time.Second
+
+// decoderExecutable is replaced in tests, so that they never run a real decoder.
+var decoderExecutable = decoder.DefaultExecutable
 
 func main() {
 	if err := run(); err != nil {
@@ -38,6 +43,7 @@ func main() {
 func run() error {
 	configPath := flag.String("config", config.DefaultPath, "path to the JSON config file")
 	reset := flag.Bool("reset-password", false, "generate a new admin password and exit")
+	healthcheck := flag.Bool("healthcheck", false, "check that the running instance is up and exit")
 	flag.Parse()
 	if flag.NArg() > 0 {
 		return fmt.Errorf("unexpected argument %q", flag.Arg(0))
@@ -49,11 +55,21 @@ func run() error {
 	if err != nil {
 		return err
 	}
+	if err := cfg.ApplyEnv(os.Getenv); err != nil {
+		return err
+	}
+
+	if *healthcheck {
+		return health.Check(context.Background(), cfg.Listen)
+	}
+	if err := checkDataDir(cfg); err != nil {
+		return err
+	}
 
 	if *reset {
 		path, err := auth.ResetPassword(cfg.DataDir, auth.Options{})
 		if err != nil {
-			return fmt.Errorf("reset password: %w", err)
+			return fmt.Errorf("reset password: %w", dataDirError(cfg, err))
 		}
 		slog.Info("generated new admin password; restart the service to apply it", "file", path)
 		return nil
@@ -61,17 +77,29 @@ func run() error {
 
 	authService, err := auth.New(cfg.DataDir, auth.Options{})
 	if err != nil {
-		return fmt.Errorf("set up auth: %w", err)
+		return fmt.Errorf("set up auth: %w", dataDirError(cfg, err))
 	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	monitor := decoder.NewMonitor(decoder.Systemctl{}, decoder.Options{})
+	var controller decoder.Controller = decoder.Systemctl{}
+	var child *decoder.Process
+	var reason func() string
+	if cfg.DecoderMode == config.DecoderProcess {
+		child, err = newDecoderProcess(cfg)
+		if err != nil {
+			return err
+		}
+		defer child.Close()
+		controller, reason = child, child.Reason
+	}
+	monitor := decoder.NewMonitor(controller, decoder.Options{})
 	monitor.Refresh(ctx)
 	aircraftFeed := feed.New(feed.FileSource{Path: cfg.AircraftJSON}, feed.Options{
-		Location:     cfg.Location,
-		DecoderState: monitor.State,
+		Location:      cfg.Location,
+		DecoderState:  monitor.State,
+		DecoderReason: reason,
 	})
 	options := server.Options{
 		Auth:           authService,
@@ -152,6 +180,13 @@ func run() error {
 		IdleTimeout:       2 * time.Minute,
 	}
 
+	// Started only now, so that a failed start never touches the dongle.
+	if child != nil {
+		if err := child.Begin(); err != nil {
+			slog.Error("decoder not started", "error", err)
+		}
+		monitor.Refresh(ctx)
+	}
 	go monitor.Run(ctx)
 	go aircraftFeed.Run(ctx)
 	serveErr := make(chan error, 1)
@@ -165,7 +200,17 @@ func run() error {
 	}
 
 	slog.Info("shutting down")
+	// The decoder stops while the history is saved: both count against the same
+	// grace period.
+	decoderStopped := make(chan struct{})
+	go func() {
+		defer close(decoderStopped)
+		if child != nil {
+			child.Close()
+		}
+	}()
 	flushHistory()
+	<-decoderStopped
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
 	defer cancel()
 	// Closing WebSockets waits for the clients, so bound it as well.
@@ -183,4 +228,61 @@ func run() error {
 		err = errors.Join(err, serr)
 	}
 	return err
+}
+
+func newDecoderProcess(cfg config.Config) (*decoder.Process, error) {
+	// The decoder chooses the file name; only its folder can be set.
+	if filepath.Base(cfg.AircraftJSON) != "aircraft.json" {
+		return nil, fmt.Errorf("aircraft_json (AIRCRAFT_JSON) must name a file called aircraft.json in process mode, not %q", cfg.AircraftJSON)
+	}
+	output := filepath.Dir(cfg.AircraftJSON)
+	if err := os.MkdirAll(output, 0o755); err != nil {
+		return nil, fmt.Errorf("create decoder output folder: %w", err)
+	}
+	return decoder.NewProcess(decoder.ProcessOptions{
+		Executable: decoderExecutable,
+		OutputDir:  output,
+		DataDir:    cfg.DataDir,
+		Serial:     cfg.SDRDevice,
+	}), nil
+}
+
+// checkDataDir fails early, with the fix, when the data folder or a file in it
+// belongs to another user.
+func checkDataDir(cfg config.Config) error {
+	if err := os.MkdirAll(cfg.DataDir, 0o700); err != nil {
+		return fmt.Errorf("create data folder: %w", dataDirError(cfg, err))
+	}
+	probe, err := os.CreateTemp(cfg.DataDir, ".write-test-*")
+	if err != nil {
+		return dataDirError(cfg, err)
+	}
+	if err := errors.Join(probe.Close(), os.Remove(probe.Name())); err != nil {
+		return fmt.Errorf("data folder: %w", err)
+	}
+	for _, name := range []string{auth.CredentialsFile, history.FileName} {
+		f, err := os.OpenFile(filepath.Join(cfg.DataDir, name), os.O_RDWR, 0)
+		if err == nil {
+			err = f.Close()
+		}
+		// Anything else is reported by whoever uses the file.
+		if errors.Is(err, fs.ErrPermission) {
+			return dataDirError(cfg, err)
+		}
+	}
+	return nil
+}
+
+// dataDirError adds the fixing command to a permission error.
+func dataDirError(cfg config.Config, err error) error {
+	if !errors.Is(err, fs.ErrPermission) {
+		return err
+	}
+	uid, gid := os.Getuid(), os.Getgid()
+	fix := fmt.Sprintf("sudo chown -R %d:%d '%s'", uid, gid, cfg.DataDir)
+	if cfg.DecoderMode == config.DecoderProcess {
+		fix = fmt.Sprintf("on the host, in the folder of compose.yaml: sudo chown -R %d:%d data "+
+			"(or the DATA_DIR set in .env)", uid, gid)
+	}
+	return fmt.Errorf("data folder %s is not writable by user %d; fix it with: %s: %w", cfg.DataDir, uid, fix, err)
 }

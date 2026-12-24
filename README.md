@@ -105,7 +105,126 @@ You need an RTL2832U-based dongle, a 1090 MHz antenna, and Ubuntu or Debian. Dev
 
    It should find the device and report few or no lost samples.
 
-## Install
+## Install with Docker Compose
+
+There are two ways to run the app: with Docker Compose, described here, or as [systemd services](#install-with-systemd). **Run only one of them on a computer.** They would compete for the dongle and the port. To move an existing installation, see [Switch from systemd to Docker](#switch-from-systemd-to-docker).
+
+You need Docker with the Compose plugin. On the host, only steps 2 and 3 of [Hardware setup](#hardware-setup) are needed, plus the `rtl-sdr` package for its USB permission rules. The decoder, Go and Node are inside the image.
+
+```sh
+cp .env.example .env
+mkdir -p data && sudo chown 10001:10001 data
+docker compose up -d
+```
+
+The first start builds the image, which can take several minutes, and longer on a slow disk. Then open `http://<host>:8095` and log in as `admin`. The password is generated on first start:
+
+```sh
+sudo cat data/initial-password.txt
+```
+
+### Docker settings
+
+Edit `.env`, then run `docker compose up -d` to apply the change. Git ignores `.env`, which can contain your location. `config.json` is not used in the container.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `SDR_DEVICE` | empty | Serial number of the dongle, as shown by `rtl_test`. Empty uses the first one found |
+| `LOCATION_LAT`, `LOCATION_LON` | empty | Receiver position in decimal degrees, south and west negative. Set both or neither |
+| `PORT` | `8095` | Port on the host. `127.0.0.1:8095` accepts connections only from the same computer, for example behind a local proxy |
+| `TZ` | `UTC` | Time zone for daily statistics, for example `Europe/Berlin` |
+| `ALLOWED_ORIGINS` | empty | Extra origins allowed to open the WebSocket, comma-separated |
+| `HISTORY_DAYS` | `30` | Days to keep flights; `0` keeps them all |
+| `STATS_DAYS` | `365` | Days to keep daily statistics; `0` keeps them all |
+| `LOOKUPS` | `true` | Look up aircraft and routes online. See [Lookups and privacy](#lookups-and-privacy) |
+| `DATA_DIR` | `./data` | Folder for the database and login. It must belong to user id 10001 |
+
+Docker opens published ports past host firewalls such as `ufw`. Use `127.0.0.1:` in `PORT` if other computers must not reach the app directly.
+
+### Everyday commands
+
+If you changed `DATA_DIR`, use that folder instead of `data` in the commands below.
+
+```sh
+docker compose up -d --build     # after updating the source
+docker compose logs -f           # app and decoder messages
+docker compose ps                # running and healthy?
+docker compose restart           # restart; logs everyone out
+docker compose down              # stop and remove the container; data stays
+```
+
+Stopping or restarting can take up to 90 seconds on a slow disk, because the app saves the history first. Let it finish.
+
+"Healthy" only means that the web app answers. It stays healthy when the dongle is missing or released.
+
+To release the dongle, use the button in the web app. It stays released when the container or the computer restarts, until you choose **Start decoder**. `docker compose stop` also frees it, but stops the web app too.
+
+To reset the password:
+
+```sh
+docker compose run --rm adsb-explorer -reset-password
+docker compose restart
+sudo cat data/initial-password.txt
+```
+
+To back up the history and login, stop the app so that the copy is complete:
+
+```sh
+docker compose stop
+sudo cp -a data "adsb-data-backup-$(date +%F)"
+docker compose start
+```
+
+The backup contains your login and reception history. Move it out of the repository folder.
+
+### Switch from systemd to Docker
+
+The site is down during the switch. Run this in the repository folder; the port stays the same, so a proxy needs no change.
+
+1. Build the image while the old version is still running, and create `.env`:
+
+   ```sh
+   cp .env.example .env
+   docker compose build
+   ```
+
+   In `.env`, set `DATA_DIR=/var/lib/adsb-explorer-docker`: a new folder, because `data` in the repository may already hold other files. Copy your location and other settings from `config.json` by hand. Set `TZ` to the computer's time zone (`timedatectl` shows it), so that daily statistics continue without a jump.
+
+2. Stop the old services and keep them from starting at boot:
+
+   ```sh
+   sudo systemctl disable --now adsb-explorer adsb-decoder
+   ```
+
+3. Copy the database and login to that folder. The original stays where it is and is your backup:
+
+   ```sh
+   sudo mkdir /var/lib/adsb-explorer-docker &&
+     sudo cp -a /var/lib/adsb-explorer/. /var/lib/adsb-explorer-docker/ &&
+     sudo chown -R 10001:10001 /var/lib/adsb-explorer-docker
+   ```
+
+   If the folder already exists, the commands stop without changing anything.
+
+4. Start the container:
+
+   ```sh
+   docker compose up -d
+   docker compose logs -f
+   ```
+
+5. Log in with your old password. Check that aircraft appear and the history is still there.
+
+**To go back:**
+
+```sh
+docker compose down
+sudo systemctl enable --now adsb-decoder adsb-explorer
+```
+
+The old services continue with the data from before the switch. Anything recorded in Docker stays in `DATA_DIR` and is not copied back.
+
+## Install with systemd
 
 Building needs Go at the version in `go.mod` or newer, Node.js 20.19 or newer with npm, and internet access to download packages. Ubuntu 24.04's own `nodejs` package is too old; get a newer one from [nodejs.org](https://nodejs.org). The installed app needs neither Go nor Node.
 

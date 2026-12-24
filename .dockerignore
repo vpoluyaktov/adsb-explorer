@@ -1,0 +1,19 @@
+# Allow-list: only sources needed to build the image. Local config, .env, databases,
+# passwords and coordinates stay out even if new files appear in the repository.
+*
+!go.mod
+!go.sum
+!cmd
+!internal
+!web
+
+web/node_modules
+web/dist
+web/test
+**/testdata
+**/*_test.go
+**/*.test.js
+**/.env*
+**/*.db*
+**/auth.json
+**/initial-password.txt
