@@ -38,12 +38,17 @@ const props = defineProps({
   range: { type: Number, required: true },
   phone: { type: Boolean, default: false },
   pairs: { type: Array, required: true },
+  // The phone layout: no controls on the scope, so the range is written there.
+  compact: { type: Boolean, default: false },
+  shownRange: { type: Number, default: 0 },
 });
 // update:range is the live range, to remember; shown is what is on screen now.
-const emit = defineEmits(['select', 'update:range', 'shown', 'signed-out']);
+const emit = defineEmits(['select', 'update:range', 'shown', 'signed-out', 'moved']);
 
 // Room the controls take at the bottom of the scope.
-const CONTROLS_PX = { phone: 112, desk: 62, short: 18 };
+// compact: just above the note line, as only two buttons lie over that corner.
+// stacked: a desktop window too narrow to have the bar and the view controls in one row.
+const CONTROLS_PX = { desk: 62, stacked: 112, compact: 22 };
 const PICK_PX = 24;
 // Emergencies and CA go between bright and dim this often.
 const BLINK_MS = 1000;
@@ -53,7 +58,6 @@ const mapCanvas = ref();
 const trafficCanvas = ref();
 const probe = ref();
 const legend = ref();
-const legendButton = ref();
 const size = reactive({ width: 0, height: 0 });
 const { data, error } = useAirspace(() => emit('signed-out'));
 const blinkQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -61,6 +65,8 @@ const blinkQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
 // The live view and, while a past flight is shown, its own; panning one leaves the other.
 let live = { e: 0, n: 0, range: props.range };
 let past;
+let pastPanned = false;
+let movedNow;
 let safe = { top: 0, left: 0, right: 0 };
 let places = new Map();
 let picks = [];
@@ -85,7 +91,10 @@ const center = () => receiver.value || { lat: 0, lon: 0 };
 
 const current = () => (props.flight ? past || live : live);
 function setView(next) {
-  if (props.flight) past = next;
+  if (props.flight) {
+    past = next;
+    pastPanned = true;
+  }
   else {
     live = next;
     if (next.range !== props.range) emit('update:range', next.range);
@@ -93,9 +102,8 @@ function setView(next) {
 }
 
 function rect() {
-  let controls = props.phone ? CONTROLS_PX.phone : CONTROLS_PX.desk;
-  // A phone on its side is too short to keep the scope clear of them.
-  if (props.phone && size.width > size.height) controls = CONTROLS_PX.short;
+  let controls = window.innerWidth < 1380 ? CONTROLS_PX.stacked : CONTROLS_PX.desk;
+  if (props.compact) controls = CONTROLS_PX.compact;
   return {
     left: safe.left + 2,
     top: 2,
@@ -138,9 +146,10 @@ function flightShapes(screen, project) {
 }
 
 // Where the controls lie over the scope, for the data blocks to avoid.
-function controlBoxes() {
+function controlBoxes(selector = '.radar-bar, .map-controls .button-row, .near-notice, '
+  + '.phone-buttons, .recenter, .radar-status p') {
   const origin = root.value.getBoundingClientRect();
-  return [...root.value.parentElement.querySelectorAll('.radar-bar, .map-controls .button-row, .radar-legend-button, .near-notice')]
+  return [...root.value.parentElement.querySelectorAll(selector)]
     .map((element) => {
       const box = element.getBoundingClientRect();
       return {
@@ -264,6 +273,12 @@ function paint() {
     shown = current().range;
     emit('shown', shown);
   }
+  const away = props.flight ? pastPanned
+    : Boolean(live.e || live.n) || Math.abs(live.range - RANGE.initial) > 0.5;
+  if (away !== movedNow) {
+    movedNow = away;
+    emit('moved', away);
+  }
   const mapRedrawn = mapDirty;
   if (mapDirty) {
     mapDirty = false;
@@ -277,6 +292,8 @@ function paint() {
       layers: props.layers,
       receiver: receiver.value,
       magVar: data.value?.mag_var,
+      // Compass numbers under the two buttons are left out.
+      covered: controlBoxes('.phone-buttons'),
     });
     // For checking that traffic updates leave the map alone.
     root.value.dataset.mapDraws = Number(root.value.dataset.mapDraws || 0) + 1;
@@ -308,6 +325,7 @@ function frameFlight() {
   if (!props.flight?.points.length) return;
   const project = projection(center());
   past = viewAround(props.flight.points.map((p) => project(p.lat, p.lon)));
+  pastPanned = false;
   redraw(true);
 }
 
@@ -462,7 +480,17 @@ watch(() => [props.flight?.id, props.flight?.points.length], () => {
   redraw(true);
 });
 
-defineExpose({ reset, zoom, frame: frameAircraft });
+// Focus returns to whatever opened the legend.
+let opener;
+function openLegend(from) {
+  opener = from;
+  legend.value.open();
+}
+const legendClosed = () => opener?.focus();
+
+defineExpose({
+  reset, zoom, frame: frameAircraft, openLegend,
+});
 </script>
 
 <template>
@@ -473,16 +501,13 @@ defineExpose({ reset, zoom, frame: frameAircraft });
       @wheel.prevent="wheel"></canvas>
     <span ref="probe" class="radar-probe" aria-hidden="true"></span>
     <div class="radar-status">
+      <p v-if="compact" class="radar-scale">{{ Math.round(shownRange) }} nm</p>
       <p v-if="filterActive(filter)" class="radar-filter">{{ filterText(filter) }}</p>
       <p v-if="!receiver">No receiver location is set, so the scope has no center.</p>
       <p v-else-if="error">{{ error }}</p>
       <p v-else-if="data && !hasMap">No airspace map data.<br>Run <span>adsb-explorer -fetch-maps</span></p>
     </div>
-    <button ref="legendButton" type="button" class="radar-legend-button" aria-haspopup="dialog"
-      @click="legend.open()">
-      Legend
-    </button>
-    <RadarLegend ref="legend" @closed="legendButton.focus()" />
+    <RadarLegend ref="legend" :compact="compact" @closed="legendClosed" />
     <p class="radar-note">
       NOT FOR NAVIGATION<span v-if="hasMap" :class="{ old: age > STALE_MAP_DAYS }">
         · FAA AIS · map {{ age }} d old</span>

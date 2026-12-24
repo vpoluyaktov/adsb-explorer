@@ -36,6 +36,7 @@ import Map3D from './Map3D.vue';
 import MapControls from './MapControls.vue';
 import MapView from './MapView.vue';
 import PastFlightBar from './PastFlightBar.vue';
+import PhoneControls from './PhoneControls.vue';
 import ProximityNotice from './ProximityNotice.vue';
 import RadarControls from './RadarControls.vue';
 import SidePanel from './SidePanel.vue';
@@ -49,12 +50,21 @@ const RadarView = defineAsyncComponent(() => import('./RadarView.vue'));
 const RawView = defineAsyncComponent(() => import('./RawView.vue'));
 // The view switch and the room around it, which the raw list ends above.
 const SWITCH_PX = 70;
+// The same around the two buttons of the phone layout.
+const COMPACT_PX = 82;
+
+const NONE = new Map();
 
 const emit = defineEmits(['signed-out']);
 const me = inject('me');
 const admin = computed(() => isAdmin(me.value));
 const { view, trailNotice } = useFeed(() => emit('signed-out'));
 const isPhone = useMediaQuery(PHONE_QUERY);
+// Two buttons stand in for the controls on the map.
+const compact = useMediaQuery(`${PHONE_QUERY}, (max-height: 499.98px)`);
+// Which views were moved away from where they start.
+const moved = ref({});
+const setMoved = (name, value) => { moved.value = { ...moved.value, [name]: value }; };
 // Too short for the raw list and the sheet together.
 const isShort = useMediaQuery('(max-height: 639.98px)');
 const farthestNm = useFarthest();
@@ -251,7 +261,9 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="live" :class="{ scope: mode === 'radar', raised: isPhone && sheetStop !== 'peek' }">
+  <div class="live" :class="{
+    compact, scope: mode === 'radar', raised: isPhone && sheetStop !== 'peek',
+  }">
     <header class="topbar">
       <img :src="'icon.svg'" alt="" width="32" height="32">
       <h1>ADS-B Explorer</h1>
@@ -296,28 +308,36 @@ onBeforeUnmount(() => {
         <div class="map2d" :class="{ 'map-hidden': mode !== '2d' }">
           <MapView ref="map2d" :view="mapView" :selected="marked" :flight="flights.drawing" :tiles="tiles" :pairs="pairs"
             :inset="isPhone ? sheetHeight : 0"
-            :farthest-nm="farthestNm" :covered="isPhone ? sheetPeek : 0" @select="select" />
+            :farthest-nm="farthestNm" :covered="isPhone ? sheetPeek : 0" @select="select"
+            @moved="setMoved('2d', $event)" />
         </div>
         <Map3D v-if="mode === '3d'" ref="map3d" :view="mapView" :selected="marked" :flight="flights.drawing"
           :farthest-nm="farthestNm" :covered="isPhone ? sheetPeek : 0"
           :inset="isPhone ? sheetHeight : 0" :exaggeration="exaggeration" :tiles="tiles"
           :curtain="curtain" :pairs="pairs"
-          @select="select" @failed="failed3d" />
+          @select="select" @failed="failed3d" @moved="setMoved('3d', $event)" />
         <RawView v-if="mode === 'raw'" :view="view" :selected="selectedHex" :can-control="admin"
-          :inset="(sheetShown ? sheetHeight : 0) + SWITCH_PX" @select="select($event, { raise: false })"
+          :inset="(sheetShown ? sheetHeight : 0) + (compact ? COMPACT_PX : SWITCH_PX)" @select="select($event, { raise: false })"
           @signed-out="emit('signed-out')" />
         <RadarView v-if="mode === 'radar'" ref="radar" :view="mapView" :selected="marked"
           :flight="flights.drawing" :covered="isPhone ? sheetPeek : 0"
           :inset="isPhone ? sheetHeight : 0" :layers="layers" :filter="bounds" :line="line"
-          :range="range" :phone="isPhone" :pairs="pairs" @update:range="setRange" @shown="shownRange = $event" @select="select"
+          :range="range" :phone="isPhone" :pairs="pairs" :compact="compact" :shown-range="shownRange"
+          @moved="setMoved('radar', $event)" @update:range="setRange" @shown="shownRange = $event" @select="select"
           @signed-out="emit('signed-out')" />
-        <ProximityNotice :pairs="pairs" :class="`in-${mode}`"
-          :style="{ '--inset': `${(sheetShown ? sheetHeight : 0) + SWITCH_PX}px` }" @choose="showPair" />
-        <RadarControls v-if="mode === 'radar' && !(isPhone && sheetStop !== 'peek')" :range="shownRange"
+        <ProximityNotice v-show="mode !== 'raw'" :pairs="pairs" :class="`in-${mode}`" @choose="showPair" />
+        <RadarControls v-if="mode === 'radar' && !compact" :range="shownRange"
           :layers="layers" :filter="bounds" :line="line" :inset="isPhone ? sheetHeight : 0"
           @zoom="radar?.zoom($event)" @update:layers="setLayers" @update:filter="setBounds"
-          @update:line="setLine" />
-        <MapControls :mode="mode" :exaggeration="exaggeration" :curtain="curtain"
+          @update:line="setLine" @legend="radar?.openLegend($event)" />
+        <PhoneControls v-if="compact" :mode="mode" :inset="sheetShown ? sheetHeight : 0"
+          :sheet="sheetStop" :moved="Boolean(moved[mode])" :tiles="tiles" :curtain="curtain"
+          :exaggeration="exaggeration" :range="shownRange" :layers="layers" :filter="bounds"
+          :line="line" @reset="resetView" @legend="radar?.openLegend($event)"
+          @zoom="radar?.zoom($event)" @update:mode="setMode" @update:tiles="setTiles"
+          @update:curtain="setCurtain" @update:exaggeration="setExaggeration"
+          @update:layers="setLayers" @update:filter="setBounds" @update:line="setLine" />
+        <MapControls v-else :mode="mode" :exaggeration="exaggeration" :curtain="curtain"
           @update:curtain="setCurtain"
           :compact="isPhone && sheetStop !== 'peek'" :phone="isPhone"
           :inset="sheetShown ? sheetHeight : 0" @update:mode="setMode"
@@ -330,14 +350,14 @@ onBeforeUnmount(() => {
         <FlightDetails v-if="flights.past" :past="flights.past" />
         <AircraftDetails :colors="view.colors" v-else-if="selected" :item="selected" :receiver="view.receiver"
           :status="lost" closable @close="close" />
-        <AircraftCards :colors="view.colors" :near="near" v-show="!selected && !flights.past" :aircraft="sorted" :receiver="view.receiver"
+        <AircraftCards :colors="view.colors" :near="mode === 'raw' ? NONE : near" v-show="!selected && !flights.past" :aircraft="sorted" :receiver="view.receiver"
           :sort="sort" :selected="selectedHex" @select="select" @sort="changeSort" />
       </BottomSheet>
       <SidePanel v-else-if="!isPhone" v-model:history-open="historyExpanded" :selected="page"
         :browsing="flights.tab === 'flights'" :past="Boolean(flights.past)"
         @signed-out="emit('signed-out')">
         <template #list>
-          <AircraftTable :colors="view.colors" :near="near" :aircraft="sorted" :receiver="view.receiver" :sort="sort"
+          <AircraftTable :colors="view.colors" :near="mode === 'raw' ? NONE : near" :aircraft="sorted" :receiver="view.receiver" :sort="sort"
             :selected="marked" @select="select" @sort="changeSort" />
         </template>
         <template v-if="flights.past || selected" #details>

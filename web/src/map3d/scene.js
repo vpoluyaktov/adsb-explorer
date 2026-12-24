@@ -68,7 +68,7 @@ function style(dark) {
 }
 
 export function createScene({
-  container, labels, onSelect, onFail,
+  container, labels, onSelect, onFail, onMoved,
 }) {
   const dark = window.matchMedia('(prefers-color-scheme: dark)').matches;
   const map = new MapLibreMap({
@@ -89,6 +89,10 @@ export function createScene({
   let gridKey = '';
   let frameKey = '';
   let userMoved = false;
+  const setMoved = (value) => {
+    userMoved = value;
+    onMoved(value);
+  };
   let styled = false;
   let destroyed = false;
   // The live camera, to return to after a past flight.
@@ -246,10 +250,10 @@ export function createScene({
       } : undefined;
     }
     shownFlight = next?.id;
-    userMoved = false;
+    setMoved(false);
     frameKey = '';
     if (!next && liveCamera) {
-      ({ userMoved } = liveCamera);
+      setMoved(liveCamera.userMoved);
       map.jumpTo(liveCamera.camera);
       liveCamera = undefined;
     }
@@ -285,7 +289,7 @@ export function createScene({
     apply();
   });
   // Only movements that come from the user carry the original event.
-  map.on('movestart', (event) => { if (event.originalEvent) userMoved = true; });
+  map.on('movestart', (event) => { if (event.originalEvent) setMoved(true); });
   map.on('move', showRingLabels);
   map.on('moveend', updateGrid);
   map.on('resize', () => frameView());
@@ -305,7 +309,7 @@ export function createScene({
   function frameAircraft(hexes) {
     const found = state?.view.aircraft.filter((a) => hexes.includes(a.hex) && hasPosition(a)) ?? [];
     if (!styled || found.length < 2) return;
-    userMoved = true;
+    setMoved(true);
     const center = { lat: (found[0].lat + found[1].lat) / 2, lon: found[0].lon };
     const points = found.map((a) => worldOffset(center, a.lon, a.lat,
       heightMeters(a.altitude, a.on_ground, state.exaggeration)));
@@ -328,7 +332,7 @@ export function createScene({
       if (rescaled && styled) frameView(true);
     },
     reset() {
-      userMoved = false;
+      setMoved(false);
       map.jumpTo({ pitch: PITCH, bearing: 0 });
       frameView(true);
     },

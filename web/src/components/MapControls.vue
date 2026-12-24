@@ -1,5 +1,7 @@
 <script setup>
+import { ref } from 'vue';
 import { CURTAINS, EXAGGERATION, MODES } from '../prefs.js';
+import ProximitySettings from './ProximitySettings.vue';
 
 const MODE_NAMES = {
   '2d': '2D', '3d': '3D', radar: 'Radar', raw: 'Raw',
@@ -17,6 +19,7 @@ defineProps({
   tiles: { type: Boolean, required: true },
 });
 defineEmits(['update:mode', 'update:exaggeration', 'update:tiles', 'update:curtain', 'reset']);
+const proximity = ref(false);
 </script>
 
 <template>
@@ -53,6 +56,10 @@ defineEmits(['update:mode', 'update:exaggeration', 'update:tiles', 'update:curta
           @click="$emit('update:tiles', !tiles)">
           Map
         </button>
+        <button v-if="mode !== 'raw'" type="button" class="map-button wide" aria-haspopup="dialog"
+          @click="proximity = true">
+          Proximity
+        </button>
         <div class="mode-switch" role="group" aria-label="Map mode">
           <button v-for="name in MODES" :key="name" type="button" :class="{ word: name === 'radar' || name === 'raw' }"
             :aria-pressed="mode === name" @click="$emit('update:mode', name)">
@@ -61,5 +68,6 @@ defineEmits(['update:mode', 'update:exaggeration', 'update:tiles', 'update:curta
         </div>
       </div>
     </div>
+    <ProximitySettings v-if="proximity" @close="proximity = false" />
   </div>
 </template>

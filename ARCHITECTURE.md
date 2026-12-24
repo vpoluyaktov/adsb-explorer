@@ -463,7 +463,7 @@ A view-only imitation of the STARS display of US approach controllers, with FAA 
 
 - Own canvas renderer with an equidistant projection centered on the receiver, true north up. No street map, no tiles: it works offline. Pan and zoom by mouse, wheel, touch and pinch; range (radius shown) 5 to 150 nm; Reset view centers the receiver with a 40 nm range.
 - Colors from DOT/FAA/TC-08/15, table 1: background `0,0,0`; map lines, range rings and compass `140,140,140`, dimmer for less important layers; tags of other aircraft green `0,255,0`; the selected aircraft white; emergencies red `255,0,0`; history trail `30,80,200`, `70,70,170`, `50,50,130`, `40,40,110`, `30,30,90`, newest first; direction line white. Monospace font.
-- Compass around the edge, ticks every 5 degrees, numbers every 10, magnetic when `mag_var` is known; labelled `MAG` or `TRUE`.
+- Compass around the edge, ticks every 5 degrees, numbers every 10, magnetic when `mag_var` is known; labelled `MAG` or `TRUE`. On phones it reaches down to just above the note line, and the numbers under the two buttons are left out.
 - Targets: a position symbol (`*` with a squawk, `V` for squawk 1200, square for the selected one) and a tag on a leader line. Line 1: callsign, or the hex without one. Line 2: altitude in hundreds of feet, three digits (`112`), then ground speed in tens of knots, two digits (`25`), alternating every 4 s with the aircraft type when known. Unknown altitude `XXX`; on the ground `GND`. Aircraft with squawk 1200 show altitude and speed only, unless selected.
 - Tags are placed in one of eight directions so that they do not cover each other or other targets where possible, and keep their direction as long as it works, so they do not jump. Selected and emergency tags always show.
 - Emergencies: red tag with `EM` (7700), `RF` (7600), `HJ` (7500) on line 1, blinking softly; steady with reduced motion.
@@ -474,8 +474,8 @@ A view-only imitation of the STARS display of US approach controllers, with FAA 
 - Proximity is shown as in "Proximity" below (owner request, 2026-12-24, replacing the earlier decision against it). No terrain warnings.
 - Always shown, small: `NOT FOR NAVIGATION`, the source, and the age of the map data. Older than 56 days: amber. No data: targets, rings and compass still work, with a short hint.
 - Tap or click selects, the same selection as in 2D and 3D; the details panel stays. A past flight shown in Radar uses the same screen with its track.
-- **Legend** (owner request, 2026-12-24): a button on this screen only opens a pop-up explaining it in plain words, most useful first: an example target with every part named, symbols, colors, emergencies, map lines and numbers, the buttons. The samples are drawn by the same code, colors and dash patterns as the scope, so they cannot differ from it. It never opens by itself.
-- iPhone: canvas fills the screen above the sheet; controls in one bar at the bottom with range, layers, filter and line; touch targets at least 44 px; safe areas; no page zoom while pinching. The surrounding controls become dark on this screen. Loaded only when opened. Draw on updates and gestures, not continuously.
+- **Legend** (owner request, 2026-12-24): for this screen only, never floating on the scope (desktop: in the control bar; phones: a row in Settings), it opens a pop-up explaining it in plain words, most useful first: an example target with every part named, symbols, colors, emergencies, map lines and numbers, the buttons. The samples are drawn by the same code, colors and dash patterns as the scope, so they cannot differ from it. It never opens by itself.
+- iPhone: canvas fills the screen above the sheet; controls as in "Phone controls"; the range is written small on the scope; the note line has the dark backing of the data blocks; touch targets at least 44 px; safe areas; no page zoom while pinching. The surrounding controls become dark on this screen. Loaded only when opened. Draw on updates and gestures, not continuously.
 
 ## Proximity (owner request, 2026-12-24)
 
@@ -491,7 +491,7 @@ Marks pairs of aircraft that are close to each other, in 2D, 3D, Radar and the l
 ### Settings
 
 - Remembered per device, for every user: **Off** or on; distance 0.5, 1, 2, 3, 5 or 10 nm (default 3); height 500, 1000 or 2000 ft (default 1000). On by default. The defaults are the usual separation of radar control; the owner's own recordings gave about 3 pairs per hour, 20 s each.
-- One settings pop-up, **Proximity warnings** in the account menu and so reached from every screen, with one line saying what the numbers mean.
+- One set of settings, **Proximity warnings**, with one line saying what the numbers mean: on the desktop a **Proximity** button beside the other map controls in 2D, 3D and Radar, on phones a row in Settings. Not in the account menu.
 
 ### Display
 
@@ -499,8 +499,26 @@ Marks pairs of aircraft that are close to each other, in 2D, 3D, Radar and the l
 - 3D: the same at the true height of the aircraft, the line from one to the other.
 - Radar, true to the original: `CA` in red after the callsign on both tags, blinking like emergencies, and the line; tags of a pair always show, also outside the altitude filter and for squawk 1200. The legend explains it.
 - List: both rows carry a mark and the distance. Their order does not change.
-- A small notice on every screen, Raw included: `SWA1234 and DAL166 close: 1.4 nm, 300 ft`, with `+2` for further pairs. Tapping it selects the first aircraft and frames both. It moves nothing on the screen, and is announced politely once per pair.
+- A small notice on 2D, 3D and Radar (not on Raw, where nothing about proximity is shown, also not in its list; owner request): `SWA1234 and DAL166 close: 1.4 nm, 300 ft`, with `+2` for further pairs. Tapping it selects the first aircraft and frames both. It moves nothing on the screen, and is announced politely once per pair.
 - The words are "close to each other", never "conflict" or "danger": planes are often this close on purpose, for example on approach or when they see each other, and the receiver does not hear everything. Said once in the settings pop-up.
+
+## Phone controls (owner request, 2026-12-24)
+
+On phones (the phone layout, and any screen lower than 500 px) this replaces every control that earlier sections put on the map. The map stays as clear as possible. Desktop keeps its layout for now.
+
+- Two buttons, bottom right above the sheet, in the same place on every screen: **View** and **Settings**. View shows the current one (`2D`, `3D`, `Radar`, `Raw`).
+- **View** opens a vertical menu upwards from its button with the four views and an icon each, the current one marked. Choosing one closes it.
+- **Settings** opens a panel in the same place with only what belongs to the current view, in vertical rows; changes apply at once and stay visible on the map behind it, so the panel stays open:
+  - 2D: Street map, Proximity warnings.
+  - 3D: Street map, Curtain (Off, Selected, All), Height, Proximity warnings.
+  - Radar: Range, Layers, Altitude filter, Direction line, Proximity warnings, Legend.
+  - Raw: no Settings button; its filters are part of its page.
+- Proximity warnings is one row with a switch; when on, distance and height follow below it. It is no longer in the account menu, on any screen size (owner: it does not belong there); the desktop gets one **Proximity** button beside its other map controls in 2D, 3D and Radar, opening the same settings.
+- Longer groups (Layers, Altitude filter) open inside the panel with a way back, never as a second pop-up over it.
+- **Back to center**: a small round button above the two, only while the view was moved, zoomed or turned away from its start; it does what Reset view did. Nothing jumps when it appears.
+- Only one menu is open at a time. Tapping outside, Escape or the button again closes it; that tap does nothing else on the map. Opening the sheet closes it too.
+- An active altitude filter stays visible on the scope. The proximity notice may use the full width now that Legend is gone from there.
+- Touch targets at least 44 px, safe areas, dark on Radar, state announced (`aria-expanded`, `aria-checked`), focus returns to the button.
 
 ## Raw data screen (owner request, 2026-12-24)
 

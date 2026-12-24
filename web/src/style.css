@@ -1445,7 +1445,7 @@ button.record {
 .radar-status {
   top: 30px;
   left: calc(34px + var(--safe-left));
-  right: calc(112px + var(--safe-right));
+  right: calc(70px + var(--safe-right));
 }
 
 .radar-status p {
@@ -1464,26 +1464,16 @@ button.record {
   border: 1px solid #fff;
 }
 
-/* Inside the compass numbers, under MAG or TRUE; the bar below has no room for it. */
-.radar-legend-button {
-  position: absolute;
-  top: 48px;
-  right: calc(34px + var(--safe-right));
-  min-width: 44px;
-  padding: 0 0.6rem;
-  color: #ddd;
-  font-size: 0.8rem;
-  font-weight: 700;
-  background: #161618;
-  border: 1px solid #3a3a40;
-  border-radius: 12px;
-}
-
 .radar-note {
   bottom: calc(var(--inset) + 4px);
-  left: calc(8px + var(--safe-left));
-  right: calc(8px + var(--safe-right));
+  right: 0;
+  left: 0;
+  width: fit-content;
+  max-width: calc(100% - 16px);
+  margin-inline: auto;
+  padding: 0 4px;
   text-align: center;
+  background: rgb(0 0 0 / 70%);
 }
 
 .radar-note .old {
@@ -1767,6 +1757,37 @@ button.record {
 
 .mode-switch button.word {
   font-size: 0.7rem;
+}
+
+/* Beside the side pane, a narrower window wraps the controls, and the radar's view
+   controls go above its bar. */
+@media (min-width: 800px) {
+  .map-controls .button-row,
+  .radar-bar {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+
+  .radar-bar {
+    justify-content: flex-start;
+  }
+
+  .radar-bar > button,
+  .radar-range {
+    min-height: 44px;
+  }
+}
+
+@media (min-width: 800px) and (max-width: 1379.98px) and (min-height: 500px) {
+  .live.scope .map-controls {
+    bottom: calc(var(--inset) + 4.7rem);
+  }
+}
+
+@media (min-width: 800px) and (max-width: 959.98px) and (min-height: 500px) {
+  .live.scope .map-controls {
+    bottom: calc(var(--inset) + 7.8rem);
+  }
 }
 
 /* Where the slider and the button row do not fit side by side, the slider goes above. */
@@ -2609,6 +2630,11 @@ button.record {
   line-height: 1.1;
 }
 
+.map-button.wide {
+  width: auto;
+  padding: 0 0.6rem;
+}
+
 .curtain-switch {
   flex: none;
   align-items: center;
@@ -2939,14 +2965,6 @@ button.record {
   transform: none;
 }
 
-/* The top of the raw screen holds its controls. */
-.in-raw .near-notice {
-  top: auto;
-  /* Above the footer line of the list. */
-  bottom: calc(var(--inset) + 2.6rem);
-  max-width: calc(100% - 1rem);
-}
-
 .near-mark {
   display: inline-block;
   margin-left: 0.5rem;
@@ -2998,5 +3016,339 @@ button.record {
 @media (max-height: 499.98px) {
   .in-radar .near-notice {
     top: 0.25rem;
+  }
+}
+
+/* The phone layout: two buttons over the map, above the sheet and the map's credit. */
+.phone-controls {
+  position: absolute;
+  inset: 0;
+  z-index: 1150;
+  /* A raised sheet can leave no map: the buttons then go, and never lie on the banner. */
+  overflow: hidden;
+  pointer-events: none;
+  --buttons: calc(var(--inset) + 1.5rem);
+  --right: calc(0.6rem + var(--safe-right));
+}
+
+.phone-controls > * {
+  pointer-events: auto;
+}
+
+.phone-buttons,
+.recenter,
+.view-menu,
+.phone-panel {
+  position: absolute;
+  right: var(--right);
+}
+
+.phone-buttons {
+  bottom: var(--buttons);
+  display: flex;
+  gap: 0.4rem;
+}
+
+.phone-controls button {
+  min-width: 44px;
+  min-height: 44px;
+}
+
+.phone-buttons button,
+.recenter {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  height: 46px;
+  padding: 0 0.75rem;
+  font-size: 0.85rem;
+  font-weight: 800;
+  background: color-mix(in srgb, var(--surface) 92%, transparent);
+  border-radius: 23px;
+  box-shadow: 0 2px 10px rgb(20 10 70 / 30%);
+}
+
+.phone-buttons .settings-button {
+  width: 46px;
+  padding: 0;
+}
+
+/* Keeps View in its place where there are no settings. */
+.phone-buttons .absent {
+  visibility: hidden;
+}
+
+.phone-buttons button[aria-expanded="true"] {
+  color: #fff;
+  background: var(--gradient);
+}
+
+.recenter {
+  bottom: calc(var(--buttons) + 54px);
+  width: 46px;
+  padding: 0;
+}
+
+.phone-controls svg {
+  flex: none;
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* Takes the tap that closes, so that the map does nothing with it. */
+.menu-shield {
+  position: absolute;
+  /* Not over the sheet, which can be dragged up while a menu is open. */
+  inset: 0 0 var(--inset);
+  touch-action: none;
+}
+
+.view-menu,
+.phone-panel {
+  bottom: calc(var(--buttons) + 54px);
+  max-height: calc(100% - var(--buttons) - 60px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 0.35rem;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  box-shadow: 0 6px 24px rgb(20 10 70 / 35%);
+}
+
+.view-menu {
+  display: flex;
+  flex-direction: column;
+  width: 10.5rem;
+}
+
+.view-menu button {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 0.7rem;
+  height: 44px;
+  padding: 0 0.7rem;
+  font-weight: 700;
+  background: transparent;
+  border-radius: 12px;
+}
+
+.view-menu button[aria-checked="true"] {
+  background: var(--raised);
+}
+
+.view-menu .check {
+  margin-left: auto;
+}
+
+.phone-panel {
+  width: min(16.5rem, 100% - 1.2rem);
+  padding: 0.25rem 0.8rem;
+  font-size: 0.9rem;
+}
+
+.phone-panel .panel-row,
+.phone-panel .near-settings label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  width: 100%;
+  min-height: 44px;
+  padding: 0;
+  font-weight: 700;
+  text-align: left;
+  background: transparent;
+  border-radius: 0;
+}
+
+.phone-panel > * + * {
+  border-top: 1px solid var(--line);
+}
+
+.phone-panel .panel-row.stacked {
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: center;
+  gap: 0.15rem;
+  padding: 0.3rem 0;
+}
+
+.phone-panel .near-settings {
+  gap: 0;
+}
+
+.phone-panel .near-settings label ~ label {
+  font-weight: 400;
+}
+
+.phone-panel .near-settings select {
+  min-width: 6rem;
+}
+
+.phone-panel input[type="range"] {
+  width: 100%;
+  height: 44px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.segments {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.stacked .segments button {
+  flex: 1;
+}
+
+.segments button {
+  background: var(--raised);
+}
+
+.segments button[aria-checked="true"] {
+  color: #fff;
+  background: var(--gradient);
+}
+
+.segments button:disabled {
+  opacity: 0.4;
+}
+
+.segments > span {
+  min-width: 3.8rem;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.switch {
+  position: relative;
+  flex: none;
+  width: 46px !important;
+  height: 28px !important;
+  margin: 0;
+  appearance: none;
+  background: var(--line);
+  border-radius: 14px;
+}
+
+.switch::after {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 22px;
+  height: 22px;
+  content: "";
+  background: #fff;
+  border-radius: 50%;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 40%);
+}
+
+.switch:checked {
+  background: var(--gradient);
+}
+
+.switch:checked::after {
+  left: 21px;
+}
+
+.phone-panel .panel-back {
+  width: 100%;
+  font-weight: 800;
+  text-align: left;
+  background: transparent;
+}
+
+.phone-panel .radar-layers button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 0;
+  background: transparent;
+}
+
+.phone-panel .radar-layers button[aria-checked="false"] {
+  color: var(--muted);
+}
+
+.phone-panel .radar-bounds input {
+  color: var(--text);
+  background: var(--bg);
+  border-color: var(--line);
+}
+
+.phone-panel .radar-bounds button {
+  background: var(--raised);
+}
+
+.phone-panel .radar-bounds {
+  padding-block: 0.4rem;
+}
+
+/* Too little height above the sheet on a phone on its side: beside the buttons instead,
+   over the sheet. */
+@media (max-height: 499.98px) {
+  .view-menu,
+  .phone-panel {
+    right: calc(var(--right) + 9rem);
+    bottom: 0.4rem;
+    max-height: calc(100% - 0.8rem);
+  }
+}
+
+.compact .leaflet-control-zoom {
+  display: none;
+}
+
+/* No Legend button beside it: the notice has the top of every map to itself. */
+.compact .near-notice,
+.compact .in-radar .near-notice {
+  top: 0.4rem;
+  left: 50%;
+  max-width: calc(100% - 1rem);
+  transform: translateX(-50%);
+}
+
+/* Range and filter at the bottom left of the scope, out of the notice's way. */
+.compact .radar-status {
+  top: auto;
+  right: 10.75rem;
+  bottom: calc(var(--inset) + 3.25rem);
+  left: calc(34px + var(--safe-left));
+}
+
+/* Inside the compass numbers at the right edge. */
+.live.scope .recenter {
+  right: calc(var(--right) + 1.75rem);
+}
+
+.phone-panel.sliding {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+
+.phone-panel.sliding > * {
+  visibility: hidden;
+}
+
+.phone-panel.sliding > .height-row {
+  padding-inline: 0.5rem;
+  visibility: visible;
+  background: var(--surface);
+  border-radius: 14px;
+}
+
+/* Too narrow for the map hint beside the buttons: the notes go above them. */
+@media (max-width: 359.98px) {
+  .compact .radar-status {
+    bottom: calc(var(--inset) + 5rem);
   }
 }

@@ -102,7 +102,7 @@ function trace(context, screen, points) {
   });
 }
 
-function drawCompass(context, rect, magVar, write) {
+function drawCompass(context, rect, magVar, write, covered) {
   const { ticks, reference } = compass(magVar);
   context.strokeStyle = COLORS.map;
   context.setLineDash([]);
@@ -117,14 +117,18 @@ function drawCompass(context, rect, magVar, write) {
     const size = label ? 7 : 4;
     context.moveTo(x, y);
     context.lineTo(x - dx * size, y - dy * size);
-    if (label) write(label, x - dx * 18, y - dy * 15, { align: 'center', color: COLORS.map });
+    const at = { x: x - dx * 18, y: y - dy * 15 };
+    const hidden = covered.some((box) => overlaps(box, {
+      x: at.x - 11, y: at.y - 7, width: 22, height: 14,
+    }));
+    if (label && !hidden) write(label, at.x, at.y, { align: 'center', color: COLORS.map });
   }
   context.stroke();
   write(reference, rect.right - 46, rect.top + 36, { align: 'center', color: COLORS.map });
 }
 
 export function drawMap(context, {
-  width, height, rect, screen, view, data, layers, receiver, magVar,
+  width, height, rect, screen, view, data, layers, receiver, magVar, covered = [],
 }) {
   context.fillStyle = COLORS.background;
   context.fillRect(0, 0, width, height);
@@ -215,7 +219,7 @@ export function drawMap(context, {
     const { x, y } = screen.at([0, 0]);
     drawCross(context, x, y);
   }
-  drawCompass(context, rect, magVar, write);
+  drawCompass(context, rect, magVar, write, covered);
   return labels;
 }
 

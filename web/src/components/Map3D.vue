@@ -18,7 +18,7 @@ const props = defineProps({
   flight: { type: Object, default: undefined },
   pairs: { type: Array, required: true },
 });
-const emit = defineEmits(['select', 'failed']);
+const emit = defineEmits(['select', 'failed', 'moved']);
 
 const container = ref();
 const labels = ref();
@@ -59,6 +59,7 @@ onMounted(async () => {
       labels: labels.value,
       onSelect: (hex) => emit('select', hex),
       onFail: fail,
+      onMoved: (value) => emit('moved', value),
     });
     loading.value = false;
     scene.update(state());
@@ -68,6 +69,7 @@ onMounted(async () => {
   }
 });
 onBeforeUnmount(() => {
+  emit('moved', false);
   unmounted = true;
   scene?.destroy();
 });

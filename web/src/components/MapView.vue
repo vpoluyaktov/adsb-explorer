@@ -30,7 +30,7 @@ const props = defineProps({
   // Aircraft close to each other, closest first.
   pairs: { type: Array, required: true },
 });
-const emit = defineEmits(['select']);
+const emit = defineEmits(['select', 'moved']);
 
 const RING_RADII_NM = [5, 10, 25, 50, 100, 150];
 // A ring smaller than this on screen has no room for its label.
@@ -63,7 +63,8 @@ let ringsKey = '';
 let ringLabels = [];
 let fitKey = '';
 let moving = false;
-let userMoved = false;
+const userMoved = ref(false);
+watch(userMoved, (value) => emit('moved', value), { immediate: true });
 let centeredOnReceiver = false;
 let fittedToAircraft = false;
 
@@ -360,7 +361,7 @@ function fitRecord(receiver, radius) {
 // Remembers the live framing before the first past flight moves the map. The view and the
 // flight change together, so either of their watchers can get here first.
 function keepLiveFraming() {
-  liveFraming ??= { center: map.getCenter(), zoom: map.getZoom(), userMoved };
+  liveFraming ??= { center: map.getCenter(), zoom: map.getZoom(), userMoved: userMoved.value };
 }
 
 // Room for the end labels beside the track, and for the controls below it.
@@ -415,10 +416,10 @@ function renderFlight() {
 
 function changeFlight(flight, previous) {
   if (flight && !previous) keepLiveFraming();
-  if (flight?.id !== previous?.id) userMoved = false;
+  if (flight?.id !== previous?.id) userMoved.value = false;
   renderFlight();
   if (!flight && liveFraming) {
-    ({ userMoved } = liveFraming);
+    userMoved.value = liveFraming.userMoved;
     const { center, zoom } = liveFraming;
     move(() => map.setView(center, zoom, { animate: false }));
     liveFraming = undefined;
@@ -429,7 +430,7 @@ function changeFlight(flight, previous) {
 
 // Never moves the map after the user has panned or zoomed it.
 function centerMap() {
-  if (userMoved) return;
+  if (userMoved.value) return;
   if (props.flight) {
     frameFlight();
     return;
@@ -500,7 +501,7 @@ function redrawGrid() {
 
 // Back to the initial view, with auto zoom on again.
 function reset() {
-  userMoved = false;
+  userMoved.value = false;
   fitKey = '';
   centeredOnReceiver = false;
   fittedToAircraft = false;
@@ -511,7 +512,7 @@ function reset() {
 function frame(hexes) {
   const points = hexes.flatMap((hex) => markers.get(hex)?.marker.getLatLng() ?? []);
   if (points.length < 2) return;
-  userMoved = true;
+  userMoved.value = true;
   move(() => map.fitBounds(L.latLngBounds(points), {
     paddingTopLeft: [60, 90],
     paddingBottomRight: [90, props.inset + 90],
@@ -520,9 +521,9 @@ function frame(hexes) {
   }));
 }
 
-const touched = () => { if (!moving) userMoved = true; };
+const touched = () => { if (!moving) userMoved.value = true; };
 // Arrow keys pan without a drag; zoom keys are caught by zoomstart.
-const pressed = (event) => { if (event.key.startsWith('Arrow')) userMoved = true; };
+const pressed = (event) => { if (event.key.startsWith('Arrow')) userMoved.value = true; };
 const applyInset = () => container.value.style.setProperty('--inset', `${props.inset}px`);
 
 onMounted(() => {

@@ -11,6 +11,10 @@ import { COLORS } from '../radar/draw.js';
 import { DIM_AFTER_S } from '../radar/tags.js';
 import LegendSample from './LegendSample.vue';
 
+defineProps({
+  // The phone layout, where Settings holds what the desktop has as buttons.
+  compact: { type: Boolean, default: false },
+});
 const emit = defineEmits(['closed']);
 const dialog = ref();
 // The content is built when first asked for.
@@ -125,7 +129,7 @@ defineExpose({ open });
               <span>Looking at a past flight: its path, from the hollow dot to the filled one.</span>
             </li>
           </ul>
-          <p>Switch map parts on and off with <strong>Layers</strong>. Some names, small airports and
+          <p>Switch map parts on and off with <strong>Layers</strong>{{ compact ? ' in Settings' : '' }}. Some names, small airports and
             fixes appear only when zoomed in.</p>
           <ul>
             <li v-for="[key, name, on] in LAYERS" :key="key">
@@ -135,14 +139,17 @@ defineExpose({ open });
         </section>
 
         <section>
-          <h3>Buttons</h3>
+          <h3>{{ compact ? 'Buttons and Settings' : 'Buttons' }}</h3>
           <ul>
-            <li><span><strong>− nm +</strong>: the range, how far from the middle you see. Pinch or
+            <li v-if="compact"><span><strong>View</strong> changes between 2D, 3D, Radar and Raw.
+              The sliders button next to it opens Settings, with what follows.</span></li>
+            <li><span><strong>{{ compact ? 'Range' : '− nm +' }}</strong>: the range, how far from the middle you see. Pinch or
               scroll does the same, dragging moves the map, and a tap on an airplane selects it.</span></li>
-            <li><span><strong>Reset view</strong>: back to your antenna.</span></li>
-            <li><span><strong>Filter</strong>: show only an altitude band, in hundreds of feet (50 is
+            <li><span><strong>{{ compact ? 'The round target button' : 'Reset view' }}</strong>: back to your
+              antenna.{{ compact ? ' It shows only after you moved or zoomed.' : '' }}</span></li>
+            <li><span><strong>{{ compact ? 'Altitude filter' : 'Filter' }}</strong>: show only an altitude band, in hundreds of feet (50 is
               5,000 ft). The selected airplane, emergencies and unknown altitudes stay.</span></li>
-            <li><span><strong>Line</strong>: the white line shows 1 minute ahead, 2 minutes, or nothing.</span></li>
+            <li><span><strong>{{ compact ? 'Direction line' : 'Line' }}</strong>: the white line shows 1 minute ahead, 2 minutes, or nothing.</span></li>
           </ul>
           <p>At the bottom: the age of the map data. It turns amber when older than
             {{ STALE_MAP_DAYS }} days.</p>
