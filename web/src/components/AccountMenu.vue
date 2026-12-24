@@ -66,7 +66,7 @@ async function signOut() {
         <p class="account-name"><strong>{{ me?.username }}</strong></p>
         <p class="muted">{{ roleName(me?.role) }}: {{ roleDescription(me?.role) }}</p>
         <p v-if="done" class="form-done" role="status">✓ {{ done }}</p>
-        <button type="button" @click="show('proximity')">Close aircraft marks</button>
+        <button type="button" @click="show('proximity')">Proximity warnings</button>
         <button type="button" @click="show('password')">Change password</button>
         <button v-if="admin" type="button" @click="show('users')">Users</button>
         <button type="button" @click="signOut">Log out</button>

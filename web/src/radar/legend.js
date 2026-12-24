@@ -24,7 +24,7 @@ export const TAG_FORMS = [
   {
     item: SAMPLE,
     near: true,
-    text: 'CA in red after the name: this airplane is close to another. An orange line joins the two, with the distance and height between them. The limits are under Close aircraft marks in the account menu.',
+    text: 'CA in red after the name: this airplane is close to another. An orange line joins the two, with the distance and height between them. The limits are under Proximity warnings in the account menu.',
   },
   {
     item: { ...SAMPLE, flight: undefined, squawk: '1200' },

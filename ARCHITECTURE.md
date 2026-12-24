@@ -491,7 +491,7 @@ Marks pairs of aircraft that are close to each other, in 2D, 3D, Radar and the l
 ### Settings
 
 - Remembered per device, for every user: **Off** or on; distance 0.5, 1, 2, 3, 5 or 10 nm (default 3); height 500, 1000 or 2000 ft (default 1000). On by default. The defaults are the usual separation of radar control; the owner's own recordings gave about 3 pairs per hour, 20 s each.
-- One settings pop-up, reached from every screen, with one line saying what the numbers mean.
+- One settings pop-up, **Proximity warnings** in the account menu and so reached from every screen, with one line saying what the numbers mean.
 
 ### Display
 

@@ -11,13 +11,13 @@ onMounted(() => dialog.value.showModal());
 <template>
   <dialog ref="dialog" class="screen narrow" aria-labelledby="proximity-title" @close="$emit('close')">
     <div class="screen-head">
-      <h2 id="proximity-title">Close aircraft</h2>
+      <h2 id="proximity-title">Proximity warnings</h2>
       <button type="button" aria-label="Close" @click="dialog.close()">✕</button>
     </div>
     <form class="near-settings" @submit.prevent>
       <label class="near-switch">
         <input type="checkbox" :checked="settings.on" @change="set({ on: $event.target.checked })">
-        Mark aircraft close to each other
+        Warn when aircraft are close to each other
       </label>
       <label>
         Closer than
