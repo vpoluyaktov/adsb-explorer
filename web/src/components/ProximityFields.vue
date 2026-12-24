@@ -23,14 +23,14 @@ const { settings, set } = inject('proximity');
   </label>
   <template v-if="!compact || settings.on">
     <label>
-      Closer than
+      Distance under
       <select :value="settings.nm" :disabled="!settings.on"
         @change="set({ nm: Number($event.target.value) })">
         <option v-for="nm in DISTANCES_NM" :key="nm" :value="nm">{{ nm }} nm</option>
       </select>
     </label>
     <label>
-      Height apart under
+      Height difference under
       <select :value="settings.feet" :disabled="!settings.on"
         @change="set({ feet: Number($event.target.value) })">
         <option v-for="feet in HEIGHTS_FT" :key="feet" :value="feet">{{ feet }} ft</option>

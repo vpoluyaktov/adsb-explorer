@@ -50,8 +50,8 @@ const RadarView = defineAsyncComponent(() => import('./RadarView.vue'));
 const RawView = defineAsyncComponent(() => import('./RawView.vue'));
 // The view switch and the room around it, which the raw list ends above.
 const SWITCH_PX = 70;
-// The same around the two buttons of the phone layout.
-const COMPACT_PX = 82;
+// The phone layout has the footer and the View button on one row right above the sheet.
+const COMPACT_PX = 6;
 
 const NONE = new Map();
 

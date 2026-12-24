@@ -103,7 +103,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div ref="root" class="phone-controls" :style="{ '--inset': `${inset}px` }">
+  <div ref="root" class="phone-controls" :class="{ 'on-raw': mode === 'raw' }" :style="{ '--inset': `${inset}px` }">
     <div v-if="menu.open" class="menu-shield" @click="close"></div>
     <div v-if="menu.open === 'view'" class="view-menu" role="menu" aria-label="View"
       @keydown="arrows">
@@ -137,8 +137,8 @@ onBeforeUnmount(() => {
         </svg>
         {{ name }}
       </button>
-      <button ref="settingsButton" type="button" class="settings-button" aria-haspopup="dialog"
-        :class="{ absent: mode === 'raw' }" :aria-expanded="menu.open === 'settings'"
+      <button v-if="mode !== 'raw'" ref="settingsButton" type="button" class="settings-button"
+        aria-haspopup="dialog" :aria-expanded="menu.open === 'settings'"
         aria-label="Settings" @click="toggle('settings')">
         <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
           <path d="M4 7h10M18 7h2M4 17h2M10 17h10M16 4.500v5M8 14.500v5" />

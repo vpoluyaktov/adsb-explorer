@@ -3074,9 +3074,19 @@ button.record {
   padding: 0;
 }
 
-/* Keeps View in its place where there are no settings. */
-.phone-buttons .absent {
-  visibility: hidden;
+/* Raw has nothing over a map to keep clear of, so its button sits on the sheet, level with
+   the footer line, and the list gets the room. */
+.phone-controls.on-raw {
+  --buttons: calc(var(--inset) + max(0.4rem, var(--safe-bottom) - var(--inset)));
+}
+
+.compact .raw-foot {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  height: 46px;
+  margin-right: 6rem;
 }
 
 .phone-buttons button[aria-expanded="true"] {
@@ -3147,8 +3157,8 @@ button.record {
 }
 
 .phone-panel {
-  width: min(16.5rem, 100% - 1.2rem);
-  padding: 0.25rem 0.8rem;
+  width: min(18.5rem, 100% - 1.2rem);
+  padding: 0.25rem 0.7rem;
   font-size: 0.9rem;
 }
 
@@ -3183,12 +3193,16 @@ button.record {
   gap: 0;
 }
 
+/* Small enough for "Height difference under" on one line at 320. */
 .phone-panel .near-settings label ~ label {
+  gap: 0.4rem;
+  font-size: 0.8rem;
   font-weight: 400;
+  white-space: nowrap;
 }
 
 .phone-panel .near-settings select {
-  min-width: 6rem;
+  min-width: 5.5rem;
 }
 
 .phone-panel input[type="range"] {
@@ -3351,4 +3365,9 @@ button.record {
   .compact .radar-status {
     bottom: calc(var(--inset) + 5rem);
   }
+}
+
+/* Without a sheet the home indicator is below the row. */
+.compact .raw {
+  padding-bottom: max(var(--inset), var(--safe-bottom));
 }

@@ -512,7 +512,7 @@ On phones (the phone layout, and any screen lower than 500 px) this replaces eve
   - 2D: Street map, Proximity warnings.
   - 3D: Street map, Curtain (Off, Selected, All), Height, Proximity warnings.
   - Radar: Range, Layers, Altitude filter, Direction line, Proximity warnings, Legend.
-  - Raw: no Settings button; its filters are part of its page.
+  - Raw: no Settings button; its filters are part of its page. View takes the corner, and the list reaches down to just above it.
 - Proximity warnings is one row with a switch; when on, distance and height follow below it. It is no longer in the account menu, on any screen size (owner: it does not belong there); the desktop gets one **Proximity** button beside its other map controls in 2D, 3D and Radar, opening the same settings.
 - Longer groups (Layers, Altitude filter) open inside the panel with a way back, never as a second pop-up over it.
 - **Back to center**: a small round button above the two, only while the view was moved, zoomed or turned away from its start; it does what Reset view did. Nothing jumps when it appears.
