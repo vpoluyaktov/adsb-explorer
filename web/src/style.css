@@ -932,11 +932,12 @@ tbody tr.emergency[aria-selected="true"] {
   pointer-events: none;
 }
 
-.label3d {
+.plane-label {
   position: absolute;
   top: 0;
   left: 0;
   visibility: hidden;
+  color: var(--text);
   padding: 0.05rem 0.35rem;
   font-size: 0.72rem;
   font-weight: 700;
@@ -945,11 +946,11 @@ tbody tr.emergency[aria-selected="true"] {
   border-radius: 6px;
 }
 
-.label3d.selected {
+.plane-label.selected {
   outline: 2px solid var(--accent);
 }
 
-.label3d.emergency {
+.plane-label.emergency {
   color: #fff;
   background: #c20f26;
 }
@@ -969,6 +970,22 @@ tbody tr.emergency[aria-selected="true"] {
   .ring3d {
     box-shadow: 0 0 0 1px rgb(255 255 255 / 55%), inset 0 0 0 1px rgb(255 255 255 / 55%);
   }
+}
+
+/* 2D labels are clickable, with a little room around them, and above all aircraft. */
+.label-anchor .plane-label {
+  line-height: 1.5;
+  cursor: pointer;
+}
+
+.label-anchor .plane-label::after {
+  position: absolute;
+  inset: -8px;
+  content: "";
+}
+
+.label-anchor .plane-label.emergency {
+  color: #fff;
 }
 
 .receiver3d {

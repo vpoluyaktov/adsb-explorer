@@ -4,9 +4,12 @@ import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { colorOf } from '../colors.js';
 import { gridColors } from '../grid.js';
 import {
-  circleBounds, fitRadiusNm, formatAltitude, formatSpeed, hasPosition, label, visibleTrails,
+  LABEL_MARGIN_PX, labelText, pickLabel, placeLabel, thinLabels,
+} from '../labels.js';
+import {
+  circleBounds, fitRadiusNm, hasPosition, visibleTrails,
 } from '../lib.js';
-// Time to cross from an aircraft to its label.
+// Time to cross from an aircraft to its thinned-out label.
 const LABEL_LINGER_MS = 200;
 
 const props = defineProps({
@@ -30,6 +33,10 @@ const DOT_PATH = 'M0-6A6 6 0 1 1 0 6A6 6 0 1 1 0-6Z';
 
 const container = ref();
 const markers = new Map();
+// Tooltips stick after a tap, so only pointers that hover reveal thinned-out labels.
+const hovering = window.matchMedia('(hover: hover)').matches;
+// Where the shown labels are, in the order they are stacked.
+let labelBoxes = [];
 const trailLayers = new Map();
 let map;
 let streets;
@@ -46,28 +53,27 @@ let userMoved = false;
 let centeredOnReceiver = false;
 let fittedToAircraft = false;
 
-// A hover label that can be clicked: it stays open while the pointer moves onto it.
-function bindLabel(marker, hex) {
-  marker.bindTooltip(document.createElement('span'), { interactive: true });
-  marker.off('mouseout', marker.closeTooltip, marker);
-  let timer;
-  const stay = () => clearTimeout(timer);
-  const leave = () => {
-    stay();
-    timer = setTimeout(() => marker.closeTooltip(), LABEL_LINGER_MS);
+// Shows a thinned-out label while the pointer is on the aircraft or on the label.
+function reveal(entry, on) {
+  clearTimeout(entry.timer);
+  const change = () => {
+    entry.hovered = on;
+    showLabel(entry);
   };
-  marker.on('mouseover', stay).on('mouseout', leave).on('remove', stay);
-  marker.on('tooltipopen', ({ tooltip }) => {
-    const element = tooltip.getElement();
-    element.onmouseenter = stay;
-    element.onmouseleave = leave;
-    // Not through Leaflet, which closes a hover label before its click would arrive.
-    element.onclick = (event) => {
-      L.DomEvent.stopPropagation(event);
-      // The click that ends a drag is not a selection.
-      if (!map.dragging.moved()) emit('select', hex);
-    };
-  });
+  if (on) change();
+  else entry.timer = setTimeout(change, LABEL_LINGER_MS);
+}
+
+function showLabel({ text, hovered, shown }) {
+  text.style.visibility = shown || hovered ? 'visible' : 'hidden';
+  text.style.zIndex = hovered && !shown ? 1 : '';
+}
+
+// The click that ends a drag does not arrive: Leaflet holds it back.
+function choose(event, hex) {
+  const point = map.mouseEventToContainerPoint(event.originalEvent);
+  // A label wins over an aircraft behind it.
+  emit('select', pickLabel(labelBoxes, point, LABEL_MARGIN_PX) ?? hex);
 }
 
 function createMarker(item) {
@@ -76,14 +82,65 @@ function createMarker(item) {
   svg.setAttribute('viewBox', '-13 -13 26 26');
   svg.append(document.createElementNS(SVG_NS, 'path'));
   body.append(svg);
-  const marker = L.marker([item.lat, item.lon], {
+  const position = [item.lat, item.lon];
+  const marker = L.marker(position, {
     icon: L.divIcon({ html: body, className: 'plane', iconSize: [44, 44] }),
     autoPanOnFocus: false,
-  }).on('click', () => emit('select', item.hex)).addTo(map);
-  // Tooltips stick after a tap, so only offer them to pointers that hover.
-  // Tooltip content must be a node: Leaflet treats strings as HTML.
-  if (window.matchMedia('(hover: hover)').matches) bindLabel(marker, item.hex);
-  return { marker, body, svg };
+  }).on('click', (event) => choose(event, item.hex)).addTo(map);
+  // The label is a marker of its own, so that it moves and zooms with the map.
+  const text = document.createElement('span');
+  text.className = 'plane-label';
+  const tag = L.marker(position, {
+    icon: L.divIcon({ html: text, className: 'label-anchor', iconSize: [0, 0] }),
+    pane: 'labels',
+    keyboard: false,
+    autoPanOnFocus: false,
+  }).on('click', (event) => choose(event, item.hex)).addTo(map);
+  const entry = {
+    marker, tag, body, svg, text, size: { width: 0, height: 0 },
+  };
+  if (hovering) {
+    for (const layer of [marker, tag]) {
+      layer.on('mouseover', () => reveal(entry, true)).on('mouseout', () => reveal(entry, false));
+    }
+  }
+  return entry;
+}
+
+function removeMarker({ marker, tag, timer }) {
+  clearTimeout(timer);
+  marker.remove();
+  tag.remove();
+}
+
+// Thins and flips the labels for the view as it is now.
+function placeLabels() {
+  const { x: width, y: height } = map.getSize();
+  const boxes = [];
+  for (const [hex, entry] of markers) {
+    const { marker, text } = entry;
+    // Measured once per text, and again if the map had no size then.
+    if (!entry.size.width) entry.size = { width: text.offsetWidth, height: text.offsetHeight };
+    const anchor = map.latLngToContainerPoint(marker.getLatLng());
+    entry.shown = false;
+    if (anchor.x >= 0 && anchor.x <= width && anchor.y >= 0 && anchor.y <= height) {
+      const selected = hex === props.selected;
+      const forced = selected || Boolean(entry.emergency);
+      const box = placeLabel(anchor, entry.size, width, forced ? 24 : 17);
+      text.style.transform = `translate(${box.x - anchor.x}px, ${box.y - anchor.y}px)`;
+      // Leaflet stacks markers by screen height, plus the offset.
+      boxes.push({
+        hex, forced, order: anchor.y + marker.options.zIndexOffset, ...box,
+      });
+    }
+  }
+  boxes.sort((a, b) => a.order - b.order);
+  const shown = thinLabels(boxes);
+  labelBoxes = boxes.filter((box) => shown.has(box.hex));
+  for (const [hex, entry] of markers) {
+    entry.shown = shown.has(hex);
+    showLabel(entry);
+  }
 }
 
 function renderMarkers() {
@@ -91,23 +148,35 @@ function renderMarkers() {
   for (const item of props.view.aircraft.filter(hasPosition)) {
     present.add(item.hex);
     if (!markers.has(item.hex)) markers.set(item.hex, createMarker(item));
-    const { marker, body, svg } = markers.get(item.hex);
+    const entry = markers.get(item.hex);
+    const {
+      marker, tag, body, svg, text,
+    } = entry;
     const selected = item.hex === props.selected;
     const hasTrack = item.track !== undefined;
-    marker.setLatLng([item.lat, item.lon]);
-    marker.setZIndexOffset((item.emergency ? 2000 : 0) + (selected ? 1000 : 0));
+    const order = (item.emergency ? 2000 : 0) + (selected ? 1000 : 0);
+    for (const layer of [marker, tag]) {
+      layer.setLatLng([item.lat, item.lon]);
+      layer.setZIndexOffset(order);
+    }
+    entry.emergency = item.emergency;
     svg.firstChild.setAttribute('d', hasTrack ? PLANE_PATH : DOT_PATH);
     svg.style.transform = hasTrack ? `rotate(${item.track}deg)` : '';
     body.style.setProperty('--c', colorOf(props.view.colors, item));
     body.classList.toggle('emergency', Boolean(item.emergency));
     body.classList.toggle('selected', selected);
-    marker.getTooltip()?.getContent().replaceChildren(
-      `${label(item)} · ${formatAltitude(item)} · ${formatSpeed(item.speed)}`,
-    );
+    const words = labelText(item);
+    if (text.textContent !== words) {
+      // Leaflet takes strings as HTML, so the text goes into the element.
+      text.textContent = words;
+      entry.size = { width: 0, height: 0 };
+    }
+    text.classList.toggle('selected', selected);
+    text.classList.toggle('emergency', Boolean(item.emergency));
   }
-  for (const [hex, { marker }] of markers) {
+  for (const [hex, entry] of markers) {
     if (!present.has(hex)) {
-      marker.remove();
+      removeMarker(entry);
       markers.delete(hex);
     }
   }
@@ -234,6 +303,7 @@ function render() {
   renderTrails();
   renderMarkers();
   centerMap();
+  placeLabels();
 }
 
 // Exactly one of the street map and the grid is on the map.
@@ -290,6 +360,7 @@ onMounted(() => {
   map.attributionControl.setPrefix(false);
   // Its own pane, so that the dark mode filter on street tiles leaves the grid alone.
   map.createPane('grid').style.zIndex = 200;
+  map.createPane('labels').style.zIndex = 620;
   L.control.zoom({ position: 'topright' }).addTo(map);
   streets = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
     maxZoom: 19,
@@ -302,6 +373,7 @@ onMounted(() => {
   rings = L.layerGroup().addTo(map);
   map.on('dragstart zoomstart', touched);
   map.on('zoomend', showRingLabels);
+  map.on('moveend zoomend resize', placeLabels);
   container.value.addEventListener('keydown', pressed);
   observer = new ResizeObserver(() => {
     map.invalidateSize();
@@ -314,6 +386,8 @@ onMounted(() => {
 onBeforeUnmount(() => {
   darkQuery.removeEventListener('change', redrawGrid);
   observer.disconnect();
+  markers.forEach(removeMarker);
+  markers.clear();
   map.remove();
 });
 watch(() => [props.view, props.selected], render);

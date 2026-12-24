@@ -10,8 +10,9 @@ import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js
 
 import { EMERGENCY_COLOR, colorOf } from '../colors.js';
 import {
-  fitRadiusNm, formatAltitude, hasPosition, label, visibleTrails,
+  fitRadiusNm, hasPosition, visibleTrails,
 } from '../lib.js';
+import { LABEL_MARGIN_PX, labelText, placeLabel } from '../labels.js';
 import {
   NM_TO_M, aircraftScale, climbPitch, curtainGeometry, fillAltitudes, heightMeters, horizonY, isMoving,
   modelScale, nextMotion, pickLabel, pickNearest, positionAt, thinLabels, wallQuad,
@@ -29,7 +30,6 @@ const DEFAULT_RADIUS_NM = 25;
 const PICK_RADIUS_PX = 30;
 // Radius of the ring around the selected aircraft, as a share of the aircraft's size.
 const RING_SHARE = 1.3;
-const LABEL_MARGIN_PX = 8;
 // How far the haze reaches below the horizon and fades into the sky above it, as shares
 // of the view height.
 const HAZE_DEPTH = 0.16;
@@ -141,7 +141,7 @@ export function createAircraftLayer({
   function createPlane() {
     const material = new MeshBasicMaterial({ vertexColors: true, side: DoubleSide });
     const element = document.createElement('div');
-    element.className = 'label3d';
+    element.className = 'plane-label';
     labels.append(element);
     const body = addMesh(shared.body, material);
     body.rotation.order = 'ZXY';
@@ -185,7 +185,7 @@ export function createAircraftLayer({
       plane.material.color.set(colorOf(state.view.colors, item));
       plane.body.rotation.set(climbPitch(item.vert_rate, item.speed, state.exaggeration), 0,
         (-(item.track ?? 0) * Math.PI) / 180);
-      const text = `${label(item)} · ${formatAltitude(item)}`;
+      const text = labelText(item);
       if (plane.element.textContent !== text) {
         plane.element.textContent = text;
         plane.size = { width: 0, height: 0 };
@@ -398,16 +398,10 @@ export function createAircraftLayer({
       if (!plane.size.width) {
         plane.size = { width: plane.element.offsetWidth, height: plane.element.offsetHeight };
       }
-      // To the left of the aircraft where the right side has no room.
       const clear = AIRCRAFT_PX * enlarged * (ringed(hex, plane) ? RING_SHARE + 0.1 : 1);
-      const right = plane.screen.x + clear;
-      const x = right + plane.size.width <= width - 4
-        ? right : Math.max(4, plane.screen.x - clear - plane.size.width);
       boxes.push({
         hex,
-        x,
-        y: plane.screen.y - plane.size.height,
-        ...plane.size,
+        ...placeLabel(plane.screen, plane.size, width, clear),
         forced: hex === state.selected || Boolean(plane.item.emergency),
       });
     }

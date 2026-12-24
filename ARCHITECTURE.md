@@ -260,7 +260,7 @@ None (owner's decision, 2026-12-23): text information only, no photo API, images
 ### History
 
 - SQLite (`modernc.org/sqlite`, pure Go) at `data_dir/history.db`, 0600, schema versioned with `user_version`. A database failure is logged and never stops live data.
-- Per local calendar day: distinct aircraft (by hex) and the farthest contact of that day. All-time farthest is derived. Keep all days.
+- Per local calendar day: distinct aircraft (by hex) and the farthest contact of that day. The all-time farthest is kept separately; days are kept for a year (see Flight history).
 - Farthest needs `location` and a position with `seen_pos` <= 10 s; beyond 300 nm is ignored as implausible. Great-circle distance in nautical miles.
 - Writes only when something changes (new hex today, new daily maximum).
 
@@ -371,7 +371,7 @@ Every received aircraft can be found later, with filters and search, and its pas
 - Stored per flight: hex, last known callsign, first and last time, lowest and highest altitude, nearest and farthest distance (same validity rules as the farthest contact) with the time of the farthest, any emergency squawk, number of track points. Never stored: adsbdb routes (data terms).
 - Track points (time, lat, lon, altitude) as received, thinned: at least 5 s apart, except where track or altitude changes noticeably (5 degrees, 200 ft). Compact encoding; expected size about 1 to 2 MB per day.
 - Written in one transaction per minute, and on shutdown, never per snapshot (hard disks, SD cards). A crash loses at most about a minute. After a restart, a flight heard less than 30 min ago continues.
-- Kept for `history_days` (config, default 365, 0 keeps everything); older flights are pruned daily. Day statistics and the all-time record stay.
+- Flights and their tracks are kept for `history_days` (config, default 30), daily statistics (aircraft per day, farthest distance per day) for `stats_days` (config, default 365); owner decision. 0 keeps everything. Pruned once a day, by the time of the last reception. The all-time farthest contact is kept for good, independent of both, so it must no longer be derived only from the daily rows.
 - Schema version 2 with a migration that keeps all existing data. A write failure (for example a full disk) is logged once per outage, shown in the UI's history as "not recording", never affects live data, and recording resumes by itself. Below 200 MB free space recording pauses.
 
 ### API (auth)
@@ -388,7 +388,7 @@ Every received aircraft can be found later, with filters and search, and its pas
 
 ### UI
 
-- History gets a **Flights** list: search box, date range (today, 7 days, 30 days, custom), and filters for altitude, distance and emergency; load more while scrolling. Phone: inside the history view. Desktop: in the history pane, which can grow for it.
+- History gets a **Flights** list: search box, date range (today, 7 days, all, custom), and filters for altitude, distance and emergency; load more while scrolling. Phone: inside the history view. Desktop: in the history pane, which can grow for it.
 - Selecting a flight shows its track on the map in 2D and 3D, with curtain and smoothing like live trails, frames it, marks start and end with times, and shows its details. A clear bar "Past flight, date and time" with **Back to live** makes the mode unmistakable; live aircraft are hidden meanwhile and return afterwards. The live connection stays open, and an emergency banner still appears.
 - "All-time farthest" is a link to its flight when stored.
 

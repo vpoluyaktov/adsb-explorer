@@ -1,5 +1,7 @@
 // Pure maths of the 3D view: no three.js, MapLibre or DOM.
 
+export { pickLabel, thinLabels } from '../labels.js';
+
 export const FEET_TO_M = 0.3048;
 export const NM_TO_M = 1852;
 export const RING_RADII_NM = [5, 10, 25, 50, 100, 150];
@@ -98,15 +100,6 @@ export function pickNearest(candidates, point, radius) {
   return best;
 }
 
-// The label at point, where a later box is drawn above an earlier one. A label hit
-// directly wins over one that is only within the margin.
-export function pickLabel(boxes, point, margin) {
-  const within = (box, by) => point.x >= box.x - by && point.x <= box.x + box.width + by
-    && point.y >= box.y - by && point.y <= box.y + box.height + by;
-  return (boxes.findLast((box) => within(box, 0))
-    ?? boxes.findLast((box) => within(box, margin)))?.hex;
-}
-
 // Two triangles from the edge a-b, each [x, y, z], down to the ground.
 export function wallQuad([ax, ay, az], [bx, by, bz]) {
   return [ax, ay, az, ax, ay, 0, bx, by, 0, ax, ay, az, bx, by, 0, bx, by, bz];
@@ -152,23 +145,6 @@ export function horizonY(centerY, height, fov, pitch) {
 export function aircraftScale(width, height) {
   const t = Math.min(1, Math.max(0, (Math.sqrt(width * height) - 500) / 550));
   return 1 + 0.8 * t;
-}
-
-// Which labels to show: forced ones always, others only where nothing is yet.
-export function thinLabels(labels) {
-  const placed = [];
-  const overlaps = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width
-    && a.y < b.y + b.height && b.y < a.y + a.height;
-  const shown = new Set();
-  for (const forced of [true, false]) {
-    for (const item of labels) {
-      if (Boolean(item.forced) !== forced) continue;
-      if (!forced && placed.some((other) => overlaps(item, other))) continue;
-      placed.push(item);
-      shown.add(item.hex);
-    }
-  }
-  return shown;
 }
 
 // Points of a ground circle as [lon, lat].
