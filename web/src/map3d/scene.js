@@ -15,8 +15,8 @@ const PITCH = 60;
 const DEFAULT_ZOOM = 7;
 const MAX_ZOOM = 12;
 // Room in pixels for models and labels around the outermost points, and for the
-// legend above and the controls below.
-const MARGIN = { side: 30, top: 56, bottom: 88 };
+// screen edge above and the controls below.
+const MARGIN = { side: 30, top: 30, bottom: 88 };
 
 setWorkerUrl(workerUrl);
 
@@ -37,6 +37,12 @@ function streetLayer(dark) {
   } : {};
   return { id: 'osm', type: 'raster', source: 'osm', paint };
 }
+
+// The sky above the horizon; its horizon color also hazes the far edge of the ground.
+const SKY = {
+  light: { top: '#9ccff7', horizon: '#e6f1fa' },
+  dark: { top: '#0b1233', horizon: '#2b3762' },
+};
 
 // Starts without the street map, so that nothing is requested when it is switched off.
 function style(dark) {
@@ -115,18 +121,19 @@ export function createScene({
     showRingLabels();
   }
 
-  // No labels for rings too small to hold them, or out towards the horizon.
+  // No labels for rings too small to hold them, or up by the horizon.
   function showRingLabels() {
     const receiver = state?.view.receiver;
     if (!receiver) return;
     const center = map.project([receiver.lon, receiver.lat]);
+    // Clear of the sky and of the haze below it.
+    const horizon = layer ? layer.horizon(container.clientHeight) + container.clientHeight * 0.07 : 0;
     for (const marker of markers) {
       const element = marker.getElement();
       if (!element.dataset.radius) continue;
       const at = map.project(marker.getLngLat());
       const small = Math.hypot(at.x - center.x, at.y - center.y) < 22;
-      const distant = at.y < container.clientHeight * 0.12;
-      element.style.display = small || distant ? 'none' : '';
+      element.style.display = small || at.y < horizon ? 'none' : '';
     }
   }
 
@@ -213,6 +220,8 @@ export function createScene({
       layer = createAircraftLayer({
         frame: makeFrame(origin.lon, origin.lat),
         labels,
+        dark,
+        sky: SKY[dark ? 'dark' : 'light'],
         reducedMotion: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
       });
       layer.update(state);
@@ -228,12 +237,15 @@ export function createScene({
   });
   // Only movements that come from the user carry the original event.
   map.on('movestart', (event) => { if (event.originalEvent) userMoved = true; });
-  map.on('moveend', showRingLabels);
+  map.on('move', showRingLabels);
   map.on('moveend', updateGrid);
   map.on('resize', () => frameView());
   map.on('click', (event) => {
     const hex = layer?.pick(event.point);
     if (hex) onSelect(hex);
+  });
+  map.on('mousemove', (event) => {
+    map.getCanvas().style.cursor = layer?.pick(event.point) ? 'pointer' : '';
   });
   map.on('error', (event) => console.warn('3D map:', event.error));
   map.on('webglcontextlost', () => { if (!destroyed) onFail('The 3D view lost its graphics context.'); });

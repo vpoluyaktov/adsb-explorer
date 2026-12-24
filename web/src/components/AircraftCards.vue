@@ -1,12 +1,13 @@
 <script setup>
 import { ref } from 'vue';
-import { aircraftColor } from '../altitude.js';
+import { colorOf } from '../colors.js';
 import { useKeepFocus } from '../composables/useKeepFocus.js';
 import {
   distanceNm, formatAltitude, formatDistance, formatSeen, formatSpeed, formatText, label,
 } from '../lib.js';
 
 defineProps({
+  colors: { type: Map, required: true },
   aircraft: { type: Array, required: true },
   receiver: { type: Object, default: undefined },
   sort: { type: Object, required: true },
@@ -38,7 +39,7 @@ useKeepFocus(list);
       <li v-for="item in aircraft" :key="item.hex">
         <button type="button" class="card" :data-hex="item.hex"
           :class="{ emergency: item.emergency }" :aria-pressed="item.hex === selected"
-          :style="{ '--c': aircraftColor(item) }" @click="$emit('select', item.hex)">
+          :style="{ '--c': colorOf(colors, item) }" @click="$emit('select', item.hex)">
           <span class="card-title">{{ label(item) }}</span>
           <span class="card-distance">{{ formatDistance(distanceNm(receiver, item)) }}</span>
           <span class="card-facts">

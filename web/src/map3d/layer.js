@@ -1,16 +1,15 @@
 // The three.js custom layer: aircraft, their vertical lines and trails.
 import {
-  Camera, CircleGeometry, Color, DoubleSide, Group, Matrix4, Mesh, MeshBasicMaterial,
-  RingGeometry, Scene, Vector3, WebGLRenderer,
+  Camera, CircleGeometry, Color, DoubleSide, Group, Matrix4, Mesh, MeshBasicMaterial, PlaneGeometry, RingGeometry, Scene, ShaderMaterial, Vector3, WebGLRenderer,
 } from 'three';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
 
-import { EMERGENCY_COLOR, aircraftColor, altitudeColor } from '../altitude.js';
+import { EMERGENCY_COLOR, colorOf } from '../colors.js';
 import { formatAltitude, hasPosition, label, visibleTrails } from '../lib.js';
 import {
-  climbPitch, fillAltitudes, heightMeters, isMoving, modelScale, nextMotion, pickNearest,
+  climbPitch, fillAltitudes, heightMeters, horizonY, isMoving, modelScale, nextMotion, pickLabel, pickNearest,
   positionAt, thinLabels,
 } from './math.js';
 import { aircraftGeometry, outlineGeometry } from './model.js';
@@ -18,13 +17,53 @@ import { aircraftGeometry, outlineGeometry } from './model.js';
 // Half the length of an aircraft in CSS pixels.
 const AIRCRAFT_PX = 17;
 const PICK_RADIUS_PX = 30;
+const LABEL_MARGIN_PX = 8;
+// How far the haze reaches below the horizon and fades into the sky above it, as shares
+// of the view height.
+const HAZE_DEPTH = 0.1;
+const SKY_BLEND = 0.3;
 // Line widths in CSS pixels.
 const WIDTHS = {
-  trail: 3.5, selected: 6, casing: 10, stem: 1.5, outline: 1.5,
+  trail: 3.5, selected: 6, casing: 10, edge: 6, stem: 1.5, outline: 1.5,
 };
 
-export function createAircraftLayer({ frame, labels, reducedMotion }) {
+export function createAircraftLayer({
+  frame, labels, reducedMotion, dark, sky,
+}) {
   const scene = new Scene();
+  // The sky, and a haze over the far ground, drawn before the aircraft so that neither
+  // covers them. MapLibre's own sky ignores the camera padding and would not meet the ground.
+  const skyScene = new Scene();
+  // As sRGB numbers: a custom shader gets no color space conversion.
+  const srgb = (color) => new Vector3(...[1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16) / 255));
+  const skyMaterial = new ShaderMaterial({
+    transparent: true,
+    depthTest: false,
+    depthWrite: false,
+    uniforms: {
+      zenith: { value: srgb(sky.top) },
+      haze: { value: srgb(sky.horizon) },
+      horizon: { value: 1 },
+      depth: { value: HAZE_DEPTH * 2 },
+      blend: { value: SKY_BLEND * 2 },
+    },
+    vertexShader: `varying float y;
+      void main() { y = position.y; gl_Position = vec4(position.xy, 0.0, 1.0); }`,
+    fragmentShader: `uniform vec3 zenith; uniform vec3 haze; uniform float horizon;
+      uniform float depth; uniform float blend; varying float y;
+      void main() {
+        if (y >= horizon) {
+          float low = 1.0 - clamp((y - horizon) / blend, 0.0, 1.0);
+          gl_FragColor = vec4(mix(zenith, haze, low * low), 1.0);
+        } else {
+          float near = 1.0 - clamp((horizon - y) / depth, 0.0, 1.0);
+          gl_FragColor = vec4(haze, near * near);
+        }
+      }`,
+  });
+  const skyMesh = new Mesh(new PlaneGeometry(2, 2), skyMaterial);
+  skyMesh.frustumCulled = false;
+  skyScene.add(skyMesh);
   const root = new Group();
   root.matrixAutoUpdate = false;
   scene.add(root);
@@ -51,6 +90,7 @@ export function createAircraftLayer({ frame, labels, reducedMotion }) {
     trail: lineMaterial({ vertexColors: true, opacity: 0.8 }),
     selected: lineMaterial({ vertexColors: true }),
     casing: lineMaterial({ color: '#ffffff', depthWrite: false }),
+    edge: lineMaterial({ color: '#ffffff', opacity: 0.55, depthWrite: false }),
     stem: lineMaterial({ color: '#6b6890', opacity: 0.75 }),
     outline: lineMaterial({ color: '#ffffff' }),
   };
@@ -61,6 +101,7 @@ export function createAircraftLayer({ frame, labels, reducedMotion }) {
   let map;
   let state = { view: { aircraft: [], trails: new Map() }, selected: undefined, exaggeration: 3 };
   let screen = [];
+  let labelBoxes = [];
   let dirty = false;
 
   function addLines(geometry, material, order = 0) {
@@ -121,7 +162,7 @@ export function createAircraftLayer({ frame, labels, reducedMotion }) {
       const meters = heightMeters(item.altitude, item.on_ground, state.exaggeration);
       plane.motion = nextMotion(plane.motion, frame.toLocal(item.lon, item.lat, meters), now,
         jump || reducedMotion);
-      plane.material.color.set(aircraftColor(item));
+      plane.material.color.set(colorOf(state.view.colors, item));
       plane.body.rotation.set(climbPitch(item.vert_rate, item.speed, state.exaggeration), 0,
         (-(item.track ?? 0) * Math.PI) / 180);
       const text = `${label(item)} · ${formatAltitude(item)}`;
@@ -148,22 +189,23 @@ export function createAircraftLayer({ frame, labels, reducedMotion }) {
     trail.objects = [];
   }
 
-  function buildTrail(points, selected, emergency) {
+  function buildTrail(points, selected, color) {
     const feet = fillAltitudes(points);
     const at = points.map((p, i) => frame.toLocal(p.lon, p.lat,
       heightMeters(feet[i], false, state.exaggeration)));
     const positions = [];
     const colors = [];
-    const color = new Color();
+    const { r, g, b } = new Color(color);
     for (let i = 1; i < points.length; i += 1) {
       positions.push(...at[i - 1], ...at[i]);
-      color.set(emergency ? EMERGENCY_COLOR : altitudeColor(feet[i]));
-      colors.push(color.r, color.g, color.b, color.r, color.g, color.b);
+      colors.push(r, g, b, r, g, b);
     }
     const geometry = () => new LineSegmentsGeometry().setPositions(positions);
     const main = addLines(geometry().setColors(colors), selected ? lines.selected : lines.trail,
-      selected ? 2 : 0);
-    return selected ? [addLines(geometry(), lines.casing, 1), main] : [main];
+      selected ? 3 : 1);
+    // A white casing sets the trail off from a dark ground, and marks the selected one.
+    if (selected) return [addLines(geometry(), lines.casing, 2), main];
+    return dark ? [addLines(geometry(), lines.edge, 0), main] : [main];
   }
 
   function updateTrails() {
@@ -172,13 +214,14 @@ export function createAircraftLayer({ frame, labels, reducedMotion }) {
       if (!trails.has(hex)) trails.set(hex, { key: '', objects: [] });
       const trail = trails.get(hex);
       const selected = hex === state.selected;
-      const emergency = Boolean(planes.get(hex)?.item.emergency);
-      const key = [points.length, points[0]?.t, points[points.length - 1]?.t, selected, emergency,
+      const { item } = planes.get(hex);
+      const color = colorOf(state.view.colors, item);
+      const key = [points.length, points[0]?.t, points[points.length - 1]?.t, selected, color,
         state.exaggeration].join();
       if (trail.key === key) continue;
       trail.key = key;
       removeTrail(trail);
-      if (points.length > 1) trail.objects = buildTrail(points, selected, emergency);
+      if (points.length > 1) trail.objects = buildTrail(points, selected, color);
     }
     for (const [hex, trail] of trails) {
       if (!visible.has(hex)) {
@@ -186,6 +229,10 @@ export function createAircraftLayer({ frame, labels, reducedMotion }) {
         trails.delete(hex);
       }
     }
+  }
+
+  function placeSky(height) {
+    skyMaterial.uniforms.horizon.value = 1 - (2 * api.horizon(height)) / height;
   }
 
   // Positions everything for this frame and returns whether another one is needed.
@@ -248,6 +295,8 @@ export function createAircraftLayer({ frame, labels, reducedMotion }) {
       });
     }
     const shown = thinLabels(boxes);
+    // In the order of the elements, so a later one is on top.
+    labelBoxes = boxes.filter((box) => shown.has(box.hex));
     const places = new Map(boxes.map((box) => [box.hex, box]));
     for (const [hex, plane] of planes) {
       plane.element.style.visibility = shown.has(hex) ? 'visible' : 'hidden';
@@ -257,6 +306,8 @@ export function createAircraftLayer({ frame, labels, reducedMotion }) {
   }
 
   function dispose() {
+    skyMesh.geometry.dispose();
+    skyMaterial.dispose();
     for (const plane of planes.values()) removePlane(plane);
     planes.clear();
     for (const trail of trails.values()) removeTrail(trail);
@@ -268,7 +319,7 @@ export function createAircraftLayer({ frame, labels, reducedMotion }) {
     renderer = undefined;
   }
 
-  return {
+  const api = {
     id: 'aircraft',
     type: 'custom',
     renderingMode: '3d',
@@ -281,6 +332,13 @@ export function createAircraftLayer({ frame, labels, reducedMotion }) {
     },
 
     onRemove: dispose,
+
+    // Where the sky ends on screen, in CSS pixels from the top.
+    horizon: (height) => {
+      const { top = 0, bottom = 0 } = map.getPadding();
+      return horizonY((top + height - bottom) / 2, height, map.getVerticalFieldOfView(),
+        map.getPitch());
+    },
 
     render(gl, args) {
       if (!renderer) return;
@@ -305,6 +363,8 @@ export function createAircraftLayer({ frame, labels, reducedMotion }) {
 
       renderer.resetState();
       renderer.setViewport(0, 0, viewport.width, viewport.height);
+      placeSky(viewport.height / ratio);
+      renderer.render(skyScene, camera);
       renderer.render(scene, camera);
       placeLabels(viewport.width / ratio);
       if (animating && !document.hidden) map.triggerRepaint();
@@ -323,7 +383,10 @@ export function createAircraftLayer({ frame, labels, reducedMotion }) {
       }
     },
 
-    pick: (at) => pickNearest(screen, at, PICK_RADIUS_PX),
+    // A label wins over an aircraft behind it.
+    pick: (at) => pickLabel(labelBoxes, at, LABEL_MARGIN_PX)
+      ?? pickNearest(screen, at, PICK_RADIUS_PX),
     dispose,
   };
+  return api;
 }

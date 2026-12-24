@@ -1,18 +1,27 @@
 <script setup>
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
+import {
+  computed, nextTick, onBeforeUnmount, onMounted, ref, watch,
+} from 'vue';
 import { logout } from '../api.js';
 import { useFarthest } from '../composables/useFarthest.js';
 import { useFeed } from '../composables/useFeed.js';
 import { useMediaQuery } from '../composables/useMediaQuery.js';
 import { decoderNotice } from '../decoder.js';
-import { defaultSort, emergencyMeaning, formatText, label, sortAircraft, toggleSort } from '../lib.js';
+import {
+  defaultSort,
+  emergencyMeaning,
+  formatText,
+  label,
+  nextSelection,
+  sortAircraft,
+  toggleSort,
+} from '../lib.js';
 import {
   load, parseExaggeration, parseMode, parseTiles, save,
 } from '../prefs.js';
 import AircraftCards from './AircraftCards.vue';
 import AircraftDetails from './AircraftDetails.vue';
 import AircraftTable from './AircraftTable.vue';
-import AltitudeLegend from './AltitudeLegend.vue';
 import BottomSheet from './BottomSheet.vue';
 import DecoderControl from './DecoderControl.vue';
 import HistoryView from './HistoryView.vue';
@@ -54,24 +63,50 @@ const notice = computed(() => decoderNotice(view.value.decoder));
 const live = computed(() => view.value.connection === 'live');
 const emergencies = computed(() => view.value.aircraft.filter((item) => item.emergency));
 const current = computed(() => view.value.aircraft.find((item) => item.hex === selectedHex.value));
+// Whether an aircraft missing from the list has really gone.
+const fresh = computed(() => live.value && Boolean(view.value.decoder?.ok));
 const selected = computed(() => {
   if (!selectedHex.value) return undefined;
   return current.value || selectedLast.value || { hex: selectedHex.value };
 });
 const lost = computed(() => {
   if (current.value) return '';
-  return live.value ? 'Signal lost. Showing last received values.' : 'Disconnected. Showing last received values.';
+  return `${live.value ? 'Not receiving' : 'Disconnected'}. Showing last received values.`;
 });
 const connectionText = computed(() => (
   { connecting: 'Connecting…', live: 'Live', lost: 'Reconnecting…' }[view.value.connection]
 ));
 
-function select(hex) {
-  // Keep the outgoing values in case the aircraft disappears.
-  selectedLast.value = view.value.aircraft.find((item) => item.hex === hex);
+// Whether the selection was made here rather than by the user.
+let automatic = false;
+
+// Keeps the latest values, to show if the aircraft stops being reported.
+function show(hex) {
   selectedHex.value = hex;
+  const item = view.value.aircraft.find((other) => other.hex === hex);
+  if (item || selectedLast.value?.hex !== hex) selectedLast.value = item;
+}
+
+function select(hex) {
+  automatic = false;
+  show(hex);
   if (hex && sheetStop.value === 'peek') sheetStop.value = 'half';
 }
+
+// Leaves the map, the sheet and the focus where they are.
+function autoSelect() {
+  const next = nextSelection(selectedHex.value, sorted.value,
+    { phone: isPhone.value, fresh: fresh.value });
+  if (next !== selectedHex.value) automatic = true;
+  show(next);
+}
+
+watch(view, autoSelect, { immediate: true });
+watch(isPhone, (phone) => {
+  // The phone shows the list until the user picks an aircraft.
+  if (phone && automatic) select(undefined);
+  autoSelect();
+});
 
 function setMode(next) {
   mapError.value = '';
@@ -110,7 +145,6 @@ function changeSort(key) {
 
 async function close() {
   const hex = selectedHex.value;
-  if (current.value) selectedLast.value = current.value;
   const hadFocus = document.activeElement?.closest('.details');
   select(undefined);
   await nextTick();
@@ -119,7 +153,8 @@ async function close() {
 
 function onKeydown(event) {
   // Escape in the confirm dialog only cancels the dialog.
-  if (event.key === 'Escape' && selectedHex.value && !event.target.closest('dialog')) close();
+  if (event.key === 'Escape' && isPhone.value && selectedHex.value
+    && !event.target.closest('dialog')) close();
 }
 
 async function signOut() {
@@ -186,7 +221,6 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown));
           :farthest-nm="farthestNm" :covered="isPhone ? sheetPeek : 0"
           :inset="isPhone ? sheetHeight : 0" :exaggeration="exaggeration" :tiles="tiles"
           @select="select" @failed="failed3d" />
-        <AltitudeLegend />
         <MapControls :mode="mode" :exaggeration="exaggeration"
           :compact="isPhone && sheetStop !== 'peek'"
           :inset="isPhone ? sheetHeight : 0" @update:mode="setMode"
@@ -196,19 +230,19 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown));
 
       <BottomSheet v-if="isPhone" v-model:stop="sheetStop" :page="selectedHex" @resize="sheetHeight = $event"
         @peek="sheetPeek = $event">
-        <AircraftDetails v-if="selected" :item="selected" :receiver="view.receiver"
-          :status="lost" @close="close" />
-        <AircraftCards v-show="!selected" :aircraft="sorted" :receiver="view.receiver"
+        <AircraftDetails :colors="view.colors" v-if="selected" :item="selected" :receiver="view.receiver"
+          :status="lost" closable @close="close" />
+        <AircraftCards :colors="view.colors" v-show="!selected" :aircraft="sorted" :receiver="view.receiver"
           :sort="sort" :selected="selectedHex" @select="select" @sort="changeSort" />
       </BottomSheet>
       <SidePanel v-else v-model:history-open="historyExpanded" :selected="selectedHex"
         @signed-out="emit('signed-out')">
         <template #list>
-          <AircraftTable :aircraft="sorted" :receiver="view.receiver" :sort="sort"
+          <AircraftTable :colors="view.colors" :aircraft="sorted" :receiver="view.receiver" :sort="sort"
             :selected="selectedHex" @select="select" @sort="changeSort" />
         </template>
         <template v-if="selected" #details>
-          <AircraftDetails :item="selected" :receiver="view.receiver" :status="lost" @close="close" />
+          <AircraftDetails :colors="view.colors" :item="selected" :receiver="view.receiver" :status="lost" />
         </template>
       </SidePanel>
     </main>

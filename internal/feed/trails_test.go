@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -193,5 +194,22 @@ func TestSkippedEntriesAreLoggedOnTransitionsOnly(t *testing.T) {
 		if !f.Snapshot().Decoder.OK {
 			t.Fatal("skipped entries must not take the decoder down")
 		}
+	}
+}
+
+func TestLostAndReturnedAircraftKeepsItsTrail(t *testing.T) {
+	r := newRig(t)
+	r.poll(time.Second, at("a1", 1, 1))
+	r.poll(time.Second, at("a1", 2, 2))
+	before := r.feed.Trails()["a1"]
+	r.poll(2 * time.Minute)                             // absent
+	r.poll(2*time.Minute, aircraft.Aircraft{Hex: "a1"}) // present without position
+	if got := r.feed.Trails()["a1"]; !reflect.DeepEqual(got, before) {
+		t.Fatalf("while lost: %v, want %v", got, before)
+	}
+	r.poll(0, at("a1", 3, 3))
+	got := r.feed.Trails()["a1"]
+	if len(got) != 3 || !reflect.DeepEqual(got[:2], before) || got[2].Lat != 3 {
+		t.Errorf("after return: %v", got)
 	}
 }

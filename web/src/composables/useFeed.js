@@ -1,5 +1,6 @@
 import { onBeforeUnmount, onMounted, ref, shallowRef } from 'vue';
 import { fetchMe, fetchTrails } from '../api.js';
+import { assignColors } from '../colors.js';
 import { extendTrails, mergeTrails, pruneTrails } from '../lib.js';
 
 const MAX_RETRY_MS = 30000;
@@ -12,6 +13,7 @@ const SESSION_TIMEOUT_MS = 10000;
 export function useFeed(onUnauthorized) {
   const view = shallowRef({
     aircraft: [], trails: new Map(), receiver: undefined, decoder: undefined, connection: 'connecting',
+    colors: new Map(),
   });
   const trailNotice = ref('');
 
@@ -28,6 +30,10 @@ export function useFeed(onUnauthorized) {
 
   const update = (changes) => { view.value = { ...view.value, ...changes, trails }; };
 
+  // Call whenever the aircraft or the trails have changed.
+  const colorsFor = (aircraft) => assignColors(view.value.colors,
+    aircraft.map((item) => item.hex), [...trails.keys()]);
+
   // Server time in Unix seconds, estimated while the decoder is not reporting it.
   const serverNow = () => snapshotTime + (Date.now() - snapshotReceived) / 1000;
 
@@ -40,7 +46,9 @@ export function useFeed(onUnauthorized) {
     } else if (snapshotTime !== undefined) {
       pruneTrails(trails, serverNow());
     }
-    update({ aircraft, decoder, receiver, connection: 'live' });
+    update({
+      aircraft, decoder, receiver, connection: 'live', colors: colorsFor(aircraft),
+    });
   }
 
   async function loadTrails(id) {
@@ -58,7 +66,7 @@ export function useFeed(onUnauthorized) {
         .reduce((max, point) => Math.max(max, point.t), 0);
       trails = mergeTrails(body.trails, trails, snapshotTime === undefined ? newest : serverNow());
       trailNotice.value = '';
-      update({});
+      update({ colors: colorsFor(view.value.aircraft) });
     } catch (err) {
       console.warn('loading trails failed:', err);
       if (id === connectionId) trailNotice.value = `Earlier trails unavailable: ${err.message}`;

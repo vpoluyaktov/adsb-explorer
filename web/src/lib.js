@@ -157,3 +157,12 @@ export function mergeTrails(loaded, local, now) {
   pruneTrails(merged, now);
   return merged;
 }
+
+// The hex to show after the aircraft or the layout changed; undefined for none. list is
+// sorted as displayed; fresh is false while missing aircraft may only be unreported. The
+// desktop always has a selection, the phone only replaces one whose aircraft has gone.
+export function nextSelection(selected, list, { phone, fresh }) {
+  if (selected && (!fresh || list.some((item) => item.hex === selected))) return selected;
+  if (phone && !selected) return undefined;
+  return list[0]?.hex;
+}

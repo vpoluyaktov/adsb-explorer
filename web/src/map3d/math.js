@@ -98,6 +98,23 @@ export function pickNearest(candidates, point, radius) {
   return best;
 }
 
+// The label at point, where a later box is drawn above an earlier one. A label hit
+// directly wins over one that is only within the margin.
+export function pickLabel(boxes, point, margin) {
+  const within = (box, by) => point.x >= box.x - by && point.x <= box.x + box.width + by
+    && point.y >= box.y - by && point.y <= box.y + box.height + by;
+  return (boxes.findLast((box) => within(box, 0))
+    ?? boxes.findLast((box) => within(box, margin)))?.hex;
+}
+
+// Screen y of the horizon as MapLibre draws it: its sky reaches down to a little below the
+// true horizon. centerY is where the padded map center is; angles are in degrees.
+export function horizonY(centerY, height, fov, pitch) {
+  const distance = height / 2 / Math.tan((fov * Math.PI) / 360);
+  const tan = (degrees) => Math.tan((degrees * Math.PI) / 180);
+  return centerY - distance * Math.min(tan(90 - pitch) * 0.85, tan(89.25 - pitch));
+}
+
 // Which labels to show: forced ones always, others only where nothing is yet.
 export function thinLabels(labels) {
   const placed = [];

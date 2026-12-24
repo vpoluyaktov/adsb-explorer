@@ -1,12 +1,13 @@
 <script setup>
 import { ref } from 'vue';
-import { aircraftColor } from '../altitude.js';
+import { colorOf } from '../colors.js';
 import { useKeepFocus } from '../composables/useKeepFocus.js';
 import {
   distanceNm, formatAltitude, formatDistance, formatSeen, formatSpeed, formatText, label,
 } from '../lib.js';
 
 defineProps({
+  colors: { type: Map, required: true },
   aircraft: { type: Array, required: true },
   receiver: { type: Object, default: undefined },
   sort: { type: Object, required: true },
@@ -40,7 +41,7 @@ const ariaSort = (sort, key) => {
     <tbody ref="body">
       <tr v-for="item in aircraft" :key="item.hex" tabindex="0" :data-hex="item.hex"
         :class="{ emergency: item.emergency }" :aria-selected="item.hex === selected"
-        :style="{ '--c': aircraftColor(item) }"
+        :style="{ '--c': colorOf(colors, item) }"
         @click="$emit('select', item.hex)"
         @keydown.enter.prevent="$emit('select', item.hex)"
         @keydown.space.prevent="$emit('select', item.hex)">

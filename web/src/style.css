@@ -991,7 +991,7 @@ tbody tr.emergency[aria-selected="true"] {
 .map-controls {
   position: absolute;
   right: calc(0.6rem + var(--safe-right));
-  bottom: calc(var(--inset) + 3.4rem);
+  bottom: calc(var(--inset) + 1.7rem);
   left: calc(0.6rem + var(--safe-left));
   z-index: 1;
   display: flex;
@@ -1076,30 +1076,6 @@ tbody tr.emergency[aria-selected="true"] {
   .map2d.plain .leaflet-container {
     background: #1e3326;
   }
-}
-
-/* Legend */
-
-.legend {
-  position: absolute;
-  bottom: 1.6rem;
-  left: calc(0.5rem + var(--safe-left));
-  z-index: 1;
-  display: flex;
-  overflow: hidden;
-  font-size: 0.68rem;
-  font-weight: 700;
-  color: #fff;
-  text-shadow: 0 1px 2px rgb(0 0 0 / 70%);
-  border-radius: 8px;
-  box-shadow: 0 2px 10px rgb(0 0 0 / 25%);
-}
-
-.legend li {
-  min-width: 1.9rem;
-  padding: 0.15rem 0.2rem;
-  text-align: center;
-  background: var(--c);
 }
 
 /* Map */
@@ -1233,16 +1209,7 @@ tbody tr.emergency[aria-selected="true"] {
     font-size: 0.68rem;
   }
 
-  .map-controls {
-    bottom: calc(var(--inset) + 1.7rem);
-  }
-
-  .legend {
-    top: 0.5rem;
-    bottom: auto;
-  }
-
-  /* Pinch zooms on a phone; the buttons would collide with the legend. */
+  /* Pinch zooms on a phone, and the buttons would take map space. */
   .leaflet-control-zoom {
     display: none;
   }
@@ -1276,22 +1243,17 @@ tbody tr.emergency[aria-selected="true"] {
   }
 }
 
-@media (max-width: 359.98px) {
-  .legend {
-    right: 0.25rem;
-    left: 0.25rem;
-  }
-
-  .legend li {
-    flex: 1;
-    min-width: 0;
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before {
     animation: none !important;
     transition: none !important;
+  }
+}
+
+/* Darker aircraft colors need an edge on dark surfaces. */
+@media (prefers-color-scheme: dark) {
+  .swatch {
+    box-shadow: 0 0 0 1.5px #fff;
   }
 }

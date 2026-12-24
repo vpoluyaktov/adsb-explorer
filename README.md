@@ -23,12 +23,12 @@ CI already cross-compiles for arm64 and armv7, but nothing has been tested on a 
 
 ## Using the map
 
-- **Icons** point in the direction of travel and are colored by altitude, like the trails; the legend shows the scale. An aircraft that has not reported a track gets a neutral dot.
+- **Icons** point in the direction of travel. Each aircraft gets its own color, shared by its icon, trail and list entry; red is reserved for emergencies. An aircraft that has not reported a track gets a neutral dot.
 - **Trails** show where each aircraft has been in the last 10 minutes. A trail disappears when its aircraft is lost. If the aircraft comes back within 10 minutes, the old trail returns, joined to the new part by a straight line. Trails are kept in memory only, so restarting the service clears them.
 - **Range rings** at 5, 10, 25, 50, 100 and 150 nautical miles, and a marker for the receiver, appear once you [add your location](#add-your-location). So do distances and bearings.
 - **Zoom:** with your location set, the map zooms to fit the farthest aircraft ever received. It stops doing that once you move the map; **Reset view** turns it back on.
 - **Map** shows or hides the street map, in 2D and 3D. When hidden, you see a plain green grid instead, and the browser requests nothing from OpenStreetMap. Your choice is remembered on that device.
-- **Details:** select an aircraft on the map or in the list. On a computer they open in the side panel, on a phone in the bottom sheet. Escape or the close button closes them. A dash means the value has not been received.
+- **Details:** select an aircraft on the map or in the list. On a computer they open in the side panel, on a phone in the bottom sheet. On a computer, one aircraft is always selected: when it disappears, the first in the list takes its place. On a phone, the close button returns to the list. A dash means the value has not been received.
 - **Lookups:** the details also show registration, type, owner and route when the online database adsbdb has them. This is not received data and can be wrong or out of date. The route is looked up by callsign, so it is the least certain. See [Lookups and privacy](#lookups-and-privacy).
 - **History:** on a computer it is at the bottom of the side panel; on a phone, tap the aircraft count in the top bar. It shows the farthest aircraft ever received, today's number of different aircraft, and a chart of the last 30 days with data. Distances need [your location](#add-your-location).
 - **List:** on a computer it is a table at the top of the side panel; click a column heading to sort, and again to reverse. On a phone it is a sheet at the bottom of the screen; drag or tap its handle to resize it, and use the buttons above the cards to sort. It starts sorted by distance, or by callsign if no location is set.

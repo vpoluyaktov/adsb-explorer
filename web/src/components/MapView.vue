@@ -1,11 +1,13 @@
 <script setup>
 import L from 'leaflet';
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import { EMERGENCY_COLOR, aircraftColor, trailSegments } from '../altitude.js';
+import { colorOf } from '../colors.js';
 import { gridColors } from '../grid.js';
 import {
   circleBounds, fitRadiusNm, formatAltitude, formatSpeed, hasPosition, label, visibleTrails,
 } from '../lib.js';
+// Time to cross from an aircraft to its label.
+const LABEL_LINGER_MS = 200;
 
 const props = defineProps({
   view: { type: Object, required: true },
@@ -44,6 +46,30 @@ let userMoved = false;
 let centeredOnReceiver = false;
 let fittedToAircraft = false;
 
+// A hover label that can be clicked: it stays open while the pointer moves onto it.
+function bindLabel(marker, hex) {
+  marker.bindTooltip(document.createElement('span'), { interactive: true });
+  marker.off('mouseout', marker.closeTooltip, marker);
+  let timer;
+  const stay = () => clearTimeout(timer);
+  const leave = () => {
+    stay();
+    timer = setTimeout(() => marker.closeTooltip(), LABEL_LINGER_MS);
+  };
+  marker.on('mouseover', stay).on('mouseout', leave).on('remove', stay);
+  marker.on('tooltipopen', ({ tooltip }) => {
+    const element = tooltip.getElement();
+    element.onmouseenter = stay;
+    element.onmouseleave = leave;
+    // Not through Leaflet, which closes a hover label before its click would arrive.
+    element.onclick = (event) => {
+      L.DomEvent.stopPropagation(event);
+      // The click that ends a drag is not a selection.
+      if (!map.dragging.moved()) emit('select', hex);
+    };
+  });
+}
+
 function createMarker(item) {
   const body = document.createElement('div');
   const svg = document.createElementNS(SVG_NS, 'svg');
@@ -56,7 +82,7 @@ function createMarker(item) {
   }).on('click', () => emit('select', item.hex)).addTo(map);
   // Tooltips stick after a tap, so only offer them to pointers that hover.
   // Tooltip content must be a node: Leaflet treats strings as HTML.
-  if (window.matchMedia('(hover: hover)').matches) marker.bindTooltip(document.createElement('span'));
+  if (window.matchMedia('(hover: hover)').matches) bindLabel(marker, item.hex);
   return { marker, body, svg };
 }
 
@@ -72,7 +98,7 @@ function renderMarkers() {
     marker.setZIndexOffset((item.emergency ? 2000 : 0) + (selected ? 1000 : 0));
     svg.firstChild.setAttribute('d', hasTrack ? PLANE_PATH : DOT_PATH);
     svg.style.transform = hasTrack ? `rotate(${item.track}deg)` : '';
-    body.style.setProperty('--c', aircraftColor(item));
+    body.style.setProperty('--c', colorOf(props.view.colors, item));
     body.classList.toggle('emergency', Boolean(item.emergency));
     body.classList.toggle('selected', selected);
     marker.getTooltip()?.getContent().replaceChildren(
@@ -87,30 +113,32 @@ function renderMarkers() {
   }
 }
 
-function drawTrail(group, points, selected, emergency) {
+// A white casing sets the trail off from a dark ground, and marks the selected one.
+function drawTrail(group, points, selected, color) {
   group.clearLayers();
-  const line = (latlngs, color, weight, opacity) => L.polyline(latlngs, {
-    color, weight, opacity, renderer, interactive: false,
+  const latlngs = points.map((p) => [p.lat, p.lon]);
+  const line = (stroke, weight, opacity) => L.polyline(latlngs, {
+    color: stroke, weight, opacity, renderer, interactive: false,
   }).addTo(group);
-  if (selected) line(points.map((p) => [p.lat, p.lon]), '#ffffff', 9, 0.9);
-  for (const { color, latlngs } of trailSegments(points)) {
-    line(latlngs, emergency ? EMERGENCY_COLOR : color, selected ? 5 : 3, selected ? 1 : 0.65);
-  }
+  if (selected) line('#ffffff', 9, 0.9);
+  else if (darkQuery.matches) line('#ffffff', 5, 0.55);
+  line(color, selected ? 5 : 3, selected || darkQuery.matches ? 1 : 0.75);
 }
 
 function renderTrails() {
-  const { aircraft } = props.view;
+  const { aircraft, colors } = props.view;
   const trails = visibleTrails(props.view.trails, aircraft);
-  const emergencies = new Set(aircraft.filter((item) => item.emergency).map((item) => item.hex));
+  const items = new Map(aircraft.map((item) => [item.hex, item]));
   for (const [hex, points] of trails) {
     if (!trailLayers.has(hex)) trailLayers.set(hex, { group: L.layerGroup().addTo(map), key: '' });
     const layer = trailLayers.get(hex);
     const selected = hex === props.selected;
-    const emergency = emergencies.has(hex);
-    const key = `${points.length},${points[0]?.t},${points[points.length - 1]?.t},${selected},${emergency}`;
+    const color = colorOf(colors, items.get(hex));
+    const key = [points.length, points[0]?.t, points[points.length - 1]?.t, selected, color,
+      darkQuery.matches].join();
     if (layer.key === key) continue;
     layer.key = key;
-    drawTrail(layer.group, points, selected, emergency);
+    drawTrail(layer.group, points, selected, color);
   }
   // Redrawn trails land on top, so lift the selected one again.
   trailLayers.get(props.selected)?.group.eachLayer((line) => line.bringToFront());

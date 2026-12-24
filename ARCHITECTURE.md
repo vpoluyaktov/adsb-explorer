@@ -189,7 +189,7 @@ Errors: `400 {"error":"invalid request"}`, `401 {"error":"invalid credentials"}`
 - Aircraft icon: inline SVG built with DOM APIs, rotated to `track`; a neutral dot-style icon when `track` is unknown. Rotation is set through `element.style` (allowed by the CSP, `style` attributes in markup are not).
 - Trails for all aircraft, the selected one emphasized.
 - Range rings at 25, 50, 100 and 150 nautical miles around `location`, labelled, plus a marker for the location. None without `location`.
-- Clicking a marker or table row selects the aircraft and opens a details panel: callsign, hex, squawk, altitude, ground speed, track, vertical rate, position, distance and bearing from `location`, signal, messages, last seen. Unknown values show as a dash. Escape or a close button closes it. If the aircraft disappears, the panel says signal lost.
+- Clicking a marker or table row selects the aircraft and opens a details panel: callsign, hex, squawk, altitude, ground speed, track, vertical rate, position, distance and bearing from `location`, signal, messages, last seen. Unknown values show as a dash. See Automatic selection.
 - Table: callsign/hex, altitude, speed, distance, squawk, seen. Click or keyboard to sort, toggling direction; unknown values always sort last; default distance ascending (callsign without `location`). The sort survives updates.
 - Emergencies: red icon and row, pinned to the top of the table, and a banner naming the aircraft, squawk and meaning. The banner says it is the received squawk, which can be set in error.
 - The map centers on `location`; user pan and zoom are never overridden.
@@ -218,7 +218,7 @@ The app calls `GET api/me` on load and shows the login view on `401`, without a 
 
 ### Design
 
-- Colorful and polished, light and dark following the system. Aircraft icons and trail segments are colored by altitude, with a legend; emergencies are red and unmistakable.
+- Colorful and polished, light and dark following the system. Every aircraft has its own color (see Aircraft colors); emergencies are red and unmistakable.
 - **Phone** (narrower than 800 px; iPhone Safari is the main target): full-screen map, compact top bar, bottom sheet with three stops (peek, half, full) holding the aircraft list as cards with sort chips; selecting an aircraft shows details in the sheet. Sheet drags by its handle and also works by tapping it.
 - **Desktop:** map with a side panel holding the sortable table; details as a card over the map.
 - `viewport-fit=cover` and `env(safe-area-inset-*)`, height in `dvh`, touch targets at least 44 px, inputs at least 16 px (no zoom on focus), pinch-zoom not disabled, no horizontal scrolling at 320 px, `prefers-reduced-motion` respected.
@@ -304,11 +304,11 @@ A second map mode next to the Leaflet 2D map, which stays the default and unchan
 
 ### Behaviour
 
-- `2D | 3D` switch reachable by thumb on the phone, clear of the legend, attribution and sheet; also on desktop. The choice is remembered on the device (`localStorage`).
+- `2D | 3D` switch reachable by thumb on the phone, clear of the attribution and sheet; also on desktop. The choice is remembered on the device (`localStorage`).
 - Opens around `location` with the same radius as the 2D auto zoom, tilted about 60 degrees. Rotate, tilt, pan and pinch by touch and mouse, plus a "reset view" button (north up, default tilt). Automatic framing stops once the user moves the camera.
-- Aircraft: simple low-poly 3D model, readable at phone size at any zoom, altitude color with an outline or shading that reads against the map, rotated to `track`, pitched by climb angle from `vert_rate` and `speed` (clamped to 20 degrees after exaggeration; level when unknown). Emergencies red and pulsing. Unknown altitude: gray, at ground level. `on_ground`: ground level.
+- Aircraft: simple low-poly 3D model, readable at phone size at any zoom, the aircraft's own color with an outline or shading that reads against the map, rotated to `track`, pitched by climb angle from `vert_rate` and `speed` (clamped to 20 degrees after exaggeration; level when unknown). Emergencies red and pulsing. Unknown altitude: at ground level. `on_ground`: ground level.
 - Height = altitude in feet converted to meters times an exaggeration of 1x to 10x, slider, default 3x, remembered. Altitudes are pressure altitudes above sea level; the ground is flat at sea level. The UI says "height x3".
-- Vertical line from each aircraft to the ground with a small ground mark. Trails as 3D lines with enough width to see on a phone, altitude colors, following the same visibility rule as 2D, the selected one emphasized; a trail point without altitude uses the nearest known one in that trail.
+- Vertical line from each aircraft to the ground with a small ground mark. Trails as 3D lines with enough width to see on a phone, in the aircraft's color, following the same visibility rule as 2D, the selected one emphasized; a trail point without altitude uses the nearest known one in that trail.
 - Between snapshots, movement is interpolated toward the last received position over about one second; never extrapolated beyond it. No interpolation with `prefers-reduced-motion` or after a gap longer than 5 s.
 - Labels with callsign and altitude next to aircraft (HTML, `textContent`), thinned out when they overlap; selected and emergency labels always show.
 - Tapping an aircraft selects it exactly as in 2D (nearest projected aircraft within a finger-sized radius). Range rings and the location marker lie on the ground.
@@ -318,6 +318,37 @@ A second map mode next to the Leaflet 2D map, which stays the default and unchan
 
 - "Reset view" also in 2D: fits the all-time farthest radius like the initial view and resumes auto zoom. In 3D unchanged.
 - A "Map" toggle, in 2D and 3D, shows or hides the street map; default shown, remembered on the device, shared by both modes. Hidden means a plain green background (dark green in dark mode) with a subtle square grid anchored to the ground, drawn locally, and **no requests to OpenStreetMap**; its attribution is then hidden. Rings, trails, aircraft and the location marker are unaffected.
+
+## Aircraft colors (owner request, 2026-12-23)
+
+- Color identifies the aircraft, not its altitude. One color per aircraft for icon, 3D model, whole trail, list and details; the altitude legend is removed. Altitude stays visible as a number and as height in 3D.
+- Random-looking but stable: a fixed palette of 10 or 11 colors, starting from a hash of `hex`. When that color is taken, use the next free one. A new aircraft avoids the colors of all present aircraft and of lost ones whose trail data is kept; if that leaves none, it avoids only the present ones; if those use the whole palette, colors repeat. An aircraft keeps its color while its trail data exists, also when it is lost and returns. After a reload the color normally stays the same, but may differ after a collision.
+- No yellow, gold, amber, or pale green, and nothing near the emergency red. No gray. Every palette color needs a contrast of at least 3:1 against the light OSM land color and the light green grid background. On dark grounds the white outline of icons and a casing around trails carry the contrast.
+- Emergency: the aircraft is red everywhere, its trail too, for as long as the emergency lasts; then its own color returns.
+
+## Automatic selection (owner request, 2026-12-23)
+
+- **Desktop:** the details pane is never empty while any aircraft is present. Without a selection (page opened, or first aircraft after none), the first aircraft of the list in its current sort order is selected. When the selected aircraft leaves the snapshot, the first one in the list is selected. No close button, and Escape does not deselect. With no aircraft at all the pane says that none are being received.
+- **Phone:** the sheet shows either the list or the details, so its close button stays as the way back to the list, and nothing is selected automatically while the list is showing. When the aircraft in the open details disappears, the first one in the list replaces it; if none is left, the list returns.
+- An automatic selection never moves the map, the sheet or the keyboard focus, and re-sorting or a new first aircraft never replaces a present selection. A returning aircraft does not take the selection back.
+- Only a live, fresh snapshot counts as disappearing. While disconnected, or with the decoder stopped or stale, the last aircraft stays with its "last received values" note.
+- Crossing between the phone and desktop layouts applies the rules of the new layout.
+
+## Clickable labels (owner request, 2026-12-23)
+
+- 3D: tapping or clicking an aircraft's label selects it, like tapping the aircraft. The label wins over an aircraft behind it; with overlapping labels the topmost one does. A drag, pinch or wheel that starts on a label still moves the map. Labels get a little extra invisible touch margin, and a pointer cursor on desktop.
+- 2D: the label shown on hover is clickable too, and stays open while the pointer moves from the icon to it. Touch devices have no labels in 2D.
+
+## Sky (3D, owner request, 2026-12-23)
+
+Above the horizon the 3D view shows a sky instead of the page background: clear blue at the top, fading to a pale haze at the horizon that softens the far edge of the map. In dark mode a night sky: dark navy with a slightly lighter horizon. Same with the street map on and off. Drawn locally in our own 3D layer, no images; MapLibre's sky is not used because it ignores the camera padding. Aircraft, trails and labels stay readable against it, and no range ring label floats in the sky.
+
+## Curtain (3D, owner request, 2026-12-23)
+
+- A "Curtain" toggle, shown only in 3D: a see-through wall hangs from every visible trail down to the ground, in the aircraft's color, with thin vertical lines like curtain folds. The trail stays as the solid top edge. Default off, remembered on the device.
+- The wall follows the trail exactly: same visibility, height exaggeration and joined gaps, up to the aircraft's current drawn position. Vertical lines stand at received points, thinned so they stay apart on screen at the usual zoom. No wall where the altitude is unknown for the whole trail or on the ground.
+- Walls must not hide things: map, aircraft, labels and other walls stay readable through them (about 25 % opacity, the selected one stronger), seen from both sides, without flicker where walls cross. Tapping a wall does nothing.
+- Must stay smooth on an iPhone with 15 aircraft at 600 points each: update buffers only when a trail or the exaggeration changes, and free them when switched off.
 
 ## Privacy
 

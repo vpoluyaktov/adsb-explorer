@@ -4,7 +4,7 @@ import { test } from 'node:test';
 
 import { barHeights, formatDay } from '../src/history.js';
 import {
-  circleBounds, distanceNm, fitRadiusNm, visibleTrails,
+  circleBounds, distanceNm, extendTrails, fitRadiusNm, mergeTrails, visibleTrails,
 } from '../src/lib.js';
 import { airportCode, airportPlace, lookupUrl, typeName } from '../src/lookup.js';
 
@@ -68,4 +68,22 @@ test('the bounds enclose the circle', () => {
     assert.ok(distanceNm(center, { lat: center.lat, lon: east }) >= 59.95);
     near(center.lon - west, east - center.lon);
   }
+});
+
+test('a lost and returned aircraft has its old trail, joined to the new part', () => {
+  const at = (lat) => [{ hex: 'a1', lat, lon: 0 }];
+  const trails = new Map();
+  extendTrails(trails, at(1), 100);
+  extendTrails(trails, at(2), 101);
+  for (const gone of [[], [{ hex: 'a1' }]]) {
+    extendTrails(trails, gone, 200);
+    assert.equal(visibleTrails(trails, gone).size, 0);
+    assert.deepEqual(trails.get('a1').map((p) => p.lat), [1, 2]);
+  }
+  extendTrails(trails, at(3), 400);
+  assert.deepEqual(visibleTrails(trails, at(3)).get('a1').map((p) => p.lat), [1, 2, 3]);
+  // The server's copy and the local one give the same trail.
+  const merged = mergeTrails({ a1: [{ t: 100, lat: 1, lon: 0 }, { t: 101, lat: 2, lon: 0 }] },
+    new Map([['a1', [{ t: 400, lat: 3, lon: 0 }]]]), 400);
+  assert.deepEqual(merged.get('a1'), trails.get('a1'));
 });

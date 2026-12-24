@@ -1,6 +1,6 @@
 <script setup>
 import { computed } from 'vue';
-import { aircraftColor } from '../altitude.js';
+import { colorOf } from '../colors.js';
 import {
   bearingDeg, distanceNm, emergencyMeaning, formatAltitude, formatDegrees, formatDistance,
   formatPosition, formatSeen, formatSignal, formatSpeed, formatText, formatVertRate, label,
@@ -8,9 +8,12 @@ import {
 import AircraftLookup from './AircraftLookup.vue';
 
 const props = defineProps({
+  colors: { type: Map, required: true },
   item: { type: Object, required: true },
   receiver: { type: Object, default: undefined },
   status: { type: String, default: '' },
+  // Only where closing leads somewhere: the phone goes back to the list.
+  closable: { type: Boolean, default: false },
 });
 defineEmits(['close']);
 
@@ -35,10 +38,10 @@ const fields = computed(() => [
 
 <template>
   <section class="details" :class="{ emergency: item.emergency }"
-    :style="{ '--c': aircraftColor(item) }" :aria-label="`Details of ${label(item)}`">
+    :style="{ '--c': colorOf(colors, item) }" :aria-label="`Details of ${label(item)}`">
     <div class="details-head">
       <h2>{{ label(item) }}</h2>
-      <button type="button" aria-label="Close details" @click="$emit('close')">✕</button>
+      <button v-if="closable" type="button" aria-label="Close details" @click="$emit('close')">✕</button>
     </div>
     <p v-if="item.emergency" class="details-alert">
       Squawk {{ formatText(item.squawk) }}: {{ emergencyMeaning(item) || item.emergency }}
