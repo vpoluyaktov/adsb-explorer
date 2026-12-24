@@ -134,12 +134,24 @@ export function curtainGeometry(points, gap) {
   return { wall, posts };
 }
 
-// Screen y of the horizon as MapLibre draws it: its sky reaches down to a little below the
-// true horizon. centerY is where the padded map center is; angles are in degrees.
+// Screen y where MapLibre's ground ends, which need not be where the camera's horizon is.
+// centerY is where the padded map center is; angles are in degrees. MapLibre draws the
+// ground a little short of the true horizon, and with the center above the middle of the
+// view its far plane ends it lower still.
 export function horizonY(centerY, height, fov, pitch) {
   const distance = height / 2 / Math.tan((fov * Math.PI) / 360);
   const tan = (degrees) => Math.tan((degrees * Math.PI) / 180);
-  return centerY - distance * Math.min(tan(90 - pitch) * 0.85, tan(89.25 - pitch));
+  const horizon = distance * Math.min(tan(90 - pitch) * 0.85, tan(89.25 - pitch));
+  const offset = centerY - height / 2;
+  if (offset >= 0) return centerY - horizon;
+  return centerY - distance * Math.tan(Math.atan(horizon / distance) * (1 + offset / horizon));
+}
+
+// How much larger than on a phone the aircraft are drawn: by the size of the map, as the
+// side of a square of the same area, in CSS pixels.
+export function aircraftScale(width, height) {
+  const t = Math.min(1, Math.max(0, (Math.sqrt(width * height) - 500) / 550));
+  return 1 + 0.8 * t;
 }
 
 // Which labels to show: forced ones always, others only where nothing is yet.

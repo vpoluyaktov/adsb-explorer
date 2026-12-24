@@ -22,9 +22,9 @@ async function check() {
 }
 
 function loggedIn() {
-  // Leave /login behind without a reload, keeping any path prefix.
-  if (location.pathname.endsWith('/login')) history.replaceState(null, '', './');
-  state.value = 'live';
+  // Loads the page afresh, so that a build deployed since it was opened takes over. The
+  // relative address keeps any path prefix and leaves /login behind.
+  location.replace('./');
 }
 
 onMounted(check);

@@ -13,13 +13,15 @@ import {
   fitRadiusNm, formatAltitude, hasPosition, label, visibleTrails,
 } from '../lib.js';
 import {
-  NM_TO_M, climbPitch, curtainGeometry, fillAltitudes, heightMeters, horizonY, isMoving,
+  NM_TO_M, aircraftScale, climbPitch, curtainGeometry, fillAltitudes, heightMeters, horizonY, isMoving,
   modelScale, nextMotion, pickLabel, pickNearest, positionAt, thinLabels, wallQuad,
 } from './math.js';
 import { aircraftGeometry, outlineGeometry } from './model.js';
 
 // Half the length of an aircraft in CSS pixels.
 const AIRCRAFT_PX = 17;
+// The sky starts this far below the computed end of the ground, so that no edge shows.
+const HORIZON_DROP_PX = 5;
 const WALL_OPACITY = 0.25;
 const SELECTED_WALL_OPACITY = 0.42;
 // Folds of the curtain per fitted radius, and the radius without one.
@@ -29,11 +31,13 @@ const PICK_RADIUS_PX = 30;
 const LABEL_MARGIN_PX = 8;
 // How far the haze reaches below the horizon and fades into the sky above it, as shares
 // of the view height.
-const HAZE_DEPTH = 0.1;
+const HAZE_DEPTH = 0.16;
+// The sky turns blue within this share of what shows of it, and of the view at most.
 const SKY_BLEND = 0.3;
+const SKY_BLEND_VISIBLE = 0.7;
 // Line widths in CSS pixels.
 const WIDTHS = {
-  trail: 3.5, selected: 6, casing: 10, edge: 6, stem: 1.5, outline: 1.5, fold: 1,
+  trail: 3.5, selected: 6, casing: 10, edge: 6, stem: 1.5, outline: 3, fold: 1,
 };
 
 export function createAircraftLayer({
@@ -54,7 +58,7 @@ export function createAircraftLayer({
       haze: { value: srgb(sky.horizon) },
       horizon: { value: 1 },
       depth: { value: HAZE_DEPTH * 2 },
-      blend: { value: SKY_BLEND * 2 },
+      blend: { value: 1 },
     },
     vertexShader: `varying float y;
       void main() { y = position.y; gl_Position = vec4(position.xy, 0.0, 1.0); }`,
@@ -62,11 +66,11 @@ export function createAircraftLayer({
       uniform float depth; uniform float blend; varying float y;
       void main() {
         if (y >= horizon) {
-          float low = 1.0 - clamp((y - horizon) / blend, 0.0, 1.0);
-          gl_FragColor = vec4(mix(zenith, haze, low * low), 1.0);
+          float high = clamp((y - horizon) / blend, 0.0, 1.0);
+          gl_FragColor = vec4(mix(haze, zenith, 1.0 - (1.0 - high) * (1.0 - high)), 1.0);
         } else {
           float near = 1.0 - clamp((horizon - y) / depth, 0.0, 1.0);
-          gl_FragColor = vec4(haze, near * near);
+          gl_FragColor = vec4(haze, smoothstep(0.0, 1.0, near));
         }
       }`,
   });
@@ -101,7 +105,8 @@ export function createAircraftLayer({
     casing: lineMaterial({ color: '#ffffff', depthWrite: false }),
     edge: lineMaterial({ color: '#ffffff', opacity: 0.55, depthWrite: false }),
     stem: lineMaterial({ color: '#6b6890', opacity: 0.75 }),
-    outline: lineMaterial({ color: '#ffffff' }),
+    // Drawn before the bodies and without depth: they cover it, leaving a rim around them.
+    outline: lineMaterial({ color: '#ffffff', transparent: false, depthWrite: false }),
   };
 
   const planes = new Map();
@@ -111,6 +116,7 @@ export function createAircraftLayer({
   let map;
   let state = { view: { aircraft: [], trails: new Map() }, selected: undefined, exaggeration: 3 };
   let screen = [];
+  let enlarged = 1;
   let labelBoxes = [];
   let dirty = false;
 
@@ -138,6 +144,7 @@ export function createAircraftLayer({
     body.rotation.order = 'ZXY';
     const outline = new LineSegments2(shared.outline, lines.outline);
     outline.frustumCulled = false;
+    outline.renderOrder = -1;
     body.add(outline);
     const pulse = addMesh(shared.pulse, new MeshBasicMaterial({
       color: EMERGENCY_COLOR, transparent: true, side: DoubleSide, depthWrite: false,
@@ -242,7 +249,11 @@ export function createAircraftLayer({
   }
 
   function placeSky(height) {
-    skyMaterial.uniforms.horizon.value = 1 - (2 * api.horizon(height)) / height;
+    const horizon = 1 - (2 * (api.horizon(height) + HORIZON_DROP_PX)) / height;
+    skyMaterial.uniforms.horizon.value = horizon;
+    // In screen units of -1 to 1.
+    skyMaterial.uniforms.blend.value = Math.max(0.03,
+      Math.min(SKY_BLEND * 2, (1 - horizon) * SKY_BLEND_VISIBLE));
   }
 
   function removeWall(hex) {
@@ -330,13 +341,14 @@ export function createAircraftLayer({
     const unitLength = Math.hypot(...view.elements.slice(0, 3));
     let animating = false;
     screen = [];
+    enlarged = aircraftScale(viewport.width / ratio, viewport.height / ratio);
     for (const [hex, plane] of planes) {
       const [x, y, z] = positionAt(plane.motion, now);
       animating ||= isMoving(plane.motion, now);
       point.set(x, y, z).applyMatrix4(view);
       const depth = -point.z;
       const size = depth > 0
-        ? modelScale(AIRCRAFT_PX * ratio, depth, focal, viewport.height, unitLength) : 0;
+        ? modelScale(AIRCRAFT_PX * enlarged * ratio, depth, focal, viewport.height, unitLength) : 0;
       const emergency = Boolean(plane.item.emergency);
       const beat = emergency && !reducedMotion ? (now % 1200) / 1200 : 0;
       animating ||= emergency && !reducedMotion;
@@ -371,9 +383,10 @@ export function createAircraftLayer({
         plane.size = { width: plane.element.offsetWidth, height: plane.element.offsetHeight };
       }
       // To the left of the aircraft where the right side has no room.
-      const right = plane.screen.x + AIRCRAFT_PX;
+      const clear = AIRCRAFT_PX * enlarged;
+      const right = plane.screen.x + clear;
       const x = right + plane.size.width <= width - 4
-        ? right : Math.max(4, plane.screen.x - AIRCRAFT_PX - plane.size.width);
+        ? right : Math.max(4, plane.screen.x - clear - plane.size.width);
       boxes.push({
         hex,
         x,
@@ -476,7 +489,7 @@ export function createAircraftLayer({
 
     // A label wins over an aircraft behind it.
     pick: (at) => pickLabel(labelBoxes, at, LABEL_MARGIN_PX)
-      ?? pickNearest(screen, at, PICK_RADIUS_PX),
+      ?? pickNearest(screen, at, PICK_RADIUS_PX * enlarged),
     dispose,
   };
   return api;

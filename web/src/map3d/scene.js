@@ -7,7 +7,7 @@ import { gridColors, gridLines } from '../grid.js';
 import { fitRadiusNm, hasPosition } from '../lib.js';
 import { createAircraftLayer } from './layer.js';
 import {
-  RING_RADII_NM, circlePoints, fitCamera, heightMeters, makeFrame, worldOffset,
+  RING_RADII_NM, aircraftScale, circlePoints, fitCamera, heightMeters, makeFrame, worldOffset,
 } from './math.js';
 
 const PITCH = 60;
@@ -40,8 +40,8 @@ function streetLayer(dark) {
 
 // The sky above the horizon; its horizon color also hazes the far edge of the ground.
 const SKY = {
-  light: { top: '#9ccff7', horizon: '#e6f1fa' },
-  dark: { top: '#0b1233', horizon: '#2b3762' },
+  light: { top: '#78b9f3', horizon: '#dcecfa' },
+  dark: { top: '#0a1238', horizon: '#2e3d70' },
 };
 
 // Starts without the street map, so that nothing is requested when it is switched off.
@@ -161,10 +161,12 @@ export function createScene({
       points.push(...circlePoints(center, radius, 36)
         .map(([lon, lat]) => worldOffset(center, lon, lat)));
     }
+    // More room at the edges for the larger aircraft of a large map.
+    const scale = aircraftScale(width, height);
     const box = {
-      left: MARGIN.side,
-      right: width - MARGIN.side,
-      top: MARGIN.top,
+      left: MARGIN.side * scale,
+      right: width - MARGIN.side * scale,
+      top: MARGIN.top * scale,
       bottom: Math.max(MARGIN.top + 80, height - state.covered - MARGIN.bottom),
     };
     const fit = fitCamera(points, {

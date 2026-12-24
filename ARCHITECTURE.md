@@ -337,7 +337,7 @@ A second map mode next to the Leaflet 2D map, which stays the default and unchan
 ## Clickable labels (owner request, 2026-12-23)
 
 - 3D: tapping or clicking an aircraft's label selects it, like tapping the aircraft. The label wins over an aircraft behind it; with overlapping labels the topmost one does. A drag, pinch or wheel that starts on a label still moves the map. Labels get a little extra invisible touch margin, and a pointer cursor on desktop.
-- 2D: the label shown on hover is clickable too, and stays open while the pointer moves from the icon to it. Touch devices have no labels in 2D.
+- 2D shows the same labels as 3D (owner request): callsign or hex and altitude, always visible next to each aircraft, on desktop and touch devices, in the same style and colors, thinned where they overlap, selected and emergency ones always shown, flipped to the other side at the map's edge. Selecting by click or tap and dragging from a label work as in 3D. They replace the hover tooltip; hovering an aircraft whose label is thinned out shows it. The thinning and hit test functions are shared with 3D. Labels stay attached to their aircraft while panning and zooming.
 
 ## Sky (3D, owner request, 2026-12-23)
 
@@ -345,7 +345,9 @@ Above the horizon the 3D view shows a sky instead of the page background: clear 
 
 ## Curtain (3D, owner request, 2026-12-23)
 
-- A "Curtain" toggle, shown only in 3D: a see-through wall hangs from every visible trail down to the ground, in the aircraft's color, with thin vertical lines like curtain folds. The trail stays as the solid top edge. Default off, remembered on the device.
+- The control is a three-way switch labelled Curtain: **Off | Selected | All** (owner request). Selected draws the wall only for the selected aircraft and moves with the selection; without a selection there is none. Default Off, remembered on the device; an earlier stored "on" means All.
+- On desktop the switch comes first in the row "Curtain, Reset view, Map, 2D | 3D" at the bottom right, so the others stay in place when it appears; on the phone it sits above the height slider (owner request).
+- Shown only in 3D: a see-through wall hangs from every visible trail down to the ground, in the aircraft's color, with thin vertical lines like curtain folds. The trail stays as the solid top edge.
 - The wall follows the trail exactly: same visibility, height exaggeration and joined gaps, up to the aircraft's current drawn position. Vertical lines stand at received points, thinned so they stay apart on screen at the usual zoom. No wall where the altitude is unknown for the whole trail or on the ground.
 - Walls must not hide things: map, aircraft, labels and other walls stay readable through them (about 25 % opacity, the selected one stronger), seen from both sides, without flicker where walls cross. Tapping a wall does nothing.
 - Must stay smooth on an iPhone with 15 aircraft at 600 points each: update buffers only when a trail or the exaggeration changes, and free them when switched off.

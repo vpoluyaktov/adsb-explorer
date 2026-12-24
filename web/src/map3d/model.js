@@ -4,20 +4,35 @@ import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js
 
 const NOSE = [0, 1, 0];
 const TAIL = [0, -1, 0];
-const LEFT = [-0.14, 0.15, 0];
-const RIGHT = [0.14, 0.15, 0];
-const TOP = [0, 0.15, 0.17];
-const BELLY = [0, 0.15, -0.12];
+const LEFT = [-0.18, 0.15, 0];
+const RIGHT = [0.18, 0.15, 0];
+const TOP = [0, 0.15, 0.24];
+const BELLY = [0, 0.15, -0.18];
+
+// A wing or tail plane with some thickness, so that it still shows from the side: the root
+// runs from front to back, raised and lowered by half, and the tip is flat.
+const plate = (shade, front, back, tipFront, tipBack, half) => [
+  ...[[half, shade], [-half, shade * 0.6]].flatMap(([z, s]) => {
+    const [a, b] = [[front[0], front[1], z], [back[0], back[1], z]];
+    return [[s, a, tipFront, tipBack], [s, a, tipBack, b]];
+  }),
+  [shade * 0.75, [front[0], front[1], half], [front[0], front[1], -half], tipFront],
+  [shade * 0.75, [back[0], back[1], half], [back[0], back[1], -half], tipBack],
+];
 
 // [shade, a, b, c]: the shade stands in for lighting.
 const FACES = [
   [1, NOSE, LEFT, TOP], [0.8, NOSE, TOP, RIGHT], [0.9, TOP, LEFT, TAIL], [0.7, TOP, TAIL, RIGHT],
   [0.45, NOSE, BELLY, LEFT], [0.45, NOSE, RIGHT, BELLY],
   [0.45, LEFT, BELLY, TAIL], [0.45, BELLY, RIGHT, TAIL],
-  [1, [0, 0.34, 0], [1, -0.18, 0], [1, -0.34, 0]], [1, [0, 0.34, 0], [1, -0.34, 0], [0, -0.08, 0]],
-  [0.9, [0, 0.34, 0], [-1, -0.34, 0], [-1, -0.18, 0]], [0.9, [0, 0.34, 0], [0, -0.08, 0], [-1, -0.34, 0]],
-  [0.85, [0, -0.6, 0], [0.45, -1, 0], [0, -0.88, 0]], [0.8, [0, -0.6, 0], [0, -0.88, 0], [-0.45, -1, 0]],
-  [0.6, [0, -0.55, 0], [0, -1, 0], [0, -1.02, 0.5]],
+  ...plate(1, [0, 0.34], [0, -0.08], [1, -0.18, 0], [1, -0.34, 0], 0.08),
+  ...plate(0.9, [0, 0.34], [0, -0.08], [-1, -0.18, 0], [-1, -0.34, 0], 0.08),
+  ...plate(0.85, [0, -0.6], [0, -0.88], [0.45, -0.94, 0], [0.45, -1, 0], 0.05),
+  ...plate(0.8, [0, -0.6], [0, -0.88], [-0.45, -0.94, 0], [-0.45, -1, 0], 0.05),
+  // The fin, a wedge.
+  [0.65, [0.06, -0.52, 0], [0.04, -1, 0], [0, -1.04, 0.6]],
+  [0.55, [-0.06, -0.52, 0], [-0.04, -1, 0], [0, -1.04, 0.6]],
+  [0.75, [0.06, -0.52, 0], [-0.06, -0.52, 0], [0, -1.04, 0.6]],
 ];
 
 const OUTLINE = [
