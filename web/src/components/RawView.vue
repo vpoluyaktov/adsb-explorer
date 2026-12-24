@@ -17,6 +17,8 @@ const props = defineProps({
   selected: { type: String, default: undefined },
   // Height at the bottom taken by the sheet and the view switch.
   inset: { type: Number, default: 0 },
+  // Whether the user has the button that starts the decoder.
+  canControl: { type: Boolean, default: false },
 });
 const emit = defineEmits(['select', 'signed-out']);
 
@@ -76,7 +78,9 @@ const spark = computed(() => {
 
 const notice = computed(() => ({
   off: ['Raw data is not set up', 'This server is not connected to the messages of its receiver. See “Raw data” in the README.'],
-  released: ['The receiver is released', 'Another program may be using it. Press “Start decoder” to see messages again.'],
+  released: props.canControl
+    ? ['The receiver is released', 'Another program may be using it. Press “Start decoder” to see messages again.']
+    : ['The receiver is paused by the owner', 'Messages appear here when it is started again.'],
   connecting: status.value.full
     ? ['Too many screens are watching', 'Raw data can be open on five at once. Close it on one of them; this one keeps trying.']
     : ['Connecting…', 'Waiting for the receiver.'],

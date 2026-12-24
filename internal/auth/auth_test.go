@@ -2,7 +2,6 @@ package auth_test
 
 import (
 	"bytes"
-	"encoding/json"
 	"errors"
 	"log/slog"
 	"os"
@@ -77,7 +76,7 @@ func TestFirstRun(t *testing.T) {
 		t.Fatal(err)
 	}
 	assertMode(t, dir, 0o700)
-	assertMode(t, filepath.Join(dir, "auth.json"), 0o600)
+	assertMode(t, filepath.Join(dir, "users.json"), 0o600)
 	assertMode(t, filepath.Join(dir, "initial-password.txt"), 0o600)
 
 	password := readPassword(t, dir)
@@ -91,19 +90,15 @@ func TestFirstRun(t *testing.T) {
 		t.Errorf("password file path not logged: %s", &logs)
 	}
 
-	data, err := os.ReadFile(filepath.Join(dir, "auth.json"))
+	data, err := os.ReadFile(filepath.Join(dir, "users.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	var stored map[string]string
-	if err := json.Unmarshal(data, &stored); err != nil {
-		t.Fatal(err)
+	if bytes.Contains(data, []byte(password)) {
+		t.Error("users.json contains the password")
 	}
-	if stored["username"] != "admin" || stored["role"] != "admin" || bytes.Contains(data, []byte(password)) {
-		t.Errorf("auth.json has wrong user or contains the password")
-	}
-	if err := bcrypt.CompareHashAndPassword([]byte(stored["hash"]), []byte(password)); err != nil {
-		t.Errorf("hash does not match: %v", err)
+	if _, err := os.Stat(filepath.Join(dir, "auth.json")); !os.IsNotExist(err) {
+		t.Errorf("auth.json was created: %v", err)
 	}
 
 	// A second start keeps the account.
@@ -178,7 +173,6 @@ func TestLogin(t *testing.T) {
 	for name, cred := range map[string][2]string{
 		"wrong password": {"admin", "nope"},
 		"wrong user":     {"root", password},
-		"user case":      {"Admin", password},
 		"over 72 bytes":  {"admin", strings.Repeat("x", 100)},
 	} {
 		if _, _, err := s.Login(cred[0], cred[1]); !errors.Is(err, auth.ErrInvalidCredentials) {

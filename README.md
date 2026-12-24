@@ -170,7 +170,7 @@ If you changed `DATA_DIR`, use that folder instead of `data` in the commands bel
 docker compose up -d --build     # after updating the source
 docker compose logs -f           # app and decoder messages
 docker compose ps                # running and healthy?
-docker compose restart           # restart; logs everyone out
+docker compose restart           # restart; sign-ins are kept
 docker compose down              # stop and remove the container; data stays
 ```
 
@@ -180,7 +180,7 @@ Stopping or restarting can take up to 90 seconds on a slow disk, because the app
 
 To release the dongle, use the button in the web app. It stays released when the container or the computer restarts, until you choose **Start decoder**. `docker compose stop` also frees it, but stops the web app too.
 
-To reset the password:
+To reset the password of `admin` (see [Users](#users)):
 
 ```sh
 docker compose run --rm adsb-explorer -reset-password
@@ -276,7 +276,7 @@ After the first install, deploying new code needs no `sudo`:
 make build && systemctl restart adsb-explorer
 ```
 
-For a config change, the restart alone is enough. A restart logs everyone out. Trails of the last 10 minutes come back. Reload the page in your browser afterwards.
+For a config change, the restart alone is enough. Sign-ins are kept over a restart. Trails of the last 10 minutes come back. Reload the page in your browser afterwards.
 
 Run `sudo ./deploy/install.sh` again only if you move the repository folder or a file in `deploy/` changes. It keeps your config and password.
 
@@ -305,15 +305,36 @@ It takes effect at once, and restarting then needs `sudo` again and the web app 
 sudo cat /var/lib/adsb-explorer/initial-password.txt
 ```
 
-The script asks for your `sudo` password and restarts the app, which logs everyone out. Don't run `adsb-explorer -reset-password` as root: it would create files that the service cannot read.
+The script asks for your `sudo` password and restarts the app. Don't run `adsb-explorer -reset-password` as root: it would create files that the service cannot read.
+
+## Users
+
+The first account is `admin`. It can add more under **Users** in the account menu, each with a role:
+
+| Role | Can |
+|---|---|
+| `viewer` | see everything, and change their own password |
+| `admin` | also release and start the dongle, and manage users |
+
+**Viewers see the exact receiver location.** Add only people who may know where you live, or wherever the receiver is.
+
+- A new user, or one whose password an admin replaced, gets a one-time password. It is shown once. At the first sign-in the user has to choose a password of at least 10 characters.
+- Usernames are 2 to 32 of `a-z 0-9 . _ -`; capitals typed at sign-in don't matter.
+- Disabling or deleting a user, changing their role or replacing their password signs them out everywhere. Admins cannot do these to their own account, so one admin always remains.
+- After 5 wrong passwords within 15 minutes, that username is locked for 15 minutes.
+- Sign-ins last 7 days and survive restarts, at most 10 per user. There can be 50 users.
+
+**Forgotten admin password:** reset it with the commands for [Docker](#everyday-commands) or for [systemd](#reset-the-password), and restart the app as shown there. The reset gives `admin` a new password in `initial-password.txt`, enables it, makes it an admin again and signs it out. Other users are not touched. `initial-password.txt` is not updated when you later choose your own password.
+
+**Upgrading** from a version with a single account keeps your password: it is copied into `users.json`. The old `auth.json` stays as it is, so going back to the previous version still works, with the password you had then and without the other users. Accounts are in `users.json` and hashes of the sign-in tokens in `sessions.json`, both in the data folder.
 
 ## Security
 
-**The app serves plain HTTP.** Anyone who can watch traffic on your network can read the password when you log in, and the session cookie after that. Use it only on a LAN you trust, don't reuse a password from elsewhere, and don't forward the port to the internet. For access from outside, use a VPN or an HTTPS reverse proxy.
+**The app serves plain HTTP.** Anyone who can watch traffic on your network can read passwords at sign-in, and the session cookie after that. Use it only on a LAN you trust, don't reuse a password from elsewhere, and don't forward the port to the internet. For access from outside, use a VPN or an HTTPS reverse proxy.
 
 To accept connections only from the same machine, for example behind a local proxy, set `listen` to `127.0.0.1:8095`.
 
-The configured location is sent to every logged-in browser. See [Lookups and privacy](#lookups-and-privacy) for what other services can see.
+The configured location is sent to every signed-in browser, also to [viewers](#users). See [Lookups and privacy](#lookups-and-privacy) for what other services can see.
 
 ## Lookups and privacy
 
@@ -379,7 +400,7 @@ Edit `config.json` in the repository folder, then run `systemctl restart adsb-ex
 |---|---|---|
 | `listen` | `0.0.0.0:8095` | Address and port |
 | `aircraft_json` | `/run/adsb-decoder/aircraft.json` | Decoder output file |
-| `data_dir` | `data` (the installer sets `/var/lib/adsb-explorer`) | Password hash and `history.db`. The service can write only under `/var/lib/adsb-explorer`, and a relative path is taken from there |
+| `data_dir` | `data` (the installer sets `/var/lib/adsb-explorer`) | Accounts, sign-ins and `history.db`. The service can write only under `/var/lib/adsb-explorer`, and a relative path is taken from there |
 | `location` | not set | Receiver position: centers the map, and enables range rings, distances, bearings and the farthest contact in the history |
 | `lookups` | `true` | Look up aircraft and routes online with adsbdb. See [Lookups and privacy](#lookups-and-privacy) |
 | `history_days` | `30` | Days to keep flights and their tracks; `0` keeps everything. Lowering it deletes older flights |

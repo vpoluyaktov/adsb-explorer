@@ -18,13 +18,18 @@ rules_dir=/etc/polkit-1/rules.d
 die() { echo "error: $*" >&2; exit 1; }
 warn() { echo "warning: $*" >&2; }
 
-# Print the directory where the service, given this config file, keeps auth.json.
+# Print the directory where the service, given this config file, keeps its accounts.
 resolve_data_dir() {
   local dir
   dir=$(sed -n 's/.*"data_dir"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$1")
   dir=${dir:-data}
   [[ $dir == /* ]] || dir=$state_dir/$dir
   echo "$dir"
+}
+
+# Older versions keep the account in auth.json, newer ones in users.json.
+has_accounts() {
+  [[ -e $1/users.json || -e $1/auth.json ]]
 }
 
 # Create config.json from stdin as the owner, without replacing an existing file.
@@ -61,13 +66,13 @@ fi
 
 if [[ -e $config || -L $config ]]; then
   [[ -f $config ]] || die "$config is not a regular file"
-  # A different data_dir would silently create a new admin password.
+  # A different data_dir would silently start without the accounts.
   data_dir=$(resolve_data_dir "$config")
   current=$state_dir
-  if [[ ! -e $current/auth.json && -f $old_config ]]; then
+  if ! has_accounts "$current" && [[ -f $old_config ]]; then
     current=$(resolve_data_dir "$old_config")
   fi
-  if [[ -e $current/auth.json && ! -e $data_dir/auth.json ]]; then
+  if has_accounts "$current" && ! has_accounts "$data_dir"; then
     die "$config would keep its data in $data_dir, but the current password is in $current; set \"data_dir\": \"$current\" in it"
   fi
   echo "keeping existing $config"

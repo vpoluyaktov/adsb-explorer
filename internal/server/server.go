@@ -8,10 +8,8 @@ import (
 	"fmt"
 	"io/fs"
 	"log/slog"
-	"math"
 	"net/http"
 	"path"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -33,6 +31,12 @@ type Authenticator interface {
 	Login(username, password string) (string, auth.Session, error)
 	Session(token string) (auth.Session, bool)
 	Logout(token string)
+	ChangePassword(token, current, next string) error
+	Users() []auth.User
+	CreateUser(actor auth.Session, username, role string) (auth.User, string, error)
+	UpdateUser(actor auth.Session, username string, role *string, disabled *bool) (auth.User, error)
+	ResetUser(actor auth.Session, username string) (auth.User, string, error)
+	DeleteUser(actor auth.Session, username string) error
 }
 
 // SnapshotProvider supplies aircraft snapshots; *feed.Feed implements it.
@@ -103,12 +107,18 @@ func New(opts Options) (*Server, error) {
 	mux.HandleFunc("GET /healthz", s.handleHealth)
 	mux.HandleFunc("GET /login", s.handleIndex)
 	mux.HandleFunc("POST /api/login", s.handleLogin)
-	mux.HandleFunc("POST /api/logout", s.requireAuth(s.handleLogout))
+	mux.HandleFunc("POST /api/logout", s.requireSession(s.handleLogout))
+	mux.HandleFunc("POST /api/password", s.requireSession(s.handlePassword))
 	mux.HandleFunc("GET /{$}", s.handleIndex)
-	mux.HandleFunc("GET /api/me", s.requireAuth(s.handleMe))
+	mux.HandleFunc("GET /api/me", s.requireSession(s.handleMe))
+	mux.HandleFunc("GET /api/users", s.requireAdmin(s.handleUsers))
+	mux.HandleFunc("POST /api/users", s.requireAdmin(s.handleCreateUser))
+	mux.HandleFunc("PATCH /api/users/{username}", s.requireAdmin(s.handleUpdateUser))
+	mux.HandleFunc("POST /api/users/{username}/password", s.requireAdmin(s.handleResetUser))
+	mux.HandleFunc("DELETE /api/users/{username}", s.requireAdmin(s.handleDeleteUser))
 	mux.HandleFunc("GET /api/snapshot", s.requireAuth(s.handleSnapshot))
 	mux.HandleFunc("GET /api/trails", s.requireAuth(s.handleTrails))
-	mux.HandleFunc("POST /api/decoder", s.requireAuth(s.handleDecoder))
+	mux.HandleFunc("POST /api/decoder", s.requireAdmin(s.handleDecoder))
 	mux.HandleFunc("GET /api/lookup/{hex}", s.requireAuth(s.handleLookup))
 	mux.HandleFunc("GET /api/history", s.requireAuth(s.handleHistory))
 	mux.HandleFunc("GET /api/flights", s.requireAuth(s.handleFlights))
@@ -163,7 +173,8 @@ func (s *Server) authenticate(r *http.Request) (string, auth.Session, bool) {
 	return "", auth.Session{}, false
 }
 
-func (s *Server) requireAuth(next authedHandler) http.HandlerFunc {
+// requireSession admits any session, also one that must change its password.
+func (s *Server) requireSession(next authedHandler) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		token, sess, ok := s.authenticate(r)
 		if !ok {
@@ -172,6 +183,27 @@ func (s *Server) requireAuth(next authedHandler) http.HandlerFunc {
 		}
 		next(w, r, token, sess)
 	}
+}
+
+// requireAuth admits a session whose user has chosen a password.
+func (s *Server) requireAuth(next authedHandler) http.HandlerFunc {
+	return s.requireSession(func(w http.ResponseWriter, r *http.Request, token string, sess auth.Session) {
+		if sess.MustChangePassword {
+			s.writeError(w, http.StatusForbidden, "password change required")
+			return
+		}
+		next(w, r, token, sess)
+	})
+}
+
+func (s *Server) requireAdmin(next authedHandler) http.HandlerFunc {
+	return s.requireAuth(func(w http.ResponseWriter, r *http.Request, token string, sess auth.Session) {
+		if sess.Role != auth.RoleAdmin {
+			s.writeError(w, http.StatusForbidden, "forbidden")
+			return
+		}
+		next(w, r, token, sess)
+	})
 }
 
 func (s *Server) writeJSON(w http.ResponseWriter, status int, v any) {
@@ -284,8 +316,13 @@ func (s *Server) serveFile(w http.ResponseWriter, r *http.Request, name string) 
 }
 
 type userResponse struct {
-	Username string `json:"username"`
-	Role     string `json:"role"`
+	Username           string `json:"username"`
+	Role               string `json:"role"`
+	MustChangePassword bool   `json:"must_change_password"`
+}
+
+func describeSession(sess auth.Session) userResponse {
+	return userResponse{Username: sess.Username, Role: sess.Role, MustChangePassword: sess.MustChangePassword}
 }
 
 func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
@@ -299,12 +336,8 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	}
 
 	token, sess, err := s.opts.Auth.Login(req.Username, req.Password)
-	var limited *auth.RateLimitError
 	switch {
-	case errors.As(err, &limited):
-		seconds := int(math.Ceil(limited.RetryAfter.Seconds()))
-		w.Header().Set("Retry-After", strconv.Itoa(max(seconds, 1)))
-		s.writeError(w, http.StatusTooManyRequests, "too many attempts")
+	case s.writeLimited(w, err):
 	case errors.Is(err, auth.ErrInvalidCredentials):
 		s.opts.Logger.Warn("failed login", "remote", r.RemoteAddr)
 		s.writeError(w, http.StatusUnauthorized, "invalid credentials")
@@ -313,7 +346,7 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		s.writeError(w, http.StatusInternalServerError, "internal error")
 	default:
 		http.SetCookie(w, sessionCookie(r, token, int(auth.SessionTTL.Seconds())))
-		s.writeJSON(w, http.StatusOK, userResponse{Username: sess.Username, Role: sess.Role})
+		s.writeJSON(w, http.StatusOK, describeSession(sess))
 	}
 }
 
@@ -342,7 +375,7 @@ func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request, token stri
 }
 
 func (s *Server) handleMe(w http.ResponseWriter, _ *http.Request, _ string, sess auth.Session) {
-	s.writeJSON(w, http.StatusOK, userResponse{Username: sess.Username, Role: sess.Role})
+	s.writeJSON(w, http.StatusOK, describeSession(sess))
 }
 
 func (s *Server) handleSnapshot(w http.ResponseWriter, _ *http.Request, _ string, _ auth.Session) {

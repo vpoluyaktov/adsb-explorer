@@ -23,10 +23,6 @@ type decoderResponse struct {
 }
 
 func (s *Server) handleDecoder(w http.ResponseWriter, r *http.Request, _ string, sess auth.Session) {
-	if sess.Role != auth.RoleAdmin {
-		s.writeError(w, http.StatusForbidden, "forbidden")
-		return
-	}
 	var req struct {
 		Action string `json:"action"`
 	}

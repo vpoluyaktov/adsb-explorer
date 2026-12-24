@@ -1,9 +1,10 @@
 <script setup>
 import { ref } from 'vue';
+import { waitText } from '../account.js';
 import { login } from '../api.js';
 
 const emit = defineEmits(['signed-in']);
-const username = ref('admin');
+const username = ref('');
 const password = ref('');
 const error = ref('');
 const busy = ref(false);
@@ -12,11 +13,8 @@ function failureMessage(response) {
   switch (response.status) {
     case 401:
       return 'Invalid username or password.';
-    case 429: {
-      const seconds = Number(response.headers.get('Retry-After'));
-      const wait = seconds > 0 ? `in ${Math.ceil(seconds / 60)} min` : 'later';
-      return `Too many attempts. Try again ${wait}.`;
-    }
+    case 429:
+      return `Too many attempts. Try again ${waitText(Number(response.headers.get('Retry-After')))}.`;
     default:
       return `Login failed (HTTP ${response.status}).`;
   }
@@ -48,7 +46,7 @@ async function submit() {
       <label>
         Username
         <input v-model="username" name="username" autocomplete="username"
-          autocapitalize="none" autocorrect="off" required>
+          autocapitalize="none" autocorrect="off" spellcheck="false" required>
       </label>
       <label>
         Password

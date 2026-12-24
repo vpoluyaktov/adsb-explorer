@@ -48,7 +48,7 @@ func main() {
 
 func run() error {
 	configPath := flag.String("config", config.DefaultPath, "path to the JSON config file")
-	reset := flag.Bool("reset-password", false, "generate a new admin password and exit")
+	reset := flag.Bool("reset-password", false, "give the admin account a new password and exit")
 	healthcheck := flag.Bool("healthcheck", false, "check that the running instance is up and exit")
 	fetchMaps := flag.Bool("fetch-maps", false, "download the FAA airspace maps of the whole country and exit")
 	flag.Parse()
@@ -288,7 +288,7 @@ func checkDataDir(cfg config.Config) error {
 	if err := errors.Join(probe.Close(), os.Remove(probe.Name())); err != nil {
 		return fmt.Errorf("data folder: %w", err)
 	}
-	for _, name := range []string{auth.CredentialsFile, history.FileName} {
+	for _, name := range []string{auth.CredentialsFile, auth.UsersFile, auth.SessionsFile, history.FileName} {
 		f, err := os.OpenFile(filepath.Join(cfg.DataDir, name), os.O_RDWR, 0)
 		if err == nil {
 			err = f.Close()

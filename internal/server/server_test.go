@@ -260,7 +260,7 @@ func TestResponses(t *testing.T) {
 		{"health", e.do("GET", "/healthz", "", nil), `{"status":"ok"}`},
 		{"unauthorized", e.do("GET", "/api/me", "", nil), `{"error":"unauthorized"}`},
 		{"bad cookie", e.do("GET", "/api/me", "", &http.Cookie{Name: server.CookieName, Value: "x"}), `{"error":"unauthorized"}`},
-		{"me", e.do("GET", "/api/me", "", cookie), `{"username":"admin","role":"admin"}`},
+		{"me", e.do("GET", "/api/me", "", cookie), `{"username":"admin","role":"admin","must_change_password":false}`},
 		{"snapshot", e.do("GET", "/api/snapshot", "", cookie),
 			`{"now":"2026-01-01T12:00:00Z","decoder":{"ok":true,"error":"","state":"unknown"},"location":{"lat":10.5,"lon":20.5},"aircraft":[]}`},
 	}
@@ -452,7 +452,7 @@ func TestLoginCookie(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			e := newEnv(t)
 			w := e.do("POST", "/api/login", e.credentials(), nil, tt.modify)
-			if w.Code != 200 || w.Body.String() != `{"username":"admin","role":"admin"}` {
+			if w.Code != 200 || w.Body.String() != `{"username":"admin","role":"admin","must_change_password":false}` {
 				t.Fatalf("%d %s", w.Code, w.Body)
 			}
 			cookies := w.Result().Cookies()

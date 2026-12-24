@@ -1,8 +1,8 @@
 <script setup>
 import {
-  computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, provide, ref, watch,
+  computed, defineAsyncComponent, inject, nextTick, onBeforeUnmount, onMounted, provide, ref, watch,
 } from 'vue';
-import { logout } from '../api.js';
+import { isAdmin } from '../account.js';
 import { useFarthest } from '../composables/useFarthest.js';
 import { useFeed } from '../composables/useFeed.js';
 import { useFlights } from '../composables/useFlights.js';
@@ -22,6 +22,7 @@ import {
 } from '../prefs.js';
 import { parseBound, parseLayers, parseLine } from '../radar/features.js';
 import { clampRange, RANGE } from '../radar/projection.js';
+import AccountMenu from './AccountMenu.vue';
 import AircraftCards from './AircraftCards.vue';
 import AircraftDetails from './AircraftDetails.vue';
 import AircraftTable from './AircraftTable.vue';
@@ -47,6 +48,8 @@ const RawView = defineAsyncComponent(() => import('./RawView.vue'));
 const SWITCH_PX = 70;
 
 const emit = defineEmits(['signed-out']);
+const me = inject('me');
+const admin = computed(() => isAdmin(me.value));
 const { view, trailNotice } = useFeed(() => emit('signed-out'));
 const isPhone = useMediaQuery(PHONE_QUERY);
 // Too short for the raw list and the sheet together.
@@ -59,7 +62,6 @@ const selectedLast = ref();
 const sheetStop = ref('peek');
 const sheetHeight = ref(0);
 const sheetPeek = ref(0);
-const logoutError = ref('');
 const controlError = ref('');
 const historyOpen = ref(false);
 const mode = ref(parseMode(load('mode')));
@@ -98,7 +100,7 @@ const page = computed(() => (flights.past ? `past-${flights.past.id}` : selected
 
 const sort = computed(() => userSort.value || defaultSort(view.value.receiver));
 const sorted = computed(() => sortAircraft(view.value.aircraft, sort.value, view.value.receiver));
-const notice = computed(() => decoderNotice(view.value.decoder));
+const notice = computed(() => decoderNotice(view.value.decoder, admin.value));
 const live = computed(() => view.value.connection === 'live');
 const emergencies = computed(() => view.value.aircraft.filter((item) => item.emergency));
 const current = computed(() => view.value.aircraft.find((item) => item.hex === selectedHex.value));
@@ -228,17 +230,6 @@ function onKeydown(event) {
     && !flights.past && !event.target.closest('dialog')) close();
 }
 
-async function signOut() {
-  logoutError.value = '';
-  try {
-    const response = await logout();
-    if (!response.ok && response.status !== 401) throw new Error(`HTTP ${response.status}`);
-    emit('signed-out');
-  } catch (err) {
-    logoutError.value = `Logout failed: ${err.message}`;
-  }
-}
-
 onMounted(() => document.addEventListener('keydown', onKeydown));
 onBeforeUnmount(() => {
   document.removeEventListener('keydown', onKeydown);
@@ -266,15 +257,14 @@ onBeforeUnmount(() => {
         <span>aircraft</span>
       </button>
       <div class="actions">
-        <DecoderControl :decoder="view.decoder" @failed="controlError = $event"
+        <DecoderControl v-if="admin" :decoder="view.decoder" @failed="controlError = $event"
           @signed-out="emit('signed-out')" />
-        <button type="button" class="bar-button" @click="signOut">Log out</button>
+        <AccountMenu @signed-out="emit('signed-out')" />
       </div>
     </header>
 
     <p v-if="notice" class="strip" :class="notice.tone" role="status">{{ notice.text }}</p>
     <p v-if="controlError" class="strip warn" role="alert">{{ controlError }}</p>
-    <p v-if="logoutError" class="strip warn" role="alert">{{ logoutError }}</p>
     <p v-if="trailNotice" class="strip warn" role="alert">{{ trailNotice }}</p>
     <p v-if="mapError" class="strip warn" role="alert">{{ mapError }}</p>
     <div v-if="emergencies.length" class="emergency-banner" role="alert">
@@ -300,7 +290,7 @@ onBeforeUnmount(() => {
           :inset="isPhone ? sheetHeight : 0" :exaggeration="exaggeration" :tiles="tiles"
           :curtain="curtain"
           @select="select" @failed="failed3d" />
-        <RawView v-if="mode === 'raw'" :view="view" :selected="selectedHex"
+        <RawView v-if="mode === 'raw'" :view="view" :selected="selectedHex" :can-control="admin"
           :inset="(sheetShown ? sheetHeight : 0) + SWITCH_PX" @select="select($event, { raise: false })"
           @signed-out="emit('signed-out')" />
         <RadarView v-if="mode === 'radar'" ref="radar" :view="mapView" :selected="marked"
