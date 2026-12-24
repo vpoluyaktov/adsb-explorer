@@ -31,6 +31,11 @@ func TestMain(m *testing.M) {
 		if decoderExecutable == "" {
 			decoderExecutable = "/nonexistent/decoder"
 		}
+		// Never the real map service either.
+		mapService = os.Getenv(fakeMaps)
+		if mapService == "" {
+			mapService = "http://127.0.0.1:1"
+		}
 		main()
 		os.Exit(0)
 	}

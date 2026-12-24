@@ -16,6 +16,7 @@ import (
 	"syscall"
 	"time"
 
+	"adsb-explorer/internal/airspace"
 	"adsb-explorer/internal/auth"
 	"adsb-explorer/internal/config"
 	"adsb-explorer/internal/decoder"
@@ -30,8 +31,11 @@ import (
 // shutdownTimeout bounds closing connections; the history flush has no limit.
 const shutdownTimeout = 5 * time.Second
 
-// decoderExecutable is replaced in tests, so that they never run a real decoder.
-var decoderExecutable = decoder.DefaultExecutable
+// Replaced in tests, so that they never run a real decoder or download.
+var (
+	decoderExecutable = decoder.DefaultExecutable
+	mapService        = airspace.BaseURL
+)
 
 func main() {
 	if err := run(); err != nil {
@@ -44,6 +48,7 @@ func run() error {
 	configPath := flag.String("config", config.DefaultPath, "path to the JSON config file")
 	reset := flag.Bool("reset-password", false, "generate a new admin password and exit")
 	healthcheck := flag.Bool("healthcheck", false, "check that the running instance is up and exit")
+	fetchMaps := flag.Bool("fetch-maps", false, "download the FAA airspace maps of the whole country and exit")
 	flag.Parse()
 	if flag.NArg() > 0 {
 		return fmt.Errorf("unexpected argument %q", flag.Arg(0))
@@ -72,6 +77,16 @@ func run() error {
 			return fmt.Errorf("reset password: %w", dataDirError(cfg, err))
 		}
 		slog.Info("generated new admin password; restart the service to apply it", "file", path)
+		return nil
+	}
+
+	if *fetchMaps {
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		defer stop()
+		if err := (airspace.Fetcher{BaseURL: mapService}).Fetch(ctx, cfg.DataDir); err != nil {
+			return fmt.Errorf("fetch maps, keeping any earlier file: %w", dataDirError(cfg, err))
+		}
+		slog.Info("maps saved; a running server picks them up by itself", "file", airspace.Path(cfg.DataDir))
 		return nil
 	}
 
@@ -107,6 +122,11 @@ func run() error {
 		Web:            web.FS,
 		Decoder:        monitor,
 		AllowedOrigins: cfg.AllowedOrigins,
+	}
+
+	// The map is cut around the receiver, so it needs the location.
+	if l := cfg.Location; l != nil {
+		options.Airspace = airspace.NewService(cfg.DataDir, l.Lat, l.Lon, nil)
 	}
 
 	lookups := lookup.Options{}

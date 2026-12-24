@@ -1037,6 +1037,236 @@ button.record {
   font-size: 0.95rem;
 }
 
+/* Radar */
+
+/* The surroundings turn dark with the scope. */
+.live.scope {
+  --bg: #000000;
+  --surface: #0e0e10;
+  --raised: #1c1c20;
+  --text: #e6e6e6;
+  --muted: #9a9a9a;
+  --line: #2c2c30;
+  --accent: #b9b9c2;
+  --danger: #ff6b6b;
+  color: var(--text);
+  color-scheme: dark;
+  background: #000;
+}
+
+.live.scope .topbar {
+  background: #0e0e10;
+  border-bottom: 1px solid var(--line);
+}
+
+.radar {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: #000;
+}
+
+.radar canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.radar-probe {
+  position: absolute;
+  visibility: hidden;
+  padding: 0 var(--safe-right) 0 var(--safe-left);
+}
+
+.radar-status,
+.radar-note {
+  position: absolute;
+  font: 11px/1.4 ui-monospace, "SF Mono", Menlo, monospace;
+  color: rgb(140 140 140);
+  pointer-events: none;
+}
+
+.radar-status {
+  top: 30px;
+  left: calc(34px + var(--safe-left));
+  right: calc(70px + var(--safe-right));
+}
+
+.radar-status p {
+  width: fit-content;
+  padding: 1px 4px;
+  background: #000;
+}
+
+.radar-status p span {
+  white-space: nowrap;
+}
+
+.radar-status .radar-filter {
+  padding: 1px 6px;
+  color: #fff;
+  border: 1px solid #fff;
+}
+
+.radar-note {
+  bottom: calc(var(--inset) + 4px);
+  left: calc(8px + var(--safe-left));
+  right: calc(8px + var(--safe-right));
+  text-align: center;
+}
+
+.radar-note .old {
+  color: #ffbf00;
+}
+
+.radar-controls {
+  position: absolute;
+  right: calc(0.6rem + var(--safe-right));
+  bottom: calc(var(--inset) + 1.45rem);
+  left: calc(0.6rem + var(--safe-left));
+  z-index: 1100;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.4rem;
+  pointer-events: none;
+}
+
+.radar-controls > * {
+  pointer-events: auto;
+}
+
+.radar-controls button,
+.radar-bar,
+.radar-menu {
+  color: #ddd;
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.radar-bar {
+  display: flex;
+  gap: 0.3rem;
+}
+
+.radar-bar > button,
+.radar-range {
+  background: #161618;
+  border: 1px solid #3a3a40;
+  border-radius: 12px;
+}
+
+.radar-bar > button {
+  min-width: 3.4rem;
+  padding: 0 0.5rem;
+}
+
+.radar-bar button[aria-expanded="true"],
+.radar-bar button.active {
+  color: #fff;
+  border-color: #fff;
+}
+
+.radar-range {
+  display: flex;
+  align-items: center;
+}
+
+.radar-range button {
+  width: 44px;
+  font-size: 1.3rem;
+  background: transparent;
+}
+
+.radar-range button:disabled {
+  opacity: 0.35;
+}
+
+.radar-range span {
+  min-width: 3.6rem;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.radar-menu {
+  width: min(17rem, 100%);
+  max-height: calc(100dvh - var(--inset) - 14rem);
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 0.4rem;
+  background: #161618;
+  border: 1px solid #3a3a40;
+  border-radius: 14px;
+}
+
+.radar-layers button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 0 0.6rem;
+  background: transparent;
+}
+
+.radar-layers button[aria-checked="false"] {
+  color: #777;
+}
+
+.radar-bounds {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.4rem;
+}
+
+.radar-bounds p {
+  grid-column: 1 / -1;
+}
+
+.radar-bounds input {
+  width: 100%;
+  min-height: 44px;
+  padding: 0 0.6rem;
+  color: #fff;
+  background: #000;
+  border: 1px solid #3a3a40;
+  border-radius: 10px;
+}
+
+/* In the radar the view switch keeps clear of the bar below it. */
+.live.scope .map-controls {
+  bottom: calc(var(--inset) + 4.7rem);
+  pointer-events: none;
+}
+
+@media (min-width: 800px) and (min-height: 500px), (min-width: 800px) and (pointer: fine) {
+  .live.scope .map-controls {
+    bottom: calc(var(--inset) + 1.45rem);
+    left: auto;
+  }
+}
+
+/* A raised sheet leaves no room for the bar, so the view switch takes its place. */
+.live.scope.raised .map-controls {
+  bottom: calc(var(--inset) + 1.45rem);
+}
+
+/* A phone on its side has the bar and the view switch side by side. */
+@media (orientation: landscape) and (max-height: 499.98px) {
+  .live.scope .map-controls {
+    bottom: calc(var(--inset) + 1.45rem);
+    left: auto;
+  }
+}
+
+.mode-switch button.word {
+  font-size: 0.7rem;
+}
+
 /* Past flight */
 
 .past-bar {

@@ -1,6 +1,6 @@
 <script setup>
 import {
-  computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch,
+  computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, provide, ref, watch,
 } from 'vue';
 import { logout } from '../api.js';
 import { useFarthest } from '../composables/useFarthest.js';
@@ -20,6 +20,8 @@ import {
 import {
   load, parseCurtain, parseExaggeration, parseMode, parseTiles, save,
 } from '../prefs.js';
+import { parseBound, parseLayers, parseLine } from '../radar/features.js';
+import { clampRange, RANGE } from '../radar/projection.js';
 import AircraftCards from './AircraftCards.vue';
 import AircraftDetails from './AircraftDetails.vue';
 import AircraftTable from './AircraftTable.vue';
@@ -31,11 +33,15 @@ import Map3D from './Map3D.vue';
 import MapControls from './MapControls.vue';
 import MapView from './MapView.vue';
 import PastFlightBar from './PastFlightBar.vue';
+import RadarControls from './RadarControls.vue';
 import SidePanel from './SidePanel.vue';
 
 // Narrow screens, and phones on their side.
 const PHONE_QUERY = '(max-width: 799.98px), '
   + '(orientation: landscape) and (max-height: 499.98px) and (pointer: coarse)';
+
+// Loaded only when the radar is first opened.
+const RadarView = defineAsyncComponent(() => import('./RadarView.vue'));
 
 const emit = defineEmits(['signed-out']);
 const { view, trailNotice } = useFeed(() => emit('signed-out'));
@@ -57,6 +63,11 @@ const curtain = ref(parseCurtain(load('curtain')));
 const tiles = ref(parseTiles(load('tiles')));
 const map2d = ref();
 const map3d = ref();
+const radar = ref();
+const layers = ref(parseLayers(load('radar.layers')));
+const bounds = ref({ low: parseBound(load('radar.low')), high: parseBound(load('radar.high')) });
+const line = ref(parseLine(load('radar.line')));
+const range = ref(clampRange(Number(load('radar.range')) || RANGE.initial));
 const mapError = ref('');
 // The desktop pane starts open only where it leaves room for the other two.
 const historyExpanded = ref(window.innerHeight >= 900);
@@ -151,7 +162,31 @@ function setTiles(next) {
 }
 
 function resetView() {
-  (mode.value === '3d' ? map3d : map2d).value?.reset();
+  ({ '2d': map2d, '3d': map3d, radar })[mode.value].value?.reset();
+}
+
+function setLayers(next) {
+  layers.value = next;
+  save('radar.layers', JSON.stringify(next));
+}
+
+function setBounds(next) {
+  bounds.value = next;
+  save('radar.low', next.low ?? '');
+  save('radar.high', next.high ?? '');
+}
+
+function setLine(next) {
+  line.value = next;
+  save('radar.line', next);
+}
+
+// What the scope shows, which for a past flight is not the remembered live range.
+const shownRange = ref(range.value);
+
+function setRange(next) {
+  range.value = next;
+  save('radar.range', Math.round(next * 10) / 10);
 }
 
 // Falls back to 2D without forgetting the choice.
@@ -202,7 +237,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="live">
+  <div class="live" :class="{ scope: mode === 'radar', raised: isPhone && sheetStop !== 'peek' }">
     <header class="topbar">
       <img :src="'icon.svg'" alt="" width="32" height="32">
       <h1>ADS-B Explorer</h1>
@@ -245,7 +280,7 @@ onBeforeUnmount(() => {
 
     <main class="stage">
       <div class="map-area">
-        <div class="map2d" :class="{ 'map-hidden': mode === '3d' }">
+        <div class="map2d" :class="{ 'map-hidden': mode !== '2d' }">
           <MapView ref="map2d" :view="mapView" :selected="marked" :flight="flights.drawing" :tiles="tiles"
             :inset="isPhone ? sheetHeight : 0"
             :farthest-nm="farthestNm" :covered="isPhone ? sheetPeek : 0" @select="select" />
@@ -255,6 +290,15 @@ onBeforeUnmount(() => {
           :inset="isPhone ? sheetHeight : 0" :exaggeration="exaggeration" :tiles="tiles"
           :curtain="curtain"
           @select="select" @failed="failed3d" />
+        <RadarView v-if="mode === 'radar'" ref="radar" :view="mapView" :selected="marked"
+          :flight="flights.drawing" :covered="isPhone ? sheetPeek : 0"
+          :inset="isPhone ? sheetHeight : 0" :layers="layers" :filter="bounds" :line="line"
+          :range="range" :phone="isPhone" @update:range="setRange" @shown="shownRange = $event" @select="select"
+          @signed-out="emit('signed-out')" />
+        <RadarControls v-if="mode === 'radar' && !(isPhone && sheetStop !== 'peek')" :range="shownRange"
+          :layers="layers" :filter="bounds" :line="line" :inset="isPhone ? sheetHeight : 0"
+          @zoom="radar?.zoom($event)" @update:layers="setLayers" @update:filter="setBounds"
+          @update:line="setLine" />
         <MapControls :mode="mode" :exaggeration="exaggeration" :curtain="curtain"
           @update:curtain="setCurtain"
           :compact="isPhone && sheetStop !== 'peek'" :phone="isPhone"

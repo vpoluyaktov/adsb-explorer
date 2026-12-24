@@ -439,6 +439,48 @@ Every received aircraft can be found later, with filters and search, and its pas
 - Selecting a flight shows its track on the map in 2D and 3D, with curtain and smoothing like live trails, frames it, marks start and end with times, and shows its details. A clear bar "Past flight, date and time" with **Back to live** makes the mode unmistakable; live aircraft are hidden meanwhile and return afterwards. The live connection stays open, and an emergency banner still appears.
 - "All-time farthest" is a link to its flight when stored.
 
+## Radar screen (owner request, 2026-12-23)
+
+A view-only imitation of the STARS display of US approach controllers, with FAA airspace maps. Third choice next to 2D and 3D: **Radar**. The owner chose true controller colors here, so the one-color-per-aircraft rule does not apply on this screen.
+
+### Map data
+
+- Source: the FAA's public ArcGIS service `https://services6.arcgis.com/ssFJjBXIUyZDrSYZ/arcgis/rest/services/<layer>/FeatureServer/0`, no key. Layers: `Class_Airspace`, `Special_Use_Airspace`, `Boundary_Airspace`, `US_Airport`, `Runways`, `DesignatedPoints`, `NAVAIDSystem`, `ATS_Route`.
+- **Privacy:** requests never contain or reveal the receiver's position. Only the whole country is requested; the area is cut out on the server. Generic User-Agent.
+- `adsb-explorer -fetch-maps` downloads all layers (`outSR=4326`, stable paging by `OBJECTID`, only needed fields, one request at a time, timeouts, retries with backoff, `error` objects in 200 answers are failures), checks each layer's count against `returnCountOnly`, and writes one compressed file `airspace/faa.json.gz` in the data directory atomically. Any failure keeps the old file. Nothing is downloaded automatically, and the running server works offline. It picks up a new file without a restart.
+- Kept: class B, C, D, E surface areas (E2 to E4) and Mode C rings; special use (restricted, prohibited, MOA, warning, alert) and national security areas; center boundaries; airports with IAP or runways of at least 3000 ft; their runways as center lines with both ends; fixes; VOR/VORTAC/TACAN/NDB; airways. Each area keeps name, class/type and floor/ceiling. FAA placeholder values (such as 999999 or -9998) mean unknown and are omitted.
+- As found in the data: class E surface areas are `LOCAL_TYPE` `CLASS_E2` to `CLASS_E4`, Mode C rings `TYPE_CODE` `MODE-C`, center boundaries `ARTCC_L` (the high ones nearly repeat them; no altitudes). Left out: foreign control areas, duplicates of special use areas, heliports, closed airports, DME-only navaids, NRS and CNF fixes. VOR/DME is shown as `VOR`, NDB/DME as `NDB`.
+- `GET /api/airspace` (auth): everything that touches a circle of 150 nm around the receiver, shapes simplified to about 0.02 nm, gzip, `ETag`, `Cache-Control: private, no-cache`; at most about 1 MB compressed. Without a file: `200` with `"available": false`, also without a receiver location.
+- With Docker: `docker compose run --rm adsb-explorer -fetch-maps`.
+
+```json
+{"available": true, "source": "Federal Aviation Administration, Aeronautical Information Services", "fetched_at": 1767268800, "mag_var": 15.2,
+ "areas": [{"kind": "B", "name": "EXAMPLE CLASS B", "floor": 3000, "floor_ref": "MSL", "ceiling": 10000, "ceiling_ref": "MSL", "rings": [[[20.1, 10.2], [20.3, 10.2], [20.3, 10.4], [20.1, 10.2]]]}],
+ "airports": [{"id": "KXXX", "name": "Example", "lat": 10.1, "lon": 20.1, "elev": 433, "major": true, "runways": [{"name": "16L/34R", "ends": [[20.1, 10.1], [20.1, 10.13]]}]}],
+ "fixes": [{"id": "FIXAA", "lat": 10.5, "lon": 20.5}],
+ "navaids": [{"id": "XXX", "type": "VORTAC", "lat": 10.4, "lon": 20.2}],
+ "airways": [{"id": "V23", "low": true, "line": [[20.1, 10.1], [20.4, 10.6]]}]}
+```
+
+- `kind`: `B`, `C`, `D`, `E`, `MODE-C`, `R`, `P`, `MOA`, `W`, `A`, `NSA`, `ARTCC`. Coordinates are `[lon, lat]`, rings closed. `floor` 0 with `floor_ref` `SFC` is the surface; `STD` is a flight level in feet (FL180 is 18000), `UNL` (ceiling only) unlimited; unknown values are omitted. `mag_var` is degrees east positive, from the fix nearest to the receiver that has one; omitted if none. `major`: the airport lies in class B or C surface area or has a runway of at least 7000 ft.
+
+### Display
+
+- Own canvas renderer with an equidistant projection centered on the receiver, true north up. No street map, no tiles: it works offline. Pan and zoom by mouse, wheel, touch and pinch; range (radius shown) 5 to 150 nm; Reset view centers the receiver with a 40 nm range.
+- Colors from DOT/FAA/TC-08/15, table 1: background `0,0,0`; map lines, range rings and compass `140,140,140`, dimmer for less important layers; tags of other aircraft green `0,255,0`; the selected aircraft white; emergencies red `255,0,0`; history trail `30,80,200`, `70,70,170`, `50,50,130`, `40,40,110`, `30,30,90`, newest first; direction line white. Monospace font.
+- Compass around the edge, ticks every 5 degrees, numbers every 10, magnetic when `mag_var` is known; labelled `MAG` or `TRUE`.
+- Targets: a position symbol (`*` with a squawk, `V` for squawk 1200, square for the selected one) and a tag on a leader line. Line 1: callsign, or the hex without one. Line 2: altitude in hundreds of feet, three digits (`112`), then ground speed in tens of knots, two digits (`25`), alternating every 4 s with the aircraft type when known. Unknown altitude `XXX`; on the ground `GND`. Aircraft with squawk 1200 show altitude and speed only, unless selected.
+- Tags are placed in one of eight directions so that they do not cover each other or other targets where possible, and keep their direction as long as it works, so they do not jump. Selected and emergency tags always show.
+- Emergencies: red tag with `EM` (7700), `RF` (7600), `HJ` (7500) on line 1, blinking softly; steady with reduced motion.
+- History: the last five positions about 5 s apart as dots, taken from the received trail, no smoothing and no invented points. The direction line shows the position in 1 minute at the current track and speed; Off, 1 or 2 min.
+- Targets move once per update like a radar, without gliding. Targets without a recent position are dimmed and then removed by the same rules as in 2D.
+- Altitude filter low/high in hundreds of feet hides targets outside it, except selected, emergency and unknown altitude; an active filter is always visible on the screen.
+- Layers, each with a switch: Class B/C/D (on), class E (off), special use (on), airports and runways (on), fixes (off), navaids (on), airways (off), center boundary (off), range rings (on). Floor and ceiling labels of class B/C as `100/30` in hundreds of feet when there is room. Names thinned when zoomed out. Choices are remembered on the device.
+- No conflict or terrain warnings: the receiver does not hear every aircraft, so they would mislead.
+- Always shown, small: `NOT FOR NAVIGATION`, the source, and the age of the map data. Older than 56 days: amber. No data: targets, rings and compass still work, with a short hint.
+- Tap or click selects, the same selection as in 2D and 3D; the details panel stays. A past flight shown in Radar uses the same screen with its track.
+- iPhone: canvas fills the screen above the sheet; controls in one bar at the bottom with range, layers, filter and line; touch targets at least 44 px; safe areas; no page zoom while pinching. The surrounding controls become dark on this screen. Loaded only when opened. Draw on updates and gestures, not continuously.
+
 ## Privacy
 
 Recorded test fixtures have positions shifted by a constant offset that is not recorded anywhere. Synthetic fixtures (emergency squawks, readsb dialect) are named `synthetic_*`. The running app shows only received data.

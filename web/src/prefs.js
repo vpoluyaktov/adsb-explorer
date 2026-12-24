@@ -1,7 +1,9 @@
 // Choices remembered on this device. Storage can be unavailable, for example in private mode.
 export const EXAGGERATION = { min: 1, max: 10, initial: 3 };
 
-export const parseMode = (value) => (value === '3d' ? '3d' : '2d');
+export const MODES = ['2d', '3d', 'radar'];
+
+export const parseMode = (value) => (MODES.includes(value) ? value : '2d');
 
 // The street map is shown unless it was switched off.
 export const parseTiles = (value) => value !== 'off';

@@ -1,5 +1,7 @@
 <script setup>
-import { CURTAINS, EXAGGERATION } from '../prefs.js';
+import { CURTAINS, EXAGGERATION, MODES } from '../prefs.js';
+
+const MODE_NAMES = { '2d': '2D', '3d': '3D', radar: 'Radar' };
 
 defineProps({
   mode: { type: String, required: true },
@@ -43,14 +45,14 @@ defineEmits(['update:mode', 'update:exaggeration', 'update:tiles', 'update:curta
       </div>
       <div class="button-row">
         <button type="button" class="map-button" @click="$emit('reset')">Reset view</button>
-        <button type="button" class="map-button" :aria-pressed="tiles" aria-label="Street map"
+        <button v-if="mode !== 'radar'" type="button" class="map-button" :aria-pressed="tiles" aria-label="Street map"
           @click="$emit('update:tiles', !tiles)">
           Map
         </button>
         <div class="mode-switch" role="group" aria-label="Map mode">
-          <button v-for="name in ['2d', '3d']" :key="name" type="button"
+          <button v-for="name in MODES" :key="name" type="button" :class="{ word: name === 'radar' }"
             :aria-pressed="mode === name" @click="$emit('update:mode', name)">
-            {{ name.toUpperCase() }}
+            {{ MODE_NAMES[name] }}
           </button>
         </div>
       </div>

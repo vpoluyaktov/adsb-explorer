@@ -72,6 +72,27 @@ The decoder stays stopped when you restart or update the app or run the installe
 
 You may have to log in again when you first open it from the icon. It still needs to reach the server, so away from your network it works only through a VPN or proxy.
 
+### Radar screen maps
+
+The **Radar** view imitates a US approach controller's display. Its maps show airspace classes, special use areas, center boundaries, airports and runways, fixes, navaids and airways, from the Federal Aviation Administration, Aeronautical Information Services. **Not for navigation.**
+
+The maps are not included and are never downloaded automatically. Set your [location](#add-your-location) (with Docker, `LOCATION_LAT` and `LOCATION_LON` in `.env`), then download them:
+
+```sh
+# Docker Compose
+docker compose run --rm adsb-explorer -fetch-maps
+
+# systemd installation
+sudo -u adsb-explorer env -C /var/lib/adsb-explorer /var/lib/adsb-explorer-app/adsb-explorer \
+  -config /var/lib/adsb-explorer-app/config.json -fetch-maps
+```
+
+The download takes a minute or a few and saves about 2 MB in `airspace/faa.json.gz` in the data folder. A running app uses the new file without a restart, and then works offline. If a download fails, the earlier file stays.
+
+The FAA publishes new data every 56 days, so run the command again about that often. The screen shows the age of the maps and marks it amber when they are older.
+
+The download is always of the whole country, so your position is not sent to the FAA. The app cuts out the area within 150 nm of the receiver itself. Without a location there are no maps.
+
 ## Hardware setup
 
 You need an RTL2832U-based dongle, a 1090 MHz antenna, and Ubuntu or Debian. Developed on Ubuntu 24.04 amd64.
