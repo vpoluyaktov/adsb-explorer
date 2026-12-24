@@ -87,7 +87,7 @@ func TestHistoryAPI(t *testing.T) {
 		t.Errorf("anonymous = %d", code)
 	}
 	w := e.do("GET", "/api/history", "", cookie)
-	if w.Code != 200 || w.Body.String() != `{"farthest":null,"today":{"day":"2026-01-01","aircraft":0},"days":[]}` {
+	if w.Code != 200 || w.Body.String() != `{"farthest":null,"today":{"day":"2026-01-01","aircraft":0},"days":[],"recording":false}` {
 		t.Errorf("%d %s", w.Code, w.Body)
 	}
 	if code := e.do("POST", "/api/history", "", cookie).Code; code != 405 {

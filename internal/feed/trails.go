@@ -1,6 +1,7 @@
 package feed
 
 import (
+	"cmp"
 	"slices"
 	"time"
 
@@ -35,6 +36,22 @@ func (f *Feed) Trails() map[string][]Point {
 		out[hex] = slices.Clone(points)
 	}
 	return out
+}
+
+// RestoreTrails puts back trails recorded before a restart. Call it before the
+// first Poll. The usual age and length limits apply.
+func (f *Feed) RestoreTrails(trails map[string][]Point) {
+	f.mu.Lock()
+	for hex, points := range trails {
+		points = slices.Clone(points)
+		slices.SortStableFunc(points, func(a, b Point) int { return cmp.Compare(a.T, b.T) })
+		if len(points) > TrailMaxPoints {
+			points = points[len(points)-TrailMaxPoints:]
+		}
+		f.trails[hex] = points
+	}
+	f.mu.Unlock()
+	f.pruneTrails(f.clock())
 }
 
 // extendTrails adds a point for every aircraft whose position changed.

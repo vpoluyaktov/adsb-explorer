@@ -25,7 +25,8 @@ import (
 	"adsb-explorer/web"
 )
 
-const shutdownTimeout = 10 * time.Second
+// shutdownTimeout leaves room for the history flush within Docker's 10s.
+const shutdownTimeout = 5 * time.Second
 
 func main() {
 	if err := run(); err != nil {
@@ -85,12 +86,23 @@ func run() error {
 		lookups.Provider = lookup.NewClient("", nil)
 	}
 	// A broken database must not stop live data.
-	store, err := history.Open(ctx, filepath.Join(cfg.DataDir, history.FileName), history.Options{Location: cfg.Location})
+	flushHistory := func() {}
+	store, err := history.Open(ctx, filepath.Join(cfg.DataDir, history.FileName), history.Options{
+		Location:    cfg.Location,
+		HistoryDays: cfg.HistoryDays,
+		StatsDays:   cfg.StatsDays,
+	})
 	if err != nil {
 		slog.Error("history disabled", "error", err)
 	} else {
 		options.History = store
 		lookups.Cache = store
+		// Before serving and polling, so the first snapshot already has them.
+		trails, err := store.RecentTrails(ctx, time.Now().Add(-feed.TrailMaxAge))
+		if err != nil {
+			slog.Error("live trails not restored", "error", err)
+		}
+		aircraftFeed.RestoreTrails(trails)
 		updates, unsubscribe := aircraftFeed.Subscribe()
 		recordCtx, stopRecording := context.WithCancel(ctx)
 		recorded := make(chan struct{})
@@ -98,6 +110,21 @@ func run() error {
 			defer close(recorded)
 			store.Run(recordCtx, updates)
 		}()
+		// Stopping flushes first: the rest of a shutdown must not cost data if
+		// the service manager runs out of patience.
+		flushHistory = func() {
+			stopRecording()
+			<-recorded
+			start := time.Now()
+			if err := store.Flush(context.Background()); err != nil {
+				slog.Error("flush history", "error", err)
+				return
+			}
+			// While paused nothing is written; Close reports what is lost.
+			if store.Recording() {
+				slog.Info("history flushed", "took", time.Since(start).Round(time.Millisecond))
+			}
+		}
 		defer func() {
 			stopRecording()
 			<-recorded
@@ -138,10 +165,20 @@ func run() error {
 	}
 
 	slog.Info("shutting down")
+	flushHistory()
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
 	defer cancel()
-	handler.Close()
+	// Closing WebSockets waits for the clients, so bound it as well.
+	socketsClosed := make(chan struct{})
+	go func() {
+		defer close(socketsClosed)
+		handler.Close()
+	}()
 	err = httpServer.Shutdown(shutdownCtx)
+	select {
+	case <-socketsClosed:
+	case <-shutdownCtx.Done():
+	}
 	if serr := <-serveErr; !errors.Is(serr, http.ErrServerClosed) {
 		err = errors.Join(err, serr)
 	}

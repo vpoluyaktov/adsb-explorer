@@ -45,6 +45,10 @@ type Config struct {
 	AllowedOrigins []string  `json:"allowed_origins"`
 	// Lookups enables adsbdb lookups.
 	Lookups bool `json:"lookups"`
+	// HistoryDays is how long flights and tracks are kept; 0 keeps everything.
+	HistoryDays int `json:"history_days"`
+	// StatsDays is how long daily statistics are kept; 0 keeps everything.
+	StatsDays int `json:"stats_days"`
 }
 
 // Default returns the configuration used for omitted fields.
@@ -55,6 +59,8 @@ func Default() Config {
 		DataDir:        "data",
 		AllowedOrigins: []string{},
 		Lookups:        true,
+		HistoryDays:    30,
+		StatsDays:      365,
 	}
 }
 
@@ -96,6 +102,9 @@ func decodeStrict(data []byte, v any) error {
 func (c Config) validate() error {
 	if c.Listen == "" || c.AircraftJSON == "" || c.DataDir == "" {
 		return errors.New("listen, aircraft_json and data_dir must not be empty")
+	}
+	if c.HistoryDays < 0 || c.StatsDays < 0 {
+		return errors.New("history_days and stats_days must not be negative")
 	}
 	if l := c.Location; l != nil {
 		if l.Lat < -90 || l.Lat > 90 {

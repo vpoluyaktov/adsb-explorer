@@ -25,6 +25,8 @@ func TestDefaults(t *testing.T) {
 		DataDir:        "data",
 		AllowedOrigins: []string{},
 		Lookups:        true,
+		HistoryDays:    30,
+		StatsDays:      365,
 	}
 	missing := filepath.Join(t.TempDir(), "config.json")
 	got, err := config.Load(missing, false)
@@ -76,6 +78,26 @@ func TestLookupsSwitch(t *testing.T) {
 	}
 	if _, err := load(t, `{"lookups":"no"}`); err == nil {
 		t.Error("want error for a non-boolean")
+	}
+}
+
+func TestRetentionDays(t *testing.T) {
+	for in, want := range map[string][2]int{
+		"{}":                                  {30, 365},
+		`{"history_days":0,"stats_days":0}`:   {0, 0},
+		`{"history_days":400,"stats_days":7}`: {400, 7},
+	} {
+		got, err := load(t, in)
+		if err != nil || got.HistoryDays != want[0] || got.StatsDays != want[1] {
+			t.Errorf("%s: %d %d, %v", in, got.HistoryDays, got.StatsDays, err)
+		}
+	}
+	for _, key := range []string{"history_days", "stats_days"} {
+		for _, value := range []string{"-1", "1.5", `"30"`} {
+			if _, err := load(t, `{"`+key+`":`+value+`}`); err == nil {
+				t.Errorf("%s %s: want error", key, value)
+			}
+		}
 	}
 }
 

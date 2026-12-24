@@ -26,6 +26,19 @@ var (
 	home = &config.Location{Lat: 0, Lon: 0} // synthetic
 )
 
+// diskDir is the temporary directory on disk, for the cases about durability.
+var diskDir = os.TempDir()
+
+// Databases live in memory where possible: every commit syncs, which is slow.
+func TestMain(m *testing.M) {
+	if info, err := os.Stat("/dev/shm"); err == nil && info.IsDir() {
+		if err := os.Setenv("TMPDIR", "/dev/shm"); err != nil {
+			panic(err)
+		}
+	}
+	os.Exit(m.Run())
+}
+
 type rig struct {
 	t    *testing.T
 	path string
@@ -92,13 +105,15 @@ func asJSON(t *testing.T, v any) string {
 }
 
 func TestEmptyReport(t *testing.T) {
-	want := `{"farthest":null,"today":{"day":"2026-01-01","aircraft":0},"days":[]}`
+	t.Parallel()
+	want := `{"farthest":null,"today":{"day":"2026-01-01","aircraft":0},"days":[],"recording":true}`
 	if got := asJSON(t, open(t).report()); got != want {
 		t.Errorf("got %s", got)
 	}
 }
 
 func TestReportShape(t *testing.T) {
+	t.Parallel()
 	r := open(t)
 	a := north("abc123", 142.3)
 	alt, age := 35000.0, 4.0
@@ -106,13 +121,14 @@ func TestReportShape(t *testing.T) {
 	r.record(a, aircraft.Aircraft{Hex: "def456"})
 	want := `{"farthest":{"hex":"abc123","flight":"TEST123","nm":142.3,"time":"2026-01-01T11:59:56Z","altitude":35000},` +
 		`"today":{"day":"2026-01-01","aircraft":2,"farthest_nm":142.3},` +
-		`"days":[{"day":"2026-01-01","aircraft":2,"farthest_nm":142.3}]}`
+		`"days":[{"day":"2026-01-01","aircraft":2,"farthest_nm":142.3}],"recording":true}`
 	if got := asJSON(t, r.report()); got != want {
 		t.Errorf("got  %s\nwant %s", got, want)
 	}
 }
 
 func TestFarthestRules(t *testing.T) {
+	t.Parallel()
 	age := func(a aircraft.Aircraft, s float64) aircraft.Aircraft { a.SeenPos = &s; return a }
 	noAge := north("a1", 50)
 	noAge.SeenPos = nil
@@ -150,6 +166,7 @@ func TestFarthestRules(t *testing.T) {
 }
 
 func TestNoLocationNoDistance(t *testing.T) {
+	t.Parallel()
 	r := open(t, func(o *history.Options) { o.Location = nil })
 	r.record(north("a1", 50))
 	if report := r.report(); report.Farthest != nil || report.Today.Aircraft != 1 {
@@ -158,6 +175,7 @@ func TestNoLocationNoDistance(t *testing.T) {
 }
 
 func TestDistinctCountAndMaximum(t *testing.T) {
+	t.Parallel()
 	r := open(t)
 	r.record(north("a1", 50), north("b2", 20))
 	r.record(north("a1", 40))
@@ -174,6 +192,7 @@ func TestDistinctCountAndMaximum(t *testing.T) {
 }
 
 func TestIgnoredSnapshots(t *testing.T) {
+	t.Parallel()
 	r := open(t)
 	down := snapshot(t0, north("a1", 50))
 	down.Decoder.OK = false
@@ -188,6 +207,7 @@ func TestIgnoredSnapshots(t *testing.T) {
 }
 
 func TestDayRolloverUsesLocalTime(t *testing.T) {
+	t.Parallel()
 	zone := time.FixedZone("test", -5*3600)
 	r := open(t, func(o *history.Options) { o.TimeZone = zone })
 	r.now = time.Date(2026, 1, 2, 4, 59, 59, 0, time.UTC) // still 1 January locally
@@ -211,6 +231,7 @@ func TestDayRolloverUsesLocalTime(t *testing.T) {
 }
 
 func TestLastThirtyDaysWithDataAndAllTimeFarthest(t *testing.T) {
+	t.Parallel()
 	r := open(t)
 	for i := range 35 {
 		nm := 10.0
@@ -231,7 +252,22 @@ func TestLastThirtyDaysWithDataAndAllTimeFarthest(t *testing.T) {
 }
 
 func TestPersistenceAndPermissions(t *testing.T) {
+	t.Parallel()
 	r := open(t)
+	dir, err := os.MkdirTemp(diskDir, "history")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := os.RemoveAll(dir); err != nil {
+			t.Error(err)
+		}
+	})
+	if err := r.s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	r.path = filepath.Join(dir, history.FileName)
+	r.reopen()
 	r.record(north("a1", 100), north("b2", 10))
 	if err := r.s.Close(); err != nil {
 		t.Fatal(err)
@@ -274,8 +310,9 @@ func raw(t *testing.T, path, query string) int {
 }
 
 func TestSchemaVersion(t *testing.T) {
+	t.Parallel()
 	r := open(t)
-	if got := raw(t, r.path, "SELECT user_version FROM pragma_user_version"); got != 1 {
+	if got := raw(t, r.path, "SELECT user_version FROM pragma_user_version"); got != 2 {
 		t.Errorf("user_version = %d", got)
 	}
 	raw(t, r.path, "PRAGMA user_version = 99")
@@ -285,6 +322,7 @@ func TestSchemaVersion(t *testing.T) {
 }
 
 func TestUnusableDatabase(t *testing.T) {
+	t.Parallel()
 	garbage := filepath.Join(t.TempDir(), "garbage.db")
 	if err := os.WriteFile(garbage, []byte(strings.Repeat("not a database ", 100)), 0o600); err != nil {
 		t.Fatal(err)
@@ -297,11 +335,17 @@ func TestUnusableDatabase(t *testing.T) {
 }
 
 func TestNothingIsWrittenWithoutChange(t *testing.T) {
+	t.Parallel()
 	r := open(t)
 	r.record(north("a1", 100))
-	raw(t, r.path, "CREATE TRIGGER no_insert BEFORE INSERT ON seen BEGIN SELECT RAISE(ABORT, 'write'); END")
-	raw(t, r.path, "CREATE TRIGGER no_days BEFORE INSERT ON days BEGIN SELECT RAISE(ABORT, 'write'); END")
+	r.flush()
+	for _, table := range []string{"seen", "days", "record"} {
+		for _, op := range []string{"INSERT", "UPDATE"} {
+			raw(t, r.path, "CREATE TRIGGER no_"+op+table+" BEFORE "+op+" ON "+table+" BEGIN SELECT RAISE(ABORT, 'write'); END")
+		}
+	}
 	r.record(north("a1", 90))
+	r.flush()
 }
 
 type syncBuffer struct {
@@ -324,23 +368,37 @@ func (s *syncBuffer) String() string {
 // A failing database is logged once, recording resumes, and nothing is lost
 // from the day's count.
 func TestRunSurvivesDatabaseFailure(t *testing.T) {
+	t.Parallel()
 	logs := &syncBuffer{}
-	r := open(t, func(o *history.Options) { o.Logger = slog.New(slog.NewTextHandler(logs, nil)) })
+	var mu sync.Mutex
+	now := t0
+	r := open(t, func(o *history.Options) {
+		o.Logger = slog.New(slog.NewTextHandler(logs, nil))
+		o.Clock = func() time.Time { mu.Lock(); defer mu.Unlock(); return now }
+	})
 	raw(t, r.path, "CREATE TRIGGER broken BEFORE INSERT ON seen BEGIN SELECT RAISE(ABORT, 'disk full'); END")
 
 	updates := make(chan feed.Snapshot)
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	go func() { defer close(done); r.s.Run(ctx, updates) }()
-	// The second send returns only after the first was handled.
-	send := func(hex string) {
-		for range 2 {
-			select {
-			case updates <- snapshot(t0, north(hex, 1)):
-			case <-time.After(10 * time.Second):
-				t.Fatal("Run stopped consuming")
-			}
+	put := func(snap feed.Snapshot) {
+		select {
+		case updates <- snap:
+		case <-time.After(10 * time.Second):
+			t.Error("Run stopped consuming")
 		}
+	}
+	// Each send is a minute later, so it is due for writing. The channel is
+	// unbuffered: the second snapshot is taken only once Run is done with the
+	// first. It comes from a decoder that is down, so handling it does nothing
+	// and may overlap with what follows.
+	send := func(hex string) {
+		mu.Lock()
+		now = now.Add(history.FlushInterval)
+		mu.Unlock()
+		put(snapshot(t0, north(hex, 1)))
+		put(feed.Snapshot{})
 	}
 	send("a1")
 	send("b2")
@@ -349,22 +407,24 @@ func TestRunSurvivesDatabaseFailure(t *testing.T) {
 	}
 	raw(t, r.path, "DROP TRIGGER broken")
 	send("a1")
+	cancel()
+	<-done
 	if !strings.Contains(logs.String(), "recording again") {
 		t.Errorf("recovery not logged:\n%s", logs)
 	}
-	cancel()
-	<-done
-	if got := r.report().Today.Aircraft; got != 1 {
-		t.Errorf("aircraft = %d", got)
+	if got := raw(t, r.path, "SELECT COUNT(*) FROM seen"); got != 2 {
+		t.Errorf("%d aircraft written, want 2", got)
 	}
 }
 
 func TestClosedDatabaseReturnsErrors(t *testing.T) {
+	t.Parallel()
 	r := open(t)
 	if err := r.s.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if err := r.s.Record(context.Background(), snapshot(t0, north("a1", 1))); err == nil {
+	r.now = r.now.Add(history.FlushInterval)
+	if err := r.s.Record(context.Background(), snapshot(r.now, north("a1", 1))); err == nil {
 		t.Error("Record: want error")
 	}
 	if _, err := r.s.Report(context.Background()); err == nil {
@@ -373,6 +433,7 @@ func TestClosedDatabaseReturnsErrors(t *testing.T) {
 }
 
 func TestAircraftCache(t *testing.T) {
+	t.Parallel()
 	r := open(t)
 	ctx := context.Background()
 	if _, _, found, err := r.s.LoadAircraft(ctx, "abc123"); found || err != nil {
@@ -402,6 +463,7 @@ func (upstream) Route(context.Context, string) (lookup.Route, error) {
 
 // adsbdb's terms forbid copying routes into another database.
 func TestRoutesNeverReachTheDatabase(t *testing.T) {
+	t.Parallel()
 	r := open(t)
 	s := lookup.NewService(lookup.Options{Provider: upstream{}, Cache: r.s, Wait: func(context.Context, time.Duration) error { return nil }})
 	if got := s.Lookup(context.Background(), "abc123", "TEST123"); got.Route.Status != lookup.StatusOK {

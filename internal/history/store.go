@@ -21,31 +21,6 @@ import (
 // FileName is the database file inside the data directory.
 const FileName = "history.db"
 
-const schemaVersion = 1
-
-const schema = `
-CREATE TABLE seen (
-	day TEXT NOT NULL,
-	hex TEXT NOT NULL,
-	PRIMARY KEY (day, hex)
-) WITHOUT ROWID;
-CREATE TABLE days (
-	day TEXT PRIMARY KEY,
-	aircraft INTEGER NOT NULL,
-	far_hex TEXT,
-	far_flight TEXT,
-	far_nm REAL,
-	far_time INTEGER,
-	far_altitude REAL
-);
-CREATE TABLE aircraft_cache (
-	hex TEXT PRIMARY KEY,
-	data BLOB NOT NULL,
-	fetched INTEGER NOT NULL
-);
-PRAGMA user_version = 1;
-`
-
 // Options configures a Store. All fields are optional.
 type Options struct {
 	// Location is the receiver position; without it no distances are recorded.
@@ -54,6 +29,12 @@ type Options struct {
 	// TimeZone defines calendar days; nil means local time.
 	TimeZone *time.Location
 	Logger   *slog.Logger
+	// HistoryDays is how long flights are kept; 0 keeps them all.
+	HistoryDays int
+	// StatsDays is how long daily statistics are kept; 0 keeps them all.
+	StatsDays int
+	// FreeSpace returns the free bytes for the database; nil asks the system.
+	FreeSpace func() (uint64, error)
 }
 
 // Store is the history database.
@@ -61,12 +42,22 @@ type Store struct {
 	db   *sql.DB
 	opts Options
 
-	// mu guards the in-memory view of the current day.
-	mu      sync.Mutex
-	day     string
-	seen    map[string]bool
-	best    float64
-	failing bool
+	// mu guards the in-memory view of the current day and of the flights.
+	mu            sync.Mutex
+	day           string
+	seen          map[string]bool
+	best          float64
+	record        *contact
+	recordDirty   bool
+	pendingDays   map[string]*pendingDay
+	active        map[string]*flightState
+	finished      []*flightState
+	pendingPoints int
+	lastFlush     time.Time
+	lastPrune     time.Time
+
+	statusMu sync.Mutex
+	status   status
 }
 
 // Open opens or creates the database at path with mode 0600.
@@ -80,6 +71,9 @@ func Open(ctx context.Context, path string, opts Options) (*Store, error) {
 	if opts.Logger == nil {
 		opts.Logger = slog.Default()
 	}
+	if opts.FreeSpace == nil {
+		opts.FreeSpace = freeSpace(path)
+	}
 	if err := createPrivate(path); err != nil {
 		return nil, err
 	}
@@ -92,10 +86,15 @@ func Open(ctx context.Context, path string, opts Options) (*Store, error) {
 		return nil, fmt.Errorf("open history: %w", err)
 	}
 	db.SetMaxOpenConns(1)
-	if err := migrate(ctx, db); err != nil {
+	s := &Store{db: db, opts: opts, active: make(map[string]*flightState),
+		pendingDays: make(map[string]*pendingDay), lastFlush: opts.Clock()}
+	if err := s.migrate(ctx); err != nil {
 		return nil, errors.Join(fmt.Errorf("open history: %w", err), db.Close())
 	}
-	return &Store{db: db, opts: opts}, nil
+	if err := errors.Join(s.loadOpenFlights(ctx), s.loadRecord(ctx)); err != nil {
+		return nil, errors.Join(fmt.Errorf("open history: %w", err), db.Close())
+	}
+	return s, nil
 }
 
 func createPrivate(path string) error {
@@ -109,24 +108,6 @@ func createPrivate(path string) error {
 	return nil
 }
 
-func migrate(ctx context.Context, db *sql.DB) (err error) {
-	var version int
-	if err := db.QueryRowContext(ctx, "PRAGMA user_version").Scan(&version); err != nil {
-		return fmt.Errorf("read schema version: %w", err)
-	}
-	switch version {
-	case schemaVersion:
-		return nil
-	case 0:
-		return inTx(ctx, db, func(tx *sql.Tx) error {
-			_, err := tx.ExecContext(ctx, schema)
-			return err
-		})
-	default:
-		return fmt.Errorf("unsupported schema version %d", version)
-	}
-}
-
 func inTx(ctx context.Context, db *sql.DB, fn func(*sql.Tx) error) error {
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
@@ -138,8 +119,21 @@ func inTx(ctx context.Context, db *sql.DB, fn func(*sql.Tx) error) error {
 	return tx.Commit()
 }
 
-// Close closes the database.
-func (s *Store) Close() error { return s.db.Close() }
+// Close writes what is still in memory and closes the database. It returns an
+// error if data had to be dropped, for example during a low space pause.
+func (s *Store) Close() error {
+	err := s.Flush(context.Background())
+
+	s.mu.Lock()
+	flights, points, days := s.unwritten()
+	record := s.recordDirty
+	s.mu.Unlock()
+	if flights > 0 || days > 0 || record {
+		err = errors.Join(err, fmt.Errorf("history dropped unwritten data: %d flights, %d track points, %d days, new record: %t",
+			flights, points, days, record))
+	}
+	return errors.Join(err, s.db.Close())
+}
 
 // LoadAircraft returns a cached lookup.
 func (s *Store) LoadAircraft(ctx context.Context, hex string) ([]byte, time.Time, bool, error) {
@@ -160,9 +154,13 @@ func (s *Store) SaveAircraft(ctx context.Context, hex string, data []byte, fetch
 	if data == nil {
 		data = []byte{}
 	}
-	_, err := s.db.ExecContext(ctx, `INSERT INTO aircraft_cache (hex, data, fetched) VALUES (?, ?, ?)
-		ON CONFLICT (hex) DO UPDATE SET data = excluded.data, fetched = excluded.fetched`,
-		hex, data, fetched.Unix())
+	key, err := registrationKey(data)
+	if err != nil {
+		return fmt.Errorf("save aircraft %s: %w", hex, err)
+	}
+	_, err = s.db.ExecContext(ctx, `INSERT INTO aircraft_cache (hex, data, fetched, reg_key) VALUES (?, ?, ?, ?)
+		ON CONFLICT (hex) DO UPDATE SET data = excluded.data, fetched = excluded.fetched, reg_key = excluded.reg_key`,
+		hex, data, fetched.Unix(), key)
 	if err != nil {
 		return fmt.Errorf("save aircraft %s: %w", hex, err)
 	}

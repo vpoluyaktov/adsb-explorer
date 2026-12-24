@@ -213,3 +213,40 @@ func TestLostAndReturnedAircraftKeepsItsTrail(t *testing.T) {
 		t.Errorf("after return: %v", got)
 	}
 }
+
+func TestRestoredTrailsContinue(t *testing.T) {
+	r := newRig(t)
+	now := t0.Unix()
+	saved := map[string][]feed.Point{
+		"a1":  {{T: now - 30, Lat: 2, Lon: 2}, {T: now - 60, Lat: 1, Lon: 1}},
+		"old": {{T: now - 601, Lat: 9, Lon: 9}},
+	}
+	r.feed.RestoreTrails(saved)
+	got := r.feed.Trails()
+	if len(got) != 1 || len(got["a1"]) != 2 || got["a1"][0].Lat != 1 {
+		t.Fatalf("restored %v", got)
+	}
+	r.poll(time.Second, at("a1", 2, 2)) // the last restored position again
+	if got := r.feed.Trails()["a1"]; len(got) != 2 {
+		t.Errorf("duplicated: %v", got)
+	}
+	r.poll(0, at("a1", 3, 3))
+	if got := r.feed.Trails()["a1"]; len(got) != 3 || got[2].Lat != 3 {
+		t.Errorf("not joined: %v", got)
+	}
+	if saved["a1"][0].Lat != 2 {
+		t.Error("the caller's slice was reordered")
+	}
+}
+
+func TestRestoredTrailsKeepTheLimit(t *testing.T) {
+	r := newRig(t)
+	points := make([]feed.Point, feed.TrailMaxPoints+5)
+	for i := range points {
+		points[i] = feed.Point{T: t0.Unix(), Lat: float64(i), Lon: 1}
+	}
+	r.feed.RestoreTrails(map[string][]feed.Point{"a1": points})
+	if got := r.feed.Trails()["a1"]; len(got) != feed.TrailMaxPoints || got[0].Lat != 5 {
+		t.Errorf("%d points, first %v", len(got), got[0].Lat)
+	}
+}

@@ -25,7 +25,7 @@ CI already cross-compiles for arm64 and armv7, but nothing has been tested on a 
 
 - **Icons** point in the direction of travel. An aircraft that has not reported a track gets a neutral dot.
 - **Colors** tell aircraft apart and mean nothing else. An aircraft's icon, trail, list entry and details share one color. Red is only for emergencies. With many aircraft, colors can repeat, and a color may change when you reload the page.
-- **Trails** show where each aircraft has been in the last 10 minutes. A trail disappears when its aircraft is lost. If the aircraft comes back within 10 minutes, the old trail returns and is joined to the new part. Trails are kept in memory only, so restarting the service clears them.
+- **Trails** show where each aircraft has been in the last 10 minutes. A trail disappears when its aircraft is lost. If the aircraft comes back within 10 minutes, the old trail returns and is joined to the new part. After a restart of the app, the trails of the last 10 minutes come back.
 - **Signal gaps:** where no positions were received for more than about 5 seconds, the trail is drawn as a smooth curve, or as a straight line if no curve fits. That part is an estimate, not a received path.
 - **Labels** next to each aircraft show its callsign, or hex address if it has none, and its altitude, in 2D and 3D. Click or tap one to select the aircraft. Where labels would overlap, some are hidden; the selected aircraft and emergencies always keep theirs. With a mouse in 2D, point at an aircraft to see a hidden label.
 - **Range rings** at 5, 10, 25, 50, 100 and 150 nautical miles, and a marker for the receiver, appear once you [add your location](#add-your-location). So do distances and bearings.
@@ -136,7 +136,7 @@ After the first install, deploying new code needs no `sudo`:
 make build && systemctl restart adsb-explorer
 ```
 
-For a config change, the restart alone is enough. A restart logs everyone out and clears the trails. Reload the page in your browser afterwards.
+For a config change, the restart alone is enough. A restart logs everyone out. Trails of the last 10 minutes come back. Reload the page in your browser afterwards.
 
 Run `sudo ./deploy/install.sh` again only if you move the repository folder or a file in `deploy/` changes. It keeps your config and password.
 
@@ -199,7 +199,17 @@ Live aircraft, trails, range rings, the list and history keep working. The map b
 
 ## History data
 
-History is in `/var/lib/adsb-explorer/history.db`, an SQLite file in `data_dir`. For each day, in the server's time zone, it holds which aircraft were received and the farthest contact. All days are kept. A contact counts as farthest only if its position is recent and within 300 nautical miles, because larger distances are almost always decoding errors.
+History is in `/var/lib/adsb-explorer/history.db`, an SQLite file in `data_dir`. It holds:
+
+- **Flights,** kept for 30 days (`history_days`): each aircraft received, with times, callsign, altitudes, distances, any emergency squawk, and its track. After more than 30 minutes of silence, a new flight starts. An aircraft with fewer than 3 messages is not recorded.
+- **Daily statistics,** kept for 365 days (`stats_days`): the number of different aircraft and the farthest contact of each day, in the server's time zone.
+- **The all-time farthest contact,** kept for good.
+
+Flights and their tracks are only being recorded for now. Searching them and showing past tracks on the map are not available yet.
+
+A contact counts as farthest only if its position is recent and within 300 nautical miles, because larger distances are almost always decoding errors.
+
+The app writes once a minute and when it stops, so a crash or power cut loses about the last minute. Expect the file to grow by roughly 1 to 2 MB per day until old flights start to be deleted. Below 200 MB of free disk space, recording pauses, and it resumes by itself when there is space again.
 
 If the file cannot be opened or written, the reason is in the log and the live map keeps working.
 
@@ -232,6 +242,8 @@ Edit `config.json` in the repository folder, then run `systemctl restart adsb-ex
 | `data_dir` | `data` (the installer sets `/var/lib/adsb-explorer`) | Password hash and `history.db`. The service can write only under `/var/lib/adsb-explorer`, and a relative path is taken from there |
 | `location` | not set | Receiver position: centers the map, and enables range rings, distances, bearings and the farthest contact in the history |
 | `lookups` | `true` | Look up aircraft and routes online with adsbdb. See [Lookups and privacy](#lookups-and-privacy) |
+| `history_days` | `30` | Days to keep flights and their tracks; `0` keeps everything. Lowering it deletes older flights |
+| `stats_days` | `365` | Days to keep daily statistics; `0` keeps everything. Lowering it deletes older days |
 | `allowed_origins` | `[]` | Extra origins allowed to open the WebSocket, for unusual proxy setups |
 
 ### Add your location

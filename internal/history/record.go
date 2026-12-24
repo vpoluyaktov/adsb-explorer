@@ -23,33 +23,19 @@ const (
 	dayLayout     = "2006-01-02"
 )
 
-// Run records snapshots until ctx is cancelled. Failures are logged once until
-// recording works again.
+// Run records snapshots until ctx is cancelled. Close writes what is left.
 func (s *Store) Run(ctx context.Context, updates <-chan feed.Snapshot) {
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case snap := <-updates:
-			err := s.Record(ctx, snap)
-			if ctx.Err() != nil {
-				return
+			// Failures are kept in the status, which logs them once per outage.
+			if err := s.Record(ctx, snap); err != nil {
+				s.opts.Logger.Debug("record history", "error", err)
 			}
-			s.noteResult(err)
 		}
 	}
-}
-
-func (s *Store) noteResult(err error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	switch {
-	case err != nil && !s.failing:
-		s.opts.Logger.Error("history not recorded", "error", err)
-	case err == nil && s.failing:
-		s.opts.Logger.Info("history recording again")
-	}
-	s.failing = err != nil
 }
 
 type contact struct {
@@ -59,67 +45,124 @@ type contact struct {
 	altitude    *float64
 }
 
-// Record stores what is new in snap: aircraft first seen today and a new daily
-// distance maximum. It writes nothing otherwise.
+// pendingDay is what one day has gained since the last flush.
+type pendingDay struct {
+	added []string
+	total int // distinct aircraft of the day, including the written ones
+	far   *contact
+}
+
+// Record takes in one snapshot. Everything is collected in memory and written
+// in one transaction every FlushInterval.
 func (s *Store) Record(ctx context.Context, snap feed.Snapshot) error {
-	if !snap.Decoder.OK || len(snap.Aircraft) == 0 {
-		return nil
-	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
+	s.track(snap)
+	dayErr := s.recordDay(ctx, snap)
+	var flushErr error
+	if s.opts.Clock().Sub(s.lastFlush) >= FlushInterval {
+		flushErr = s.flush(ctx)
+	}
+	return errors.Join(dayErr, flushErr)
+}
+
+// recordDay notes aircraft first seen today and new distance maxima. It
+// requires s.mu.
+func (s *Store) recordDay(ctx context.Context, snap feed.Snapshot) error {
+	if !snap.Decoder.OK || len(snap.Aircraft) == 0 {
+		return nil
+	}
 	day := snap.Now.In(s.opts.TimeZone).Format(dayLayout)
 	if day != s.day {
-		if err := s.loadDay(ctx, day); err != nil {
+		err := s.loadDay(ctx, day)
+		s.setStatus(func(st *status) { st.dayErr = err })
+		if err != nil {
 			return err
 		}
 	}
 
-	var added []string
-	var far *contact
-	best := s.best
+	pending := func() *pendingDay {
+		p := s.pendingDays[day]
+		if p == nil {
+			p = &pendingDay{}
+			s.pendingDays[day] = p
+		}
+		p.total = len(s.seen)
+		return p
+	}
 	for _, a := range snap.Aircraft {
 		if !s.seen[a.Hex] {
-			added = append(added, a.Hex)
+			s.seen[a.Hex] = true
+			p := pending()
+			p.added = append(p.added, a.Hex)
 		}
-		if nm, ok := s.distance(a); ok && nm > best {
-			best = nm
-			far = &contact{hex: a.Hex, flight: a.Flight, nm: nm, time: snap.Now, altitude: a.Altitude}
-			far.time = snap.Now.Add(-time.Duration(*a.SeenPos * float64(time.Second)))
-			if a.OnGround {
-				far.altitude = new(float64)
-			}
+		nm, ok := s.distance(a)
+		if !ok {
+			continue
+		}
+		newDay, newRecord := nm > s.best, s.record == nil || nm > s.record.nm
+		if !newDay && !newRecord {
+			continue
+		}
+		far := &contact{hex: a.Hex, flight: a.Flight, nm: nm, altitude: a.Altitude,
+			time: snap.Now.Add(-time.Duration(*a.SeenPos * float64(time.Second)))}
+		if a.OnGround {
+			far.altitude = new(float64)
+		}
+		if newDay {
+			s.best = nm
+			pending().far = far
+		}
+		if newRecord {
+			s.record, s.recordDirty = far, true
 		}
 	}
-	if len(added) == 0 && far == nil {
-		return nil
-	}
+	return nil
+}
 
-	err := inTx(ctx, s.db, func(tx *sql.Tx) error {
-		for _, hex := range added {
+// writeStatistics writes the pending days and record. It requires s.mu.
+func (s *Store) writeStatistics(ctx context.Context, tx *sql.Tx) error {
+	for day, p := range s.pendingDays {
+		for _, hex := range p.added {
 			if _, err := tx.ExecContext(ctx, "INSERT OR IGNORE INTO seen (day, hex) VALUES (?, ?)", day, hex); err != nil {
 				return err
 			}
 		}
-		if _, err := tx.ExecContext(ctx, `INSERT INTO days (day, aircraft)
-			VALUES (?1, (SELECT COUNT(*) FROM seen WHERE day = ?1))
-			ON CONFLICT (day) DO UPDATE SET aircraft = excluded.aircraft`, day); err != nil {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO days (day, aircraft) VALUES (?, ?)
+			ON CONFLICT (day) DO UPDATE SET aircraft = max(aircraft, excluded.aircraft)`, day, p.total); err != nil {
 			return err
 		}
-		if far == nil {
-			return nil
+		if far := p.far; far != nil {
+			if _, err := tx.ExecContext(ctx, `UPDATE days SET far_hex = ?, far_flight = ?, far_nm = ?, far_time = ?, far_altitude = ?
+				WHERE day = ?`, far.hex, far.flight, far.nm, far.time.Unix(), far.altitude, day); err != nil {
+				return err
+			}
 		}
-		_, err := tx.ExecContext(ctx, `UPDATE days SET far_hex = ?, far_flight = ?, far_nm = ?, far_time = ?, far_altitude = ?
-			WHERE day = ?`, far.hex, far.flight, far.nm, far.time.Unix(), far.altitude, day)
-		return err
-	})
+	}
+	if r := s.record; r != nil && s.recordDirty {
+		if _, err := tx.ExecContext(ctx, `INSERT OR REPLACE INTO record (id, hex, flight, nm, time, altitude)
+			VALUES (1, ?, ?, ?, ?, ?)`, r.hex, r.flight, r.nm, r.time.Unix(), r.altitude); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// loadRecord restores the all-time farthest contact.
+func (s *Store) loadRecord(ctx context.Context) error {
+	var c contact
+	var at int64
+	err := s.db.QueryRowContext(ctx, "SELECT hex, flight, nm, time, altitude FROM record WHERE id = 1").
+		Scan(&c.hex, &c.flight, &c.nm, &at, &c.altitude)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
 	if err != nil {
-		return fmt.Errorf("record history: %w", err)
+		return fmt.Errorf("load record: %w", err)
 	}
-	for _, hex := range added {
-		s.seen[hex] = true
-	}
-	s.best = best
+	c.time = time.Unix(at, 0)
+	s.record = &c
 	return nil
 }
 
@@ -144,6 +187,15 @@ func (s *Store) loadDay(ctx context.Context, day string) (err error) {
 	err = s.db.QueryRowContext(ctx, "SELECT far_nm FROM days WHERE day = ?", day).Scan(&best)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return fmt.Errorf("load day: %w", err)
+	}
+	// Not yet written entries of this day are part of it too.
+	if p := s.pendingDays[day]; p != nil {
+		for _, hex := range p.added {
+			seen[hex] = true
+		}
+		if p.far != nil {
+			best = sql.NullFloat64{Float64: max(best.Float64, p.far.nm), Valid: true}
+		}
 	}
 	s.day, s.seen, s.best = day, seen, best.Float64
 	return nil

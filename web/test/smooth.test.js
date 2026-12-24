@@ -190,3 +190,43 @@ test('appending points does not move earlier parts', () => {
     assert.deepEqual(path.slice(0, stop), full.slice(0, stop), `after ${n} points`);
   }
 });
+
+// Shapes seen in real traffic. Compass headings; the positions are synthetic.
+const math = (compass) => 90 - compass;
+const toward = ([x, y], nm, compass) => [
+  x + nm * Math.cos(rad(math(compass))), y + nm * Math.sin(rad(math(compass))),
+];
+const corners = (path) => {
+  const h = headings(path);
+  return h.slice(1).map((x, i) => turn(h[i], x));
+};
+function assertSmooth(points, name) {
+  const copy = structuredClone(points);
+  const path = smoothPath(points);
+  assert.deepEqual(path.filter((p) => !p.estimated), copy, name);
+  assert.ok(Math.max(...corners(path)) <= 20, `${name}: corner of ${Math.max(...corners(path))}`);
+  assert.ok(!crosses(path), `${name}: crossing`);
+}
+
+test('lone points between gaps in a turn leave no corners', () => {
+  // The heading flown up to the first gap: along its chord, or still turning into it.
+  for (const before of [333, 345, 355]) {
+    const a = [0, 0];
+    const lone = toward(a, 10.5, 333);
+    const second = toward(lone, 1.8, 206);
+    const c = toward(second, 2.7, 195);
+    assertSmooth([
+      ...leg(100, ...a, math(before), -1),
+      at(362, ...lone),
+      at(406, ...second),
+      ...leg(481, ...c, math(180), 1),
+    ], `before ${before}`);
+  }
+});
+
+test('a wide turn onto final is one smooth curve', () => {
+  assertSmooth([
+    ...leg(100, 0, 0, math(359), -1),
+    ...leg(273, ...toward([0, 0], 7.7, 34), math(147), 1),
+  ], 'turn onto final');
+});

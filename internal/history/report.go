@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"time"
 )
@@ -20,6 +21,8 @@ type Contact struct {
 	Time   time.Time `json:"time"`
 	// Altitude is in feet: nil when unknown, 0 on the ground.
 	Altitude *float64 `json:"altitude,omitempty"`
+	// FlightID is set when the flight of this contact is stored.
+	FlightID *int64 `json:"flight_id,omitempty"`
 }
 
 // Day summarizes one calendar day.
@@ -35,43 +38,67 @@ type Report struct {
 	Today    Day      `json:"today"`
 	// Days is ascending and never nil.
 	Days []Day `json:"days"`
+	// Recording is false while history cannot be written.
+	Recording bool `json:"recording"`
 }
 
-// Report returns the all-time farthest contact, today and the latest days.
+// Report returns the all-time farthest contact, today and the latest days,
+// including what has not been written yet.
 func (s *Store) Report(ctx context.Context) (Report, error) {
+	// Holding mu keeps a flush from moving data between memory and database
+	// halfway through.
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
 	today := s.opts.Clock().In(s.opts.TimeZone).Format(dayLayout)
-	report := Report{Today: Day{Day: today}, Days: []Day{}}
+	report := Report{Today: Day{Day: today}, Days: []Day{}, Recording: s.Recording()}
 
 	rows, err := s.db.QueryContext(ctx, "SELECT day, aircraft, far_nm FROM days ORDER BY day DESC LIMIT ?", reportDays)
 	if err != nil {
 		return Report{}, fmt.Errorf("read history: %w", err)
 	}
+	days := make(map[string]Day)
 	for rows.Next() {
 		var d Day
 		if err := rows.Scan(&d.Day, &d.Aircraft, &d.FarthestNM); err != nil {
 			return Report{}, errors.Join(fmt.Errorf("read history: %w", err), rows.Close())
 		}
-		if d.Day == today {
-			report.Today = d
-		}
-		report.Days = append(report.Days, d)
+		days[d.Day] = d
 	}
 	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
 		return Report{}, fmt.Errorf("read history: %w", err)
 	}
-	slices.Reverse(report.Days)
+	for day, p := range s.pendingDays {
+		d := days[day]
+		d.Day, d.Aircraft = day, max(d.Aircraft, p.total)
+		if p.far != nil {
+			nm := p.far.nm
+			d.FarthestNM = &nm
+		}
+		days[day] = d
+	}
+	for _, day := range slices.Sorted(maps.Keys(days)) {
+		report.Days = append(report.Days, days[day])
+	}
+	report.Days = report.Days[max(len(report.Days)-reportDays, 0):]
+	if d, ok := days[today]; ok {
+		report.Today = d
+	}
 
-	var c Contact
-	var at int64
-	err = s.db.QueryRowContext(ctx, `SELECT far_hex, far_flight, far_nm, far_time, far_altitude FROM days
-		WHERE far_nm IS NOT NULL ORDER BY far_nm DESC, far_time LIMIT 1`).Scan(&c.Hex, &c.Flight, &c.NM, &at, &c.Altitude)
-	switch {
-	case errors.Is(err, sql.ErrNoRows):
-	case err != nil:
-		return Report{}, fmt.Errorf("read history: %w", err)
-	default:
-		c.Time = time.Unix(at, 0).UTC()
-		report.Farthest = &c
+	if r := s.record; r != nil {
+		c := &Contact{Hex: r.hex, Flight: r.flight, NM: r.nm, Time: time.Unix(r.time.Unix(), 0).UTC(), Altitude: r.altitude}
+		// The position can be slightly older than the flight's first message.
+		at := r.time.Unix()
+		var id int64
+		err := s.db.QueryRowContext(ctx, `SELECT id FROM flights WHERE hex = ? AND first <= ? AND last >= ?
+			ORDER BY first DESC LIMIT 1`, r.hex, at+MaxPositionAge, at).Scan(&id)
+		switch {
+		case err == nil:
+			c.FlightID = &id
+		case !errors.Is(err, sql.ErrNoRows):
+			return Report{}, fmt.Errorf("read history: %w", err)
+		}
+		report.Farthest = c
 	}
 	return report, nil
 }
