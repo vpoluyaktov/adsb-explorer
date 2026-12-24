@@ -13,6 +13,7 @@ import {
   fitRadiusNm, hasPosition, visibleTrails,
 } from '../lib.js';
 import { LABEL_MARGIN_PX, labelText, placeLabel } from '../labels.js';
+import { smoothPath } from '../smooth.js';
 import {
   NM_TO_M, aircraftScale, climbPitch, curtainGeometry, fillAltitudes, heightMeters, horizonY, isMoving,
   modelScale, nextMotion, pickLabel, pickNearest, positionAt, thinLabels, wallQuad,
@@ -209,7 +210,8 @@ export function createAircraftLayer({
     trail.objects = [];
   }
 
-  function buildTrail(points, color) {
+  function buildTrail(received, color) {
+    const points = smoothPath(received);
     const feet = fillAltitudes(points);
     const at = points.map((p, i) => frame.toLocal(p.lon, p.lat,
       heightMeters(feet[i], false, state.exaggeration)));
@@ -278,11 +280,15 @@ export function createAircraftLayer({
   };
 
   // Walls do not write depth: they hide nothing and cannot flicker where they cross.
-  function buildWall(hex, points, color, gap) {
+  function buildWall(hex, received, color, gap) {
+    const points = smoothPath(received);
     const feet = fillAltitudes(points);
     if (feet[0] === null) return { objects: [] };
-    const at = points.map((p, i) => frame.toLocal(p.lon, p.lat,
-      heightMeters(feet[i], false, state.exaggeration)));
+    const at = points.map((p, i) => {
+      const local = frame.toLocal(p.lon, p.lat,
+        heightMeters(feet[i], false, state.exaggeration));
+      return p.estimated ? [...local, true] : local;
+    });
     const material = new MeshBasicMaterial({
       color, opacity: WALL_OPACITY, transparent: true, side: DoubleSide, depthWrite: false,
     });

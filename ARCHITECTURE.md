@@ -175,7 +175,7 @@ Errors: `400 {"error":"invalid request"}`, `401 {"error":"invalid credentials"}`
 
 - A single aircraft entry that cannot be decoded (wrong type in any field) is skipped; the rest of the frame is used. The frame fails only if the top level is invalid. `Frame.Skipped` counts them, and the feed logs when the count changes between zero and non-zero.
 - Each aircraft gets `"emergency"` when squawk is `7500` (`"hijack"`), `7600` (`"radio_failure"`) or `7700` (`"general"`); omitted otherwise.
-- The feed keeps a trail per `hex`, in memory: a point is added when the position changes, points older than 10 minutes are dropped, at most 600 per aircraft. A trail disappears once its newest point is older than 10 minutes, so a short signal gap does not erase it. Trails are cleared by restart.
+- The feed keeps a trail per `hex`, in memory: a point is added when the position changes, points older than 10 minutes are dropped, at most 600 per aircraft. A trail disappears once its newest point is older than 10 minutes, so a short signal gap does not erase it. Trails are restored from the flight history after a restart.
 - `GET /api/trails` (auth required) returns the current trails. `t` is Unix seconds of the position (`now - seen_pos`), `alt` is feet, omitted when unknown, 0 when on the ground.
 
 ```json
@@ -370,7 +370,7 @@ Every received aircraft can be found later, with filters and search, and its pas
 - A **flight** is one continuous reception of a hex: a silence of more than 30 min starts a new flight. Aircraft never heard with a position are recorded too, without a track. Fewer than 3 messages: not recorded.
 - Stored per flight: hex, last known callsign, first and last time, lowest and highest altitude, nearest and farthest distance (same validity rules as the farthest contact) with the time of the farthest, any emergency squawk, number of track points. Never stored: adsbdb routes (data terms).
 - Track points (time, lat, lon, altitude) as received, thinned: at least 5 s apart, except where track or altitude changes noticeably (5 degrees, 200 ft). Compact encoding; expected size about 1 to 2 MB per day.
-- Written in one transaction per minute, and on shutdown, never per snapshot (hard disks, SD cards). A crash loses at most about a minute. After a restart, a flight heard less than 30 min ago continues.
+- Written in one transaction per minute, and on shutdown, never per snapshot (hard disks, SD cards). A crash loses at most about a minute. After a restart, a flight heard less than 30 min ago continues. **Live trails survive a restart** (owner request): on start, the feed's trails are filled from the stored track points of the last 10 minutes, before the first snapshot is served; the next received point joins them. Without a usable database the app starts with empty trails as before.
 - Flights and their tracks are kept for `history_days` (config, default 30), daily statistics (aircraft per day, farthest distance per day) for `stats_days` (config, default 365); owner decision. 0 keeps everything. Pruned once a day, by the time of the last reception. The all-time farthest contact is kept for good, independent of both, so it must no longer be derived only from the daily rows.
 - Schema version 2 with a migration that keeps all existing data. A write failure (for example a full disk) is logged once per outage, shown in the UI's history as "not recording", never affects live data, and recording resumes by itself. Below 200 MB free space recording pauses.
 

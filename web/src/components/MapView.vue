@@ -9,6 +9,7 @@ import {
 import {
   circleBounds, fitRadiusNm, hasPosition, visibleTrails,
 } from '../lib.js';
+import { smoothPath } from '../smooth.js';
 // Time to cross from an aircraft to its thinned-out label.
 const LABEL_LINGER_MS = 200;
 
@@ -185,7 +186,7 @@ function renderMarkers() {
 // A white casing sets the trails off from a dark ground.
 function drawTrail(group, points, color) {
   group.clearLayers();
-  const latlngs = points.map((p) => [p.lat, p.lon]);
+  const latlngs = smoothPath(points).map((p) => [p.lat, p.lon]);
   const line = (stroke, weight, opacity) => L.polyline(latlngs, {
     color: stroke, weight, opacity, renderer, interactive: false,
   }).addTo(group);

@@ -117,6 +117,8 @@ export function curtainGeometry(points, gap) {
     const [x, y, z] = point;
     const previous = points[i - 1];
     if (previous && (previous[2] > 0 || z > 0)) wall.push(...wallQuad(previous, point));
+    // No fold at an estimated point, marked by a fourth element.
+    if (point[3]) return;
     const here = `${Math.floor(x / gap)},${Math.floor(y / gap)}`;
     if (here === square) return;
     square = here;

@@ -9,8 +9,14 @@ const DIRECTION_WINDOW_S = 20;
 const MIN_CHORD_NM = 0.1;
 // A direction further off the straight line than this has no plausible curve.
 const MAX_OFF_CHORD = (100 * Math.PI) / 180;
-// Directions closer to opposite than this contradict each other: a turn back stays straight.
-const MAX_TURN = (150 * Math.PI) / 180;
+// Both ends further off than this to the same side make an S no aircraft is likely to fly.
+const MAX_S_BEND = (60 * Math.PI) / 180;
+// Longer tangents than the gap make wide turns round; more than this overshoots.
+const MAX_TANGENT = 1.6;
+// How finely a curve is measured before its points are placed where it bends.
+const MEASURE_STEPS = 120;
+// Share of the added points placed by the bending rather than evenly.
+const BEND_SHARE = 0.85;
 const SEGMENT_TURN = (6 * Math.PI) / 180;
 const NM_PER_DEGREE = 60;
 
@@ -50,27 +56,49 @@ function direction(points, at, k, step, gap) {
   return unit(b[0] - a[0], b[1] - a[1]);
 }
 
+// Where along the curve to put the added points: close together where it bends.
+function spread(position, seconds) {
+  const dense = Array.from({ length: MEASURE_STEPS + 1 }, (_, i) => position(i / MEASURE_STEPS));
+  const headings = dense.slice(1).map((p, i) => [p[0] - dense[i][0], p[1] - dense[i][1]]);
+  const turns = headings.map((h, i) => (i ? Math.abs(angle(headings[i - 1], h)) : 0));
+  const total = turns.reduce((sum, turn) => sum + turn, 0);
+  const added = Math.min(MAX_ADDED,
+    Math.ceil(Math.max(seconds / 3, total / SEGMENT_TURN / BEND_SHARE)));
+  const bend = total > 1e-3 ? BEND_SHARE : 0;
+  const places = [];
+  let done = 0;
+  turns.forEach((turn, i) => {
+    const part = (bend ? (bend * turn) / total : 0) + (1 - bend) / MEASURE_STEPS;
+    while (places.length < added && done + part >= (places.length + 1) / (added + 1)) {
+      places.push((i + ((places.length + 1) / (added + 1) - done) / part) / MEASURE_STEPS);
+    }
+    done += part;
+  });
+  return places;
+}
+
 // Points along a cubic Hermite curve from a to b, or undefined if it would not be plausible.
+// A turn back is drawn when both ends turn the same way, as onto a final approach.
 function curve(a, b, d0, d1, seconds) {
   const chord = [b[0] - a[0], b[1] - a[1]];
   const length = Math.hypot(...chord);
   if (length < MIN_CHORD_NM) return undefined;
   const straight = unit(...chord);
   const [off0, off1] = [angle(straight, d0 ?? straight), angle(straight, d1 ?? straight)];
-  if (Math.abs(off0) > MAX_OFF_CHORD || Math.abs(off1) > MAX_OFF_CHORD
-    || Math.abs(angle(d0 ?? straight, d1 ?? straight)) > MAX_TURN) return undefined;
-  const added = Math.min(MAX_ADDED,
-    Math.ceil(Math.max(seconds / 3, (Math.abs(off0) + Math.abs(off1)) / SEGMENT_TURN)));
-  // Tangents as long as the gap: enough to follow a turn, too short to loop.
-  const m0 = (d0 ?? straight).map((v) => v * length);
-  const m1 = (d1 ?? straight).map((v) => v * length);
-  return Array.from({ length: added }, (_, i) => {
-    const u = (i + 1) / (added + 1);
+  const [size0, size1] = [Math.abs(off0), Math.abs(off1)];
+  if (size0 > MAX_OFF_CHORD || size1 > MAX_OFF_CHORD
+    || (off0 * off1 > 0 && Math.min(size0, size1) > MAX_S_BEND)) return undefined;
+  // As long as it takes to follow a circle's arc, within limits.
+  const reach = length * Math.min(MAX_TANGENT, 1 / Math.cos((size0 + size1) / 4) ** 2);
+  const m0 = (d0 ?? straight).map((v) => v * reach);
+  const m1 = (d1 ?? straight).map((v) => v * reach);
+  const position = (u) => {
     const u2 = u * u;
     const u3 = u2 * u;
-    return [u, ...[0, 1].map((k) => (2 * u3 - 3 * u2 + 1) * a[k] + (u3 - 2 * u2 + u) * m0[k]
-      + (-2 * u3 + 3 * u2) * b[k] + (u3 - u2) * m1[k])];
-  });
+    return [0, 1].map((k) => (2 * u3 - 3 * u2 + 1) * a[k] + (u3 - 2 * u2 + u) * m0[k]
+      + (-2 * u3 + 3 * u2) * b[k] + (u3 - u2) * m1[k]);
+  };
+  return spread(position, seconds).map((u) => [u, ...position(u)]);
 }
 
 // The points, {t, lat, lon, alt?} in time order, with estimated ones added in the gaps.
