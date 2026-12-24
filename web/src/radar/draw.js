@@ -1,5 +1,6 @@
 // Canvas drawing of the radar: the map, which changes only with the view and the layers, and
 // the traffic over it. Colors from DOT/FAA/TC-08/15, table 1.
+import { PROXIMITY_COLOR } from '../proximity.js';
 import { compass, edgePoint, layerOf } from './features.js';
 import { LEADER_GAP } from './placement.js';
 import { ringStep } from './projection.js';
@@ -301,7 +302,17 @@ export function drawTraffic(context, {
     context.font = `${fontSize}px ${FONT}`;
     context.textAlign = 'left';
     target.lines.forEach((line, i) => {
-      context.fillText(line, block.box.x + 1, block.box.y + lineHeight * (i + 0.5));
+      const y = block.box.y + lineHeight * (i + 0.5);
+      // CA ends the first line, in red and blinking like an emergency.
+      const ca = target.near && i === 0;
+      const text = ca ? line.slice(0, -2) : line;
+      context.fillText(text, block.box.x + 1, y);
+      if (!ca) return;
+      context.fillStyle = COLORS.emergency;
+      context.globalAlpha = Math.max(0.6, target.soft);
+      context.fillText('CA', block.box.x + 1 + context.measureText(text).width, y);
+      context.fillStyle = target.color;
+      context.globalAlpha = alpha;
     });
   }
   for (const target of targets) {
@@ -309,6 +320,38 @@ export function drawTraffic(context, {
     drawSymbol(context, target.symbol, target.x, target.y, target.color);
   }
   context.globalAlpha = 1;
+}
+
+export const GAP_HEIGHT = 16;
+const GAP_FONT = `bold 11px ${FONT}`;
+
+// The box of a gap label below the point at.
+export function gapBox(context, text, at) {
+  context.font = GAP_FONT;
+  const width = Math.ceil(context.measureText(text).width) + 8;
+  return {
+    x: at.x - width / 2, y: at.y, width, height: GAP_HEIGHT,
+  };
+}
+
+export function drawPairLine(context, a, b) {
+  context.setLineDash([]);
+  context.strokeStyle = PROXIMITY_COLOR;
+  context.lineWidth = 1.5;
+  context.beginPath();
+  context.moveTo(a.x, a.y);
+  context.lineTo(b.x, b.y);
+  context.stroke();
+}
+
+export function drawGap(context, text, box) {
+  context.fillStyle = '#2a1200';
+  context.fillRect(box.x, box.y, box.width, box.height);
+  context.fillStyle = PROXIMITY_COLOR;
+  context.font = GAP_FONT;
+  context.textAlign = 'left';
+  context.textBaseline = 'middle';
+  context.fillText(text, box.x + 4, box.y + box.height / 2 + 0.5);
 }
 
 // A past flight: its drawn path, received ends and their labels.

@@ -12,6 +12,8 @@ defineProps({
   receiver: { type: Object, default: undefined },
   sort: { type: Object, required: true },
   selected: { type: String, default: undefined },
+  // Distance to the closest paired aircraft, by hex.
+  near: { type: Map, required: true },
 });
 defineEmits(['select', 'sort']);
 
@@ -45,7 +47,8 @@ const ariaSort = (sort, key) => {
         @click="$emit('select', item.hex)"
         @keydown.enter.prevent="$emit('select', item.hex)"
         @keydown.space.prevent="$emit('select', item.hex)">
-        <td><span class="swatch" aria-hidden="true"></span>{{ label(item) }}</td>
+        <td><span class="swatch" aria-hidden="true"></span>{{ label(item) }}<span
+          v-if="near.has(item.hex)" class="near-mark">close {{ formatDistance(near.get(item.hex)) }}</span></td>
         <td>{{ formatAltitude(item) }}</td>
         <td>{{ formatSpeed(item.speed) }}</td>
         <td>{{ formatDistance(distanceNm(receiver, item)) }}</td>

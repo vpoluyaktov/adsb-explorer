@@ -471,11 +471,36 @@ A view-only imitation of the STARS display of US approach controllers, with FAA 
 - Targets move once per update like a radar, without gliding. Targets without a recent position are dimmed and then removed by the same rules as in 2D.
 - Altitude filter low/high in hundreds of feet hides targets outside it, except selected, emergency and unknown altitude; an active filter is always visible on the screen.
 - Layers, each with a switch: Class B/C/D (on), class E (off), special use (on), airports and runways (on), fixes (off), navaids (on), airways (off), center boundary (off), range rings (on). Floor and ceiling labels of class B/C as `100/30` in hundreds of feet when there is room. Names thinned when zoomed out. Choices are remembered on the device.
-- No conflict or terrain warnings: the receiver does not hear every aircraft, so they would mislead.
+- Proximity is shown as in "Proximity" below (owner request, 2026-12-24, replacing the earlier decision against it). No terrain warnings.
 - Always shown, small: `NOT FOR NAVIGATION`, the source, and the age of the map data. Older than 56 days: amber. No data: targets, rings and compass still work, with a short hint.
 - Tap or click selects, the same selection as in 2D and 3D; the details panel stays. A past flight shown in Radar uses the same screen with its track.
 - **Legend** (owner request, 2026-12-24): a button on this screen only opens a pop-up explaining it in plain words, most useful first: an example target with every part named, symbols, colors, emergencies, map lines and numbers, the buttons. The samples are drawn by the same code, colors and dash patterns as the scope, so they cannot differ from it. It never opens by itself.
 - iPhone: canvas fills the screen above the sheet; controls in one bar at the bottom with range, layers, filter and line; touch targets at least 44 px; safe areas; no page zoom while pinching. The surrounding controls become dark on this screen. Loaded only when opened. Draw on updates and gestures, not continuously.
+
+## Proximity (owner request, 2026-12-24)
+
+Marks pairs of aircraft that are close to each other, in 2D, 3D, Radar and the list. Computed in the browser from the live snapshot, by one shared module without DOM access.
+
+### Rule
+
+- A pair is close when the horizontal distance is below the set distance **and** the altitude difference is below the set height, both now, not predicted. It ends above 1.1 times either value, so that it does not flicker.
+- Only aircraft in the air, with a known altitude and a position not older than 15 s. Both positions are carried forward to the snapshot time along their own track and speed when known, because they are received at different moments.
+- Never the same `hex` twice. Past flights and a stale or disconnected feed show no pairs.
+- Several pairs: closest first. Compare neighbours only, so that 200 aircraft cost no noticeable time.
+
+### Settings
+
+- Remembered per device, for every user: **Off** or on; distance 0.5, 1, 2, 3, 5 or 10 nm (default 3); height 500, 1000 or 2000 ft (default 1000). On by default. The defaults are the usual separation of radar control; the owner's own recordings gave about 3 pairs per hour, 20 s each.
+- One settings pop-up, reached from every screen, with one line saying what the numbers mean.
+
+### Display
+
+- Both aircraft are marked automatically, in addition to the normal selection, which stays the user's: a pulsing orange ring around each and a line between them with distance and height difference, such as `1.4 nm · 300 ft`. Steady with reduced motion. Never red (emergencies only). An emergency mark wins over it.
+- 3D: the same at the true height of the aircraft, the line from one to the other.
+- Radar, true to the original: `CA` in red after the callsign on both tags, blinking like emergencies, and the line; tags of a pair always show, also outside the altitude filter and for squawk 1200. The legend explains it.
+- List: both rows carry a mark and the distance. Their order does not change.
+- A small notice on every screen, Raw included: `SWA1234 and DAL166 close: 1.4 nm, 300 ft`, with `+2` for further pairs. Tapping it selects the first aircraft and frames both. It moves nothing on the screen, and is announced politely once per pair.
+- The words are "close to each other", never "conflict" or "danger": planes are often this close on purpose, for example on approach or when they see each other, and the receiver does not hear everything. Said once in the settings pop-up.
 
 ## Raw data screen (owner request, 2026-12-24)
 

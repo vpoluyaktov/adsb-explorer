@@ -34,14 +34,18 @@ test('every word a data block can hold is explained', () => {
     ...words(SAMPLE, { type: SAMPLE_TYPE, phase: 0 }),
     // Said in words with the speed.
     'TYPE',
-    ...TAG_FORMS.flatMap(({ item }) => words(item)),
+    ...TAG_FORMS.flatMap(({ item, near }) => words(item, { near })),
     ...EMERGENCIES.flatMap((entry) => words({ ...SAMPLE, ...entry })),
   ]);
   for (const item of items) {
     for (const selected of [false, true]) {
       for (const phase of [0, 1]) {
-        for (const word of words(item, { selected, phase, type: SAMPLE_TYPE })) {
-          assert.ok(explained.has(word), `"${word}" of ${JSON.stringify(item)}`);
+        for (const near of [false, true]) {
+          for (const word of words(item, {
+            selected, phase, near, type: SAMPLE_TYPE,
+          })) {
+            assert.ok(explained.has(word), `"${word}" of ${JSON.stringify(item)}`);
+          }
         }
       }
     }

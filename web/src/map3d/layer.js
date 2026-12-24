@@ -15,6 +15,9 @@ import {
 import {
   flipsLeft, LABEL_MARGIN_PX, labelText, placeLabel,
 } from '../labels.js';
+import {
+  gapAnchor, gapText, keepWithin, PROXIMITY_COLOR,
+} from '../proximity.js';
 import { smoothPath } from '../smooth.js';
 import {
   NM_TO_M, aircraftScale, climbPitch, curtainGeometry, fillAltitudes, heightMeters, horizonY, isMoving,
@@ -41,7 +44,7 @@ const SKY_BLEND = 0.3;
 const SKY_BLEND_VISIBLE = 0.7;
 // Line widths in CSS pixels.
 const WIDTHS = {
-  trail: 3.5, edge: 6, stem: 1.5, outline: 2, fold: 1,
+  trail: 3.5, edge: 6, stem: 1.5, outline: 2, fold: 1, pairEdge: 5, pair: 2.5,
 };
 
 export function createAircraftLayer({
@@ -109,6 +112,8 @@ export function createAircraftLayer({
     stem: lineMaterial({ color: '#6b6890', opacity: 0.75 }),
     // Drawn before the bodies and without depth: they cover it, leaving a rim around them.
     outline: lineMaterial({ color: '#ffffff', transparent: false, depthWrite: false }),
+    pairEdge: lineMaterial({ color: '#2a1200', depthWrite: false }),
+    pair: lineMaterial({ color: PROXIMITY_COLOR, depthWrite: false }),
   };
 
   // HTML, so it is a true circle facing the viewer at any tilt. Below the labels.
@@ -120,6 +125,8 @@ export function createAircraftLayer({
   const walls = new Map();
   // The start and end marks of a past flight.
   let ends = [];
+  // Close pairs by key: a line at the true heights and a label.
+  const links = new Map();
   let endsKey = '';
   let renderer;
   let map;
@@ -170,7 +177,117 @@ export function createAircraftLayer({
     };
   }
 
+  function removeLink(link) {
+    root.remove(...link.lines);
+    link.geometry.dispose();
+    link.element.remove();
+  }
+
+  function updateLinks() {
+    const present = new Set();
+    const paired = new Set();
+    for (const pair of state.pairs ?? []) {
+      const a = planes.get(pair.a.hex);
+      const b = planes.get(pair.b.hex);
+      if (!a || !b) continue;
+      present.add(pair.key);
+      paired.add(a).add(b);
+      if (!links.has(pair.key)) {
+        const geometry = new LineSegmentsGeometry().setPositions([0, 0, 0, 0, 0, 0]);
+        const element = document.createElement('div');
+        element.className = 'near-label near-label3d';
+        labels.append(element);
+        links.set(pair.key, {
+          geometry,
+          element,
+          lines: [addLines(geometry, lines.pairEdge, 2), addLines(geometry, lines.pair, 3)],
+          size: { width: 0, height: 0 },
+          box: {
+            hex: pair.key, x: 0, y: 0, width: 0, height: 0,
+          },
+          at: { x: 0, y: 0 },
+          shown: false,
+        });
+      }
+      const link = links.get(pair.key);
+      link.ends = [a, b];
+      const text = gapText(pair);
+      if (link.element.textContent !== text) {
+        link.element.textContent = text;
+        link.size.width = 0;
+      }
+    }
+    for (const [key, link] of links) {
+      if (!present.has(key)) {
+        removeLink(link);
+        links.delete(key);
+      }
+    }
+    for (const plane of planes.values()) {
+      // The emergency mark wins over the proximity ring.
+      const near = paired.has(plane) && !plane.item.emergency;
+      if (near && !plane.near) {
+        plane.near = document.createElement('div');
+        plane.near.className = 'near3d';
+        labels.prepend(plane.near);
+      } else if (!near && plane.near) {
+        plane.near.remove();
+        plane.near = undefined;
+      }
+    }
+  }
+
+  // Writes into the buffers that exist, as this runs on every frame.
+  function placeLinkLines() {
+    for (const { geometry, ends: [a, b] } of links.values()) {
+      const { data } = geometry.attributes.instanceStart;
+      data.array[0] = a.body.position.x;
+      data.array[1] = a.body.position.y;
+      data.array[2] = a.body.position.z;
+      data.array[3] = b.body.position.x;
+      data.array[4] = b.body.position.y;
+      data.array[5] = b.body.position.z;
+      data.needsUpdate = true;
+    }
+  }
+
+  function placeNearRings() {
+    const radius = (RING_SHARE + 0.45) * AIRCRAFT_PX * enlarged;
+    for (const plane of planes.values()) {
+      if (!plane.near) continue;
+      const { style } = plane.near;
+      style.visibility = plane.screen ? 'visible' : 'hidden';
+      if (!plane.screen) continue;
+      style.width = `${2 * radius}px`;
+      style.height = `${2 * radius}px`;
+      style.transform = `translate(${plane.screen.x - radius}px, ${plane.screen.y - radius}px)`;
+    }
+  }
+
+  function placeGaps(boxes, width) {
+    for (const link of links.values()) {
+      const [a, b] = link.ends;
+      link.shown = Boolean(a.screen && b.screen);
+      link.element.style.visibility = link.shown ? 'visible' : 'hidden';
+      if (!link.shown) continue;
+      if (!link.size.width) {
+        link.size.width = link.element.offsetWidth;
+        link.size.height = link.element.offsetHeight;
+      }
+      gapAnchor(a.screen, b.screen, link.at);
+      const { box } = link;
+      link.at.x = keepWithin(link.at.x, link.size.width, width);
+      box.x = link.at.x - link.size.width / 2;
+      box.y = link.at.y;
+      box.width = link.size.width;
+      box.height = link.size.height;
+      link.element.style.transform = `translate(${box.x}px, ${box.y}px)`;
+      boxes.push(box);
+    }
+  }
+
   function removePlane(plane) {
+    plane.near?.remove();
     root.remove(plane.body, plane.pulse, plane.stem, plane.mark);
     plane.material.dispose();
     plane.pulse.material.dispose();
@@ -462,6 +579,7 @@ export function createAircraftLayer({
 
   function placeLabels(width) {
     const boxes = [];
+    placeGaps(boxes, width);
     for (const [hex, plane] of planes) {
       if (!plane.screen) continue;
       // Measured once per text; a hidden element would measure as zero.
@@ -477,7 +595,10 @@ export function createAircraftLayer({
     }
     const shown = thinLabels(boxes);
     // In the order of the elements, so a later one is on top.
-    labelBoxes = boxes.filter((box) => shown.has(box.hex));
+    labelBoxes = boxes.filter((box) => shown.has(box.hex) && planes.has(box.hex));
+    for (const [key, link] of links) {
+      if (link.shown && !shown.has(key)) link.element.style.visibility = 'hidden';
+    }
     const places = new Map(boxes.map((box) => [box.hex, box]));
     for (const [hex, plane] of planes) {
       plane.element.style.visibility = shown.has(hex) ? 'visible' : 'hidden';
@@ -489,6 +610,8 @@ export function createAircraftLayer({
   function dispose() {
     ring.remove();
     removeEnds();
+    for (const link of links.values()) removeLink(link);
+    links.clear();
     skyMesh.geometry.dispose();
     skyMaterial.dispose();
     for (const plane of planes.values()) removePlane(plane);
@@ -529,6 +652,7 @@ export function createAircraftLayer({
       if (dirty) {
         dirty = false;
         updatePlanes(false);
+        updateLinks();
         updateTrails();
         updateWalls();
         updateEnds();
@@ -546,6 +670,7 @@ export function createAircraftLayer({
       const ratio = map.getPixelRatio();
       for (const [name, material] of Object.entries(lines)) material.linewidth = (WIDTHS[name] ?? WIDTHS.fold) * ratio;
       const animating = placePlanes(viewport);
+      placeLinkLines();
 
       renderer.resetState();
       renderer.setViewport(0, 0, viewport.width, viewport.height);
@@ -553,6 +678,7 @@ export function createAircraftLayer({
       renderer.render(skyScene, camera);
       renderer.render(scene, camera);
       placeRing();
+      placeNearRings();
       placeLabels(viewport.width / ratio);
       placeEnds(viewport);
       if (animating && !document.hidden) map.triggerRepaint();
@@ -564,6 +690,7 @@ export function createAircraftLayer({
       state = next;
       if (renderer) {
         updatePlanes(rescaled);
+        updateLinks();
         updateTrails();
         updateWalls();
         updateEnds();

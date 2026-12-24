@@ -12,6 +12,8 @@ defineProps({
   receiver: { type: Object, default: undefined },
   sort: { type: Object, required: true },
   selected: { type: String, default: undefined },
+  // Distance to the closest paired aircraft, by hex.
+  near: { type: Map, required: true },
 });
 defineEmits(['select', 'sort']);
 
@@ -47,6 +49,7 @@ useKeepFocus(list);
             <span>{{ formatSpeed(item.speed) }}</span>
             <span>sq {{ formatText(item.squawk) }}</span>
             <span>{{ formatSeen(item.seen) }}</span>
+            <span v-if="near.has(item.hex)" class="near-mark">close {{ formatDistance(near.get(item.hex)) }}</span>
           </span>
         </button>
       </li>

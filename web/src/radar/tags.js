@@ -26,12 +26,15 @@ export function speedField(item) {
 export const alternatePhase = (now) => Math.floor(now / ALTERNATE_MS) % 2;
 
 // The lines of the data block. In the second phase the type, when known, replaces the speed.
-export function tagLines(item, { selected = false, type = '', phase = 0 } = {}) {
+export function tagLines(item, {
+  selected = false, type = '', phase = 0, near = false,
+} = {}) {
   const data = `${altitudeField(item)} ${phase && type ? type : speedField(item)}`;
   const code = emergencyCode(item);
-  if (item.squawk === VFR_SQUAWK && !selected && !code) return [data];
-  const name = item.flight || item.hex;
-  return [code ? `${name} ${code}` : name, data];
+  if (item.squawk === VFR_SQUAWK && !selected && !code && !near) return [data];
+  // CA marks an aircraft close to another, after the emergency code.
+  const name = [item.flight || item.hex, code, near ? 'CA' : ''].filter(Boolean).join(' ');
+  return [name, data];
 }
 
 // The widest the block gets in either phase, so that alternating does not move it.

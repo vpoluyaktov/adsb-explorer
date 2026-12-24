@@ -13,9 +13,9 @@ const LINE_HEIGHT = 14;
 // One target with its data block up and to the right, as the scope draws it.
 function drawTarget(context, width, height, {
   item, x, y, color = COLORS.tag, selected = false, dim = false, dots = [], ahead, length = 22,
-  emergency = false, fontSize = FONT_SIZE,
+  emergency = false, near = false, fontSize = FONT_SIZE,
 }) {
-  const lines = tagLines(item, { selected, type: SAMPLE_TYPE });
+  const lines = tagLines(item, { selected, type: SAMPLE_TYPE, near });
   const lineHeight = fontSize + 2;
   context.font = `${fontSize}px ${FONT}`;
   const size = {
@@ -24,7 +24,7 @@ function drawTarget(context, width, height, {
   };
   const block = blockAt({ x, y }, size, 0, length);
   const target = {
-    hex: item.hex, x, y, color, dim, emergency, blink: 1, lines, dots, ahead,
+    hex: item.hex, x, y, color, dim, emergency, blink: 1, near, soft: 1, lines, dots, ahead,
     symbol: targetSymbol(item, selected),
   };
   drawTraffic(context, {

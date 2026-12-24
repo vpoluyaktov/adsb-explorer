@@ -187,6 +187,11 @@ export function createScene({
       top: MARGIN.top * scale,
       bottom: Math.max(MARGIN.top + 80, height - state.covered - MARGIN.bottom),
     };
+    jumpToFit(center, points, box, maxZoom(radius, flight));
+  }
+
+  function jumpToFit(center, points, box, cap) {
+    const { clientWidth: width, clientHeight: height } = container;
     const fit = fitCamera(points, {
       pitch: PITCH, fov: map.getVerticalFieldOfView(), width, height, box,
     });
@@ -194,7 +199,7 @@ export function createScene({
     const shift = 2 * fit.anchorY - height;
     map.jumpTo({
       center: [center.lon, center.lat],
-      zoom: Math.min(fit.zoom, maxZoom(radius, flight)),
+      zoom: Math.min(fit.zoom, cap),
       pitch: PITCH,
       bearing: 0,
       padding: {
@@ -296,7 +301,25 @@ export function createScene({
   const visible = () => { if (!document.hidden) map.triggerRepaint(); };
   document.addEventListener('visibilitychange', visible);
 
+  // Shows two aircraft together; counts as the user's move, so Reset view goes back.
+  function frameAircraft(hexes) {
+    const found = state?.view.aircraft.filter((a) => hexes.includes(a.hex) && hasPosition(a)) ?? [];
+    if (!styled || found.length < 2) return;
+    userMoved = true;
+    const center = { lat: (found[0].lat + found[1].lat) / 2, lon: found[0].lon };
+    const points = found.map((a) => worldOffset(center, a.lon, a.lat,
+      heightMeters(a.altitude, a.on_ground, state.exaggeration)));
+    const { clientWidth: width, clientHeight: height } = container;
+    jumpToFit(center, points, {
+      left: 70,
+      right: width - 100,
+      top: 90,
+      bottom: Math.max(170, height - state.covered - 130),
+    }, MAX_ZOOM);
+  }
+
   return {
+    frame: frameAircraft,
     update(next) {
       const rescaled = state && next.exaggeration !== state.exaggeration;
       state = next;

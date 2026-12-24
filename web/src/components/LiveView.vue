@@ -6,6 +6,7 @@ import { isAdmin } from '../account.js';
 import { useFarthest } from '../composables/useFarthest.js';
 import { useFeed } from '../composables/useFeed.js';
 import { useFlights } from '../composables/useFlights.js';
+import { useProximity } from '../composables/useProximity.js';
 import { useMediaQuery } from '../composables/useMediaQuery.js';
 import { decoderNotice } from '../decoder.js';
 import {
@@ -20,6 +21,7 @@ import {
 import {
   load, parseCurtain, parseExaggeration, parseMode, parseTiles, save,
 } from '../prefs.js';
+import { nearestByHex } from '../proximity.js';
 import { parseBound, parseLayers, parseLine } from '../radar/features.js';
 import { clampRange, RANGE } from '../radar/projection.js';
 import AccountMenu from './AccountMenu.vue';
@@ -34,6 +36,7 @@ import Map3D from './Map3D.vue';
 import MapControls from './MapControls.vue';
 import MapView from './MapView.vue';
 import PastFlightBar from './PastFlightBar.vue';
+import ProximityNotice from './ProximityNotice.vue';
 import RadarControls from './RadarControls.vue';
 import SidePanel from './SidePanel.vue';
 
@@ -98,6 +101,9 @@ const mapView = computed(() => (flights.past
 const marked = computed(() => (flights.past ? undefined : selectedHex.value));
 const page = computed(() => (flights.past ? `past-${flights.past.id}` : selectedHex.value));
 
+const pairs = useProximity(view, () => Boolean(flights.past));
+const near = computed(() => nearestByHex(pairs.value));
+
 const sort = computed(() => userSort.value || defaultSort(view.value.receiver));
 const sorted = computed(() => sortAircraft(view.value.aircraft, sort.value, view.value.receiver));
 const notice = computed(() => decoderNotice(view.value.decoder, admin.value));
@@ -149,6 +155,13 @@ watch(isPhone, (phone) => {
   if (phone && automatic) select(undefined);
   autoSelect();
 });
+
+// Selects one of a close pair and brings both into the picture.
+async function showPair({ a, b }) {
+  select(a.hex, { raise: false });
+  await nextTick();
+  ({ '2d': map2d, '3d': map3d, radar })[mode.value]?.value?.frame([a.hex, b.hex]);
+}
 
 function setMode(next) {
   mapError.value = '';
@@ -281,14 +294,14 @@ onBeforeUnmount(() => {
     <main class="stage">
       <div class="map-area">
         <div class="map2d" :class="{ 'map-hidden': mode !== '2d' }">
-          <MapView ref="map2d" :view="mapView" :selected="marked" :flight="flights.drawing" :tiles="tiles"
+          <MapView ref="map2d" :view="mapView" :selected="marked" :flight="flights.drawing" :tiles="tiles" :pairs="pairs"
             :inset="isPhone ? sheetHeight : 0"
             :farthest-nm="farthestNm" :covered="isPhone ? sheetPeek : 0" @select="select" />
         </div>
         <Map3D v-if="mode === '3d'" ref="map3d" :view="mapView" :selected="marked" :flight="flights.drawing"
           :farthest-nm="farthestNm" :covered="isPhone ? sheetPeek : 0"
           :inset="isPhone ? sheetHeight : 0" :exaggeration="exaggeration" :tiles="tiles"
-          :curtain="curtain"
+          :curtain="curtain" :pairs="pairs"
           @select="select" @failed="failed3d" />
         <RawView v-if="mode === 'raw'" :view="view" :selected="selectedHex" :can-control="admin"
           :inset="(sheetShown ? sheetHeight : 0) + SWITCH_PX" @select="select($event, { raise: false })"
@@ -296,8 +309,10 @@ onBeforeUnmount(() => {
         <RadarView v-if="mode === 'radar'" ref="radar" :view="mapView" :selected="marked"
           :flight="flights.drawing" :covered="isPhone ? sheetPeek : 0"
           :inset="isPhone ? sheetHeight : 0" :layers="layers" :filter="bounds" :line="line"
-          :range="range" :phone="isPhone" @update:range="setRange" @shown="shownRange = $event" @select="select"
+          :range="range" :phone="isPhone" :pairs="pairs" @update:range="setRange" @shown="shownRange = $event" @select="select"
           @signed-out="emit('signed-out')" />
+        <ProximityNotice :pairs="pairs" :class="`in-${mode}`"
+          :style="{ '--inset': `${(sheetShown ? sheetHeight : 0) + SWITCH_PX}px` }" @choose="showPair" />
         <RadarControls v-if="mode === 'radar' && !(isPhone && sheetStop !== 'peek')" :range="shownRange"
           :layers="layers" :filter="bounds" :line="line" :inset="isPhone ? sheetHeight : 0"
           @zoom="radar?.zoom($event)" @update:layers="setLayers" @update:filter="setBounds"
@@ -315,14 +330,14 @@ onBeforeUnmount(() => {
         <FlightDetails v-if="flights.past" :past="flights.past" />
         <AircraftDetails :colors="view.colors" v-else-if="selected" :item="selected" :receiver="view.receiver"
           :status="lost" closable @close="close" />
-        <AircraftCards :colors="view.colors" v-show="!selected && !flights.past" :aircraft="sorted" :receiver="view.receiver"
+        <AircraftCards :colors="view.colors" :near="near" v-show="!selected && !flights.past" :aircraft="sorted" :receiver="view.receiver"
           :sort="sort" :selected="selectedHex" @select="select" @sort="changeSort" />
       </BottomSheet>
       <SidePanel v-else-if="!isPhone" v-model:history-open="historyExpanded" :selected="page"
         :browsing="flights.tab === 'flights'" :past="Boolean(flights.past)"
         @signed-out="emit('signed-out')">
         <template #list>
-          <AircraftTable :colors="view.colors" :aircraft="sorted" :receiver="view.receiver" :sort="sort"
+          <AircraftTable :colors="view.colors" :near="near" :aircraft="sorted" :receiver="view.receiver" :sort="sort"
             :selected="marked" @select="select" @sort="changeSort" />
         </template>
         <template v-if="flights.past || selected" #details>

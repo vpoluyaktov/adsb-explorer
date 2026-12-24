@@ -9,6 +9,9 @@ import {
 import {
   circleBounds, fitRadiusNm, hasPosition, visibleTrails,
 } from '../lib.js';
+import {
+  gapAnchor, gapText, keepWithin, PROXIMITY_COLOR,
+} from '../proximity.js';
 import { smoothPath } from '../smooth.js';
 // Time to cross from an aircraft to its thinned-out label.
 const LABEL_LINGER_MS = 200;
@@ -24,6 +27,8 @@ const props = defineProps({
   covered: { type: Number, default: 0 },
   // A past flight to show instead of live aircraft; see flightDrawing.
   flight: { type: Object, default: undefined },
+  // Aircraft close to each other, closest first.
+  pairs: { type: Array, required: true },
 });
 const emit = defineEmits(['select']);
 
@@ -41,6 +46,7 @@ const hovering = window.matchMedia('(hover: hover)').matches;
 // Where the shown labels are, in the order they are stacked.
 let labelBoxes = [];
 const trailLayers = new Map();
+const pairLayers = new Map();
 let flightLayer;
 // The labels at the ends of a past flight.
 let endLabels = [];
@@ -130,6 +136,58 @@ function placeEndLabels() {
   }
 }
 
+function removePair({ lines, label }) {
+  for (const layer of [...lines, label]) layer.remove();
+}
+
+// A line between the two aircraft of each close pair, and their gap.
+function renderPairs() {
+  const present = new Set();
+  for (const pair of props.pairs) {
+    const ends = [markers.get(pair.a.hex), markers.get(pair.b.hex)];
+    if (!ends[0] || !ends[1]) continue;
+    present.add(pair.key);
+    if (!pairLayers.has(pair.key)) {
+      const line = (color, weight) => L.polyline([], {
+        color, weight, opacity: 1, interactive: false, pane: 'pairs',
+      }).addTo(map);
+      const text = document.createElement('span');
+      text.className = 'near-label';
+      const label = L.marker([0, 0], {
+        icon: L.divIcon({ html: text, className: 'label-anchor', iconSize: [0, 0] }),
+        pane: 'labels', interactive: false, keyboard: false,
+      }).addTo(map);
+      pairLayers.set(pair.key, { lines: [line('#2a1200', 5), line(PROXIMITY_COLOR, 2.5)], label, text });
+    }
+    const layer = pairLayers.get(pair.key);
+    layer.ends = ends;
+    for (const line of layer.lines) line.setLatLngs(ends.map(({ marker }) => marker.getLatLng()));
+    layer.text.textContent = gapText(pair);
+  }
+  for (const [key, layer] of pairLayers) {
+    if (!present.has(key)) {
+      removePair(layer);
+      pairLayers.delete(key);
+    }
+  }
+}
+
+// The gap labels, which other labels then keep clear of.
+function placeGaps() {
+  return props.pairs.flatMap(({ key }) => {
+    const layer = pairLayers.get(key);
+    if (!layer) return [];
+    const [a, b] = layer.ends.map(({ marker }) => map.latLngToContainerPoint(marker.getLatLng()));
+    const at = gapAnchor(a, b);
+    const width = layer.text.offsetWidth;
+    at.x = keepWithin(at.x, width, map.getSize().x);
+    layer.label.setLatLng(map.containerPointToLatLng(at));
+    return [{
+      hex: key, x: at.x - width / 2, y: at.y, width, height: layer.text.offsetHeight,
+    }];
+  });
+}
+
 // Thins and flips the labels for the view as it is now.
 function placeLabels() {
   placeEndLabels();
@@ -153,8 +211,9 @@ function placeLabels() {
     }
   }
   boxes.sort((a, b) => a.order - b.order);
-  const shown = thinLabels(boxes);
+  const shown = thinLabels([...placeGaps(), ...boxes]);
   labelBoxes = boxes.filter((box) => shown.has(box.hex));
+  for (const [key, { text }] of pairLayers) text.style.visibility = shown.has(key) ? '' : 'hidden';
   for (const [hex, entry] of markers) {
     entry.shown = shown.has(hex);
     showLabel(entry);
@@ -178,6 +237,9 @@ function renderMarkers() {
       layer.setZIndexOffset(order);
     }
     entry.emergency = item.emergency;
+    // The emergency mark wins over the proximity ring.
+    body.classList.toggle('near', !item.emergency
+      && props.pairs.some(({ a, b }) => a.hex === item.hex || b.hex === item.hex));
     svg.firstChild.setAttribute('d', hasTrack ? PLANE_PATH : DOT_PATH);
     svg.style.transform = hasTrack ? `rotate(${item.track}deg)` : '';
     body.style.setProperty('--c', colorOf(props.view.colors, item));
@@ -394,6 +456,7 @@ function render() {
   renderRings();
   renderTrails();
   renderMarkers();
+  renderPairs();
   centerMap();
   placeLabels();
 }
@@ -444,6 +507,19 @@ function reset() {
   centerMap();
 }
 
+// Shows two aircraft together; counts as the user's move, so Reset view goes back.
+function frame(hexes) {
+  const points = hexes.flatMap((hex) => markers.get(hex)?.marker.getLatLng() ?? []);
+  if (points.length < 2) return;
+  userMoved = true;
+  move(() => map.fitBounds(L.latLngBounds(points), {
+    paddingTopLeft: [60, 90],
+    paddingBottomRight: [90, props.inset + 90],
+    maxZoom: 12,
+    animate: false,
+  }));
+}
+
 const touched = () => { if (!moving) userMoved = true; };
 // Arrow keys pan without a drag; zoom keys are caught by zoomstart.
 const pressed = (event) => { if (event.key.startsWith('Arrow')) userMoved = true; };
@@ -457,6 +533,8 @@ onMounted(() => {
   // Its own pane, so that the dark mode filter on street tiles leaves the grid alone.
   map.createPane('grid').style.zIndex = 200;
   map.createPane('labels').style.zIndex = 620;
+  // Above the trails, below the aircraft.
+  map.createPane('pairs').style.zIndex = 450;
   L.control.zoom({ position: 'topright' }).addTo(map);
   streets = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
     maxZoom: 19,
@@ -486,15 +564,16 @@ onBeforeUnmount(() => {
   observer.disconnect();
   markers.forEach(removeMarker);
   markers.clear();
+  pairLayers.clear();
   map.remove();
 });
-watch(() => [props.view, props.selected], render);
+watch(() => [props.view, props.selected, props.pairs], render);
 watch(() => [props.farthestNm, props.covered], centerMap);
 watch(() => props.inset, applyInset);
 watch(() => props.tiles, applyGround);
 watch(() => props.flight, changeFlight);
 
-defineExpose({ reset });
+defineExpose({ reset, frame });
 </script>
 
 <template>

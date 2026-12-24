@@ -57,7 +57,7 @@ defineExpose({ open });
           <p>You may also see:</p>
           <ul>
             <li v-for="form in TAG_FORMS" :key="form.text">
-              <LegendSample class="sample-small" :draw="drawSmall({ item: form.item })" />
+              <LegendSample class="sample-small" :draw="drawSmall({ item: form.item, near: form.near })" />
               <span>{{ form.text }}</span>
             </li>
           </ul>

@@ -3,10 +3,11 @@ import {
   computed, onBeforeUnmount, onMounted, reactive, ref, watch,
 } from 'vue';
 import { useAirspace } from '../composables/useAirspace.js';
+import { thinLabels } from '../labels.js';
 import { hasPosition } from '../lib.js';
 import { emptyMap, prepareMap } from '../radar/airspace.js';
 import {
-  COLORS, drawFlight, drawMap, drawTraffic, FONT,
+  COLORS, drawFlight, drawGap, drawMap, drawPairLine, drawTraffic, FONT, gapBox,
 } from '../radar/draw.js';
 import {
   directionOffset, filterActive, filterText, historyDots, mapAgeDays, passesFilter, STALE_MAP_DAYS,
@@ -18,6 +19,7 @@ import {
 import {
   alternatePhase, emergencyCode, isDimmed, tagColumns, tagLines, targetSymbol,
 } from '../radar/tags.js';
+import { gapAnchor, gapText, keepWithin } from '../proximity.js';
 import { EMERGENCY_COLOR } from '../colors.js';
 import { smoothPath } from '../smooth.js';
 import { knownTypes } from '../types.js';
@@ -35,6 +37,7 @@ const props = defineProps({
   line: { type: Number, required: true },
   range: { type: Number, required: true },
   phone: { type: Boolean, default: false },
+  pairs: { type: Array, required: true },
 });
 // update:range is the live range, to remember; shown is what is on screen now.
 const emit = defineEmits(['select', 'update:range', 'shown', 'signed-out']);
@@ -42,6 +45,8 @@ const emit = defineEmits(['select', 'update:range', 'shown', 'signed-out']);
 // Room the controls take at the bottom of the scope.
 const CONTROLS_PX = { phone: 112, desk: 62, short: 18 };
 const PICK_PX = 24;
+// Emergencies and CA go between bright and dim this often.
+const BLINK_MS = 1000;
 
 const root = ref();
 const mapCanvas = ref();
@@ -63,9 +68,12 @@ let prepared = emptyMap();
 let preparedFor = '';
 let frame = 0;
 let mapDirty = true;
+// Whether targets or blocks have to be placed again, and the last placement.
+let placeDirty = true;
+let placement;
 let timer;
 let observer;
-let clock = '';
+let clock = {};
 // Names and compass numbers of the map as last drawn.
 let labels = [];
 let shown;
@@ -132,7 +140,7 @@ function flightShapes(screen, project) {
 // Where the controls lie over the scope, for the data blocks to avoid.
 function controlBoxes() {
   const origin = root.value.getBoundingClientRect();
-  return [...root.value.parentElement.querySelectorAll('.radar-bar, .map-controls .button-row, .radar-legend-button')]
+  return [...root.value.parentElement.querySelectorAll('.radar-bar, .map-controls .button-row, .radar-legend-button, .near-notice')]
     .map((element) => {
       const box = element.getBoundingClientRect();
       return {
@@ -141,23 +149,55 @@ function controlBoxes() {
     });
 }
 
-function traffic(context, screen, project) {
+// 1 while what blinks is dim; reduced motion keeps it bright.
+const blinkStep = (now) => (blinkQuery.matches ? 0 : Math.floor(now / BLINK_MS) % 2);
+
+// The alternating field: the placed blocks keep their size, only their text changes.
+function retag(phase) {
+  for (const target of placement.targets) {
+    target.lines = tagLines(target.item, { ...target.options, phase });
+  }
+}
+
+// The blink only repaints: placing the blocks is the costly part.
+function paintTraffic(context) {
+  const soft = blinkStep(Date.now()) ? 0.75 : 1;
+  const {
+    targets, blocks, gaps, fontSize, lineHeight, flight,
+  } = placement;
+  for (const target of targets) {
+    target.soft = soft;
+    target.blink = target.emergency ? soft : 1;
+  }
+  drawTraffic(context, {
+    ...size, targets, blocks, labels, fontSize, lineHeight,
+  });
+  for (const gap of gaps) drawPairLine(context, ...gap.ends);
+  for (const gap of gaps.filter((g) => g.written)) drawGap(context, gap.text, gap.box);
+  if (flight) drawFlight(context, { ...flight, fontSize, width: size.width });
+}
+
+function place(context, screen, project) {
   const now = Date.now();
   const phase = alternatePhase(now);
-  const soft = !blinkQuery.matches && Math.floor(now / 700) % 2 ? 0.75 : 1;
   const fontSize = props.phone ? 12.5 : 12;
   const lineHeight = fontSize + 2;
   context.font = `${fontSize}px ${FONT}`;
   const charWidth = context.measureText('0').width;
   const targets = [];
+  const paired = new Set(props.pairs.flatMap(({ a, b }) => [a.hex, b.hex]));
   for (const item of props.view.aircraft) {
-    if (!hasPosition(item) || !passesFilter(item, props.filter, props.selected)) continue;
+    const near = paired.has(item.hex);
+    // Both of a close pair show, whatever the altitude filter says.
+    if (!hasPosition(item) || !(near || passesFilter(item, props.filter, props.selected))) continue;
     const position = project(item.lat, item.lon);
     const at = screen.at(position);
     if (at.x < -40 || at.y < -40 || at.x > size.width + 40 || at.y > size.height + 40) continue;
     const selected = item.hex === props.selected;
     const emergency = Boolean(emergencyCode(item));
-    const options = { selected, type: knownTypes.get(item.hex), phase };
+    const options = {
+      selected, type: knownTypes.get(item.hex), phase, near,
+    };
     const lines = tagLines(item, options);
     const offset = directionOffset(item, props.line);
     let color = selected ? COLORS.selected : COLORS.tag;
@@ -167,11 +207,13 @@ function traffic(context, screen, project) {
       ...at,
       color,
       emergency,
-      blink: emergency ? soft : 1,
       dim: isDimmed(item),
       symbol: targetSymbol(item, selected),
       lines,
-      forced: selected || emergency,
+      item,
+      options,
+      forced: selected || emergency || near,
+      near,
       width: Math.ceil(tagColumns(item, options) * charWidth) + 2,
       height: lines.length * lineHeight,
       dots: historyDots(props.view.trails.get(item.hex)).map((p) => screen.at(project(p.lat, p.lon))),
@@ -179,20 +221,36 @@ function traffic(context, screen, project) {
     });
   }
   const area = rect();
+  const byHex = new Map(targets.map((t) => [t.hex, t]));
+  const gaps = props.pairs.flatMap((pair) => {
+    const ends = [byHex.get(pair.a.hex), byHex.get(pair.b.hex)];
+    if (!ends[0] || !ends[1]) return [];
+    const text = gapText(pair);
+    const box = gapBox(context, text, gapAnchor(...ends));
+    box.x = keepWithin(box.x + box.width / 2, box.width, size.width) - box.width / 2;
+    return [{
+      ends, text, hex: pair.key, box,
+    }];
+  });
+  // Of gap labels that would cover each other, the closest pair keeps its own.
+  const clear = thinLabels(gaps.map(({ hex, box }) => ({ hex, ...box })));
+  for (const gap of gaps) gap.written = clear.has(gap.hex);
   // Blocks of targets off the scope would only be dragged to its edge.
   const inside = targets.filter((t) => t.x >= area.left && t.x <= area.right
     && t.y >= area.top && t.y <= size.height - props.inset);
   const placed = placeBlocks(inside, {
-    ...area, bottom: Math.max(area.bottom, size.height - props.inset - 4), obstacles: controlBoxes(), symbols: targets,
+    ...area, bottom: Math.max(area.bottom, size.height - props.inset - 4), obstacles: [...controlBoxes(), ...gaps.filter((gap) => gap.written).map((gap) => gap.box)], symbols: targets,
   }, places, props.phone ? 22 : 26);
   places = placed.places;
-  drawTraffic(context, {
-    ...size, targets, blocks: placed.blocks, labels, fontSize, lineHeight,
-  });
   picks = targets.map((t) => ({ hex: t.hex, x: t.x, y: t.y, box: placed.blocks.get(t.hex)?.box }));
-  if (props.flight) {
-    drawFlight(context, { ...flightShapes(screen, project), fontSize, width: size.width });
-  }
+  placement = {
+    targets,
+    blocks: placed.blocks,
+    gaps,
+    fontSize,
+    lineHeight,
+    flight: props.flight && flightShapes(screen, project),
+  };
 }
 
 function paint() {
@@ -206,6 +264,7 @@ function paint() {
     shown = current().range;
     emit('shown', shown);
   }
+  const mapRedrawn = mapDirty;
   if (mapDirty) {
     mapDirty = false;
     const started = performance.now();
@@ -224,13 +283,24 @@ function paint() {
     root.value.dataset.mapMs = (performance.now() - started).toFixed(1);
   }
   const started = performance.now();
-  traffic(over, screen, projection(center()));
+  if (placeDirty || mapRedrawn || !placement) {
+    placeDirty = false;
+    place(over, screen, projection(center()));
+    // For checking that the blink and the field swap leave the blocks alone.
+    root.value.dataset.places = Number(root.value.dataset.places || 0) + 1;
+  }
+  paintTraffic(over);
   root.value.dataset.trafficMs = (performance.now() - started).toFixed(1);
+}
+
+function schedule() {
+  frame ||= requestAnimationFrame(paint);
 }
 
 function redraw(map = false) {
   mapDirty ||= map;
-  frame ||= requestAnimationFrame(paint);
+  placeDirty = true;
+  schedule();
 }
 
 // Frames a past flight; without a track the view stays.
@@ -238,6 +308,17 @@ function frameFlight() {
   if (!props.flight?.points.length) return;
   const project = projection(center());
   past = viewAround(props.flight.points.map((p) => project(p.lat, p.lon)));
+  redraw(true);
+}
+
+// Shows two aircraft together without changing the remembered range.
+function frameAircraft(hexes) {
+  const project = projection(center());
+  const points = props.view.aircraft.filter((a) => hexes.includes(a.hex) && hasPosition(a))
+    .map((a) => project(a.lat, a.lon));
+  if (points.length < 2) return;
+  live = viewAround(points);
+  places = new Map();
   redraw(true);
 }
 
@@ -338,16 +419,17 @@ function measure() {
   redraw(true);
 }
 
-// Alternating fields and the emergency blink change between updates.
+// Alternating fields and the blink change between updates; neither places anything again.
 function tick() {
-  if (document.hidden) return;
+  if (document.hidden || !placement) return;
   const now = Date.now();
-  const blinking = !blinkQuery.matches && props.view.aircraft.some((item) => item.emergency);
-  const next = `${alternatePhase(now)},${blinking ? Math.floor(now / 700) % 2 : 0}`;
-  if (next !== clock) {
-    clock = next;
-    redraw();
-  }
+  const phase = alternatePhase(now);
+  const blinks = props.pairs.length > 0 || props.view.aircraft.some((item) => item.emergency);
+  const step = blinks ? blinkStep(now) : 0;
+  if (phase === clock.phase && step === clock.step) return;
+  if (phase !== clock.phase) retag(phase);
+  clock = { phase, step };
+  schedule();
 }
 
 const visible = () => { if (!document.hidden) redraw(true); };
@@ -356,7 +438,7 @@ onMounted(() => {
   observer = new ResizeObserver(measure);
   observer.observe(root.value);
   measure();
-  timer = setInterval(tick, 350);
+  timer = setInterval(tick, 250);
   document.addEventListener('visibilitychange', visible);
   root.value.addEventListener('gesturestart', refuse);
   if (props.flight) frameFlight();
@@ -368,7 +450,7 @@ onBeforeUnmount(() => {
   document.removeEventListener('visibilitychange', visible);
 });
 
-watch(() => [props.view, props.selected, props.filter, props.line], () => redraw());
+watch(() => [props.view, props.selected, props.filter, props.line, props.pairs], () => redraw());
 // A new receiver position moves the map too.
 watch(() => `${receiver.value?.lat},${receiver.value?.lon}`, () => redraw(true));
 watch(() => [props.layers, props.covered, props.inset, props.phone, data.value], () => redraw(true));
@@ -380,7 +462,7 @@ watch(() => [props.flight?.id, props.flight?.points.length], () => {
   redraw(true);
 });
 
-defineExpose({ reset, zoom });
+defineExpose({ reset, zoom, frame: frameAircraft });
 </script>
 
 <template>

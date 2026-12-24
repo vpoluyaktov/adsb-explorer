@@ -2392,6 +2392,12 @@ button.record {
   visibility: hidden;
 }
 
+/* Nothing animates on the map behind another view. */
+.map-hidden .near::after,
+.map-hidden .emergency::before {
+  animation: none;
+}
+
 /* MapLibre's stylesheet sets position on its container, hence the wrappers. */
 .map3d,
 .map3d-canvas,
@@ -2828,4 +2834,169 @@ button.record {
 
 .legend .nowrap {
   white-space: nowrap;
+}
+
+/* Aircraft close to each other. Orange, so that red stays the emergency; every orange mark
+   has a dark edge, which keeps it clear on light and dark ground. */
+.plane .near::after,
+.near3d::after {
+  position: absolute;
+  inset: -5px;
+  content: "";
+  border: 2.5px solid #ff7a00;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1.5px #2a1200, inset 0 0 0 1.5px #2a1200;
+  animation: near 1.4s ease-in-out infinite alternate;
+}
+
+.near3d {
+  position: absolute;
+  top: 0;
+  left: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.near3d::after {
+  inset: 0;
+}
+
+@keyframes near {
+  from {
+    transform: scale(0.92);
+    opacity: 0.55;
+  }
+
+  to {
+    transform: scale(1.1);
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .plane .near::after,
+  .near3d::after {
+    animation: none;
+  }
+}
+
+.near-label {
+  position: absolute;
+  top: 0;
+  left: 0;
+  padding: 0 0.35rem;
+  color: #ff9a3d;
+  font-size: 0.72rem;
+  font-weight: 700;
+  line-height: 1.5;
+  white-space: nowrap;
+  pointer-events: none;
+  background: #2a1200;
+  border-radius: 6px;
+}
+
+.label-anchor .near-label {
+  transform: translateX(-50%);
+  cursor: default;
+}
+
+.near-label3d {
+  visibility: hidden;
+}
+
+/* Over the picture, so that nothing moves when it comes and goes. */
+.near-notice {
+  position: absolute;
+  top: 0.4rem;
+  left: 50%;
+  z-index: 2;
+  width: max-content;
+  max-width: calc(100% - 7rem);
+  min-height: 44px;
+  padding: 0.25rem 0.8rem;
+  color: #fff;
+  font-size: 0.82rem;
+  font-weight: 700;
+  background: #2a1200;
+  border: 2px solid #ff7a00;
+  border-radius: 12px;
+  transform: translateX(-50%);
+}
+
+/* Phones have no zoom buttons beside it; matches PHONE_QUERY in LiveView.vue. */
+@media (max-width: 799.98px),
+  (orientation: landscape) and (max-height: 499.98px) and (pointer: coarse) {
+  .near-notice {
+    max-width: calc(100% - 1rem);
+  }
+}
+
+/* Under the filter text, left of the Legend button. */
+.in-radar .near-notice {
+  top: 56px;
+  left: calc(0.5rem + var(--safe-left));
+  max-width: calc(100% - 124px - var(--safe-left) - var(--safe-right));
+  transform: none;
+}
+
+/* The top of the raw screen holds its controls. */
+.in-raw .near-notice {
+  top: auto;
+  /* Above the footer line of the list. */
+  bottom: calc(var(--inset) + 2.6rem);
+  max-width: calc(100% - 1rem);
+}
+
+.near-mark {
+  display: inline-block;
+  margin-left: 0.5rem;
+  padding: 0 0.4rem;
+  color: #fff;
+  font-size: 0.75rem;
+  font-weight: 700;
+  white-space: nowrap;
+  background: #2a1200;
+  border: 1.5px solid #ff7a00;
+  border-radius: 99px;
+}
+
+.card-facts .near-mark {
+  margin-left: 0;
+}
+
+.near-settings {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.near-settings label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  min-height: 44px;
+}
+
+.near-settings .near-switch {
+  justify-content: flex-start;
+  font-weight: 700;
+}
+
+.near-settings input {
+  width: 1.4rem;
+  height: 1.4rem;
+}
+
+.near-settings select {
+  min-width: 7rem;
+  min-height: 44px;
+  font-size: 1rem;
+}
+
+/* A short scope has the bar just below: the notice takes the top. */
+@media (max-height: 499.98px) {
+  .in-radar .near-notice {
+    top: 0.25rem;
+  }
 }

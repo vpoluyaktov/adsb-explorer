@@ -22,6 +22,11 @@ export const TAG_FORMS = [
   { item: { ...SAMPLE, speed: undefined }, text: 'XX: the speed is not known.' },
   { item: { ...SAMPLE, altitude: -200 }, text: '-02: 200 ft below sea level.' },
   {
+    item: SAMPLE,
+    near: true,
+    text: 'CA in red after the name: this airplane is close to another. An orange line joins the two, with the distance and height between them. The limits are under Close aircraft marks in the account menu.',
+  },
+  {
     item: { ...SAMPLE, flight: undefined, squawk: '1200' },
     text: 'Numbers only: a plane flying by sight (squawk 1200). Its name is left out unless you select it.',
   },

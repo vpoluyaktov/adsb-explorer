@@ -16,6 +16,7 @@ const props = defineProps({
   tiles: { type: Boolean, default: true },
   // A past flight to show instead of live aircraft; see flightDrawing.
   flight: { type: Object, default: undefined },
+  pairs: { type: Array, required: true },
 });
 const emit = defineEmits(['select', 'failed']);
 
@@ -34,6 +35,7 @@ const state = () => ({
   tiles: props.tiles,
   curtain: props.curtain,
   flight: props.flight,
+  pairs: props.pairs,
 });
 
 function fail(message) {
@@ -70,9 +72,9 @@ onBeforeUnmount(() => {
   scene?.destroy();
 });
 watch(() => [props.view, props.selected, props.farthestNm, props.covered, props.exaggeration,
-  props.tiles, props.curtain, props.flight], () => scene?.update(state()));
+  props.tiles, props.curtain, props.flight, props.pairs], () => scene?.update(state()));
 
-defineExpose({ reset: () => scene?.reset() });
+defineExpose({ reset: () => scene?.reset(), frame: (hexes) => scene?.frame(hexes) });
 </script>
 
 <template>
