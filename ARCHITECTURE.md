@@ -169,6 +169,50 @@ Errors: `400 {"error":"invalid request"}`, `401 {"error":"invalid credentials"}`
 - `install.sh` (once, with sudo) writes the repository path and owner into the units and the rule. It never overwrites `config.json`; if missing, it copies the former `/etc/adsb-explorer/config.json`, else creates it from the example with `data_dir` `/var/lib/adsb-explorer`. It stops if an existing config would leave the current `auth.json` behind. On a reinstall it leaves a stopped decoder stopped.
 - `reset-password.sh` runs `-reset-password` as the service user with the staged binary and config, then restarts the app.
 
+## Deployment (Docker Compose) (owner request, 2026-12-23)
+
+Replaces the systemd deployment after the switch; until then both exist in the repository and only one may run (one dongle, one port). The owner allows downtime of the live site for this work.
+
+- **One service, one container** `adsb-explorer`: the Go app is the main process and runs `dump1090-mutability` as its child. No Docker socket, no systemd, no `privileged`.
+- `compose.yaml` and `.env.example` sit in the repository root. `.env` is not committed. `docker compose up -d` is the whole installation, apart from the host's `dvb_usb_rtl28xxu` blacklist, which README explains.
+
+### Settings (`.env`)
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `SDR_DEVICE` | empty | Serial number of the dongle; empty uses the first one found |
+| `LOCATION_LAT`, `LOCATION_LON` | empty | Receiver position; both or neither |
+| `PORT` | `8095` | Port on the host (Compose only; the app listens on 8095 inside) |
+| `TZ` | `UTC` | Time zone for daily statistics |
+| `ALLOWED_ORIGINS` | empty | Comma-separated, as `allowed_origins` |
+| `HISTORY_DAYS`, `STATS_DAYS` | 30, 365 | Retention |
+| `LOOKUPS` | `true` | adsbdb lookups |
+| `DATA_DIR` | `./data` | Host folder for the database and login (Compose only; `/data` inside) |
+
+The image itself sets `DECODER_MODE=process`, `AIRCRAFT_JSON=/run/adsb-decoder/aircraft.json` and `APP_DATA_DIR=/data`. Environment variables override `config.json`, which stays optional and is not mounted in the container. An empty variable counts as unset; an invalid one stops the start with a message naming the variable. No password in `.env`: the first start generates it as before (`initial-password.txt` in the data folder); reset with `docker compose run --rm adsb-explorer -reset-password`, then a restart.
+
+### Decoder as a child process
+
+- Config `decoder_mode` (`DECODER_MODE`): `systemd` (default, unchanged) or `process`, a second implementation of the existing `Controller` interface. API, states and UI are unchanged.
+- Fixed arguments, no shell: as in `adsb-decoder.service`, plus the selected device. Output directory is a tmpfs.
+- Restarts 10 s after an unexpected exit (state `starting`), also when the dongle is missing or busy. Decoder output goes to the log, repeated identical lines limited.
+- **Release** stops the child (SIGTERM, SIGKILL after 5 s) and waits for its exit, so the dongle is really free. Released stays released across container restarts: a marker in the data folder.
+- On SIGTERM: stop the child and flush history at the same time, then exit; no fixed limit on the flush, because a commit can take many seconds on a busy hard disk. `stop_grace_period: 90s` in `compose.yaml`, as with systemd. The child must not outlive the app, and no zombies.
+- A serial that is not present is reported as such in the decoder error; never fall back silently to another dongle.
+
+### Container
+
+- Multi-stage build: web, Go (CGO off), then Debian 12 (bookworm) slim with its `dump1090-mutability` package; Debian 13 no longer has it. Base images pinned by version. Architectures amd64, arm64, arm/v7. Its librtlsdr (0.6.0) is older than the host's, so reception needs a live test before the switch.
+- Runs as fixed non-root user and group 10001, with `group_add: ["46"]` (`plugdev`, a fixed id on Debian, Ubuntu and Raspberry Pi OS), `cap_drop: [ALL]`, `no-new-privileges`, read-only root, tmpfs for `/tmp` and decoder output.
+- USB: bind mount `/dev/bus/usb` and `device_cgroup_rules: ["c 189:* rmw"]`, not a single device path, so replugging works. The rule covers all USB devices; file permissions limit it to those open to `plugdev`. libusb must find replugged devices without udev in the container; test it or document the limit.
+- `DATA_DIR` must be writable by 10001. Wrong ownership gives a clear error with the command that fixes it.
+- `restart: unless-stopped`; health check through a subcommand or flag of the binary against an unauthenticated `GET /healthz`, which reveals nothing beyond being up and stays healthy when the dongle is missing or released. Log size limited (`max-size`, `max-file`).
+- CI builds the image without publishing it. Publishing to a registry is a later decision by the owner.
+
+### Switch
+
+Back up the data; stop and disable both systemd units; copy `/var/lib/adsb-explorer` (database, login) to `DATA_DIR` with owner 10001; start the container on the same port, so the proxy needs no change; check reception, login and history. Going back: `docker compose down`, then enable and start the two units; they still have the data from before the switch. Steps that need `sudo` are run by the owner.
+
 ## Phase 2
 
 ### Ingest and API

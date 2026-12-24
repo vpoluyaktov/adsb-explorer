@@ -7,8 +7,13 @@ const MAX_ADDED = 30;
 const DIRECTION_WINDOW_S = 20;
 // Shorter gaps are smaller than position jitter.
 const MIN_CHORD_NM = 0.1;
-// A direction further off the straight line than this has no plausible curve.
+// A direction further off the straight line than this has no plausible curve,
 const MAX_OFF_CHORD = (100 * Math.PI) / 180;
+// unless both ends turn the same way: then it is one turn, judged as a whole.
+const MAX_OFF_CHORD_TURN = (135 * Math.PI) / 180;
+const MAX_TOTAL_TURN = (200 * Math.PI) / 180;
+// An end this close to the straight line turns neither way.
+const NO_TURN = (10 * Math.PI) / 180;
 // Both ends further off than this to the same side make an S no aircraft is likely to fly.
 const MAX_S_BEND = (60 * Math.PI) / 180;
 // Longer tangents than the gap make wide turns round; more than this overshoots.
@@ -29,9 +34,19 @@ function unit(x, y) {
 // Signed angle from the direction a to the direction b.
 const angle = (a, b) => Math.atan2(a[0] * b[1] - a[1] * b[0], a[0] * b[0] + a[1] * b[1]);
 
+// The direction at b of the circle through a, b and c: between the two chords, and nearer to
+// the shorter one, so that a long way on one side does not decide it.
+function tangent(a, b, c) {
+  const [before, after] = [[b[0] - a[0], b[1] - a[1]], [c[0] - b[0], c[1] - b[1]]];
+  const [u, v] = [unit(...before), unit(...after)];
+  if (!u || !v) return u ?? v;
+  const [m, n] = [Math.hypot(...after), Math.hypot(...before)];
+  return unit(u[0] * m + v[0] * n, u[1] * m + v[1] * n);
+}
+
 // The direction flown at point k, judged from the side given by step (-1 before, 1 after):
-// a line fitted over time to the points received without a gap, which jitter hardly bends,
-// or else the direction between the neighbors.
+// a line fitted over time to the points received without a gap, which jitter hardly bends.
+// A point received alone takes the circle through its neighbors, the same for both sides.
 function direction(points, at, k, step, gap) {
   const run = [k];
   for (let i = k + step; i >= 0 && i < points.length; i += step) {
@@ -50,10 +65,12 @@ function direction(points, at, k, step, gap) {
     const fitted = unit(x, y);
     if (fitted) return fitted;
   }
-  const [from, to] = [at[Math.max(0, k - 1)], at[Math.min(at.length - 1, k + 1)]];
-  // Two points received together are their own neighbors; otherwise look across.
-  const [a, b] = run.length === 2 ? [at[Math.min(...run)], at[Math.max(...run)]] : [from, to];
-  return unit(b[0] - a[0], b[1] - a[1]);
+  if (run.length === 2) {
+    const [a, b] = [at[Math.min(...run)], at[Math.max(...run)]];
+    return unit(b[0] - a[0], b[1] - a[1]);
+  }
+  // At the very start and end there is one neighbor only, which gives the straight line.
+  return tangent(at[Math.max(0, k - 1)], at[k], at[Math.min(at.length - 1, k + 1)]);
 }
 
 // Where along the curve to put the added points: close together where it bends.
@@ -86,8 +103,11 @@ function curve(a, b, d0, d1, seconds) {
   const straight = unit(...chord);
   const [off0, off1] = [angle(straight, d0 ?? straight), angle(straight, d1 ?? straight)];
   const [size0, size1] = [Math.abs(off0), Math.abs(off1)];
-  if (size0 > MAX_OFF_CHORD || size1 > MAX_OFF_CHORD
-    || (off0 * off1 > 0 && Math.min(size0, size1) > MAX_S_BEND)) return undefined;
+  // Leaving to one side of the straight line and arriving from the other is one turn.
+  const oneTurn = off0 * off1 <= 0 || Math.min(size0, size1) < NO_TURN;
+  const limit = oneTurn ? MAX_OFF_CHORD_TURN : MAX_OFF_CHORD;
+  if (size0 > limit || size1 > limit || Math.abs(off1 - off0) > MAX_TOTAL_TURN
+    || (!oneTurn && Math.min(size0, size1) > MAX_S_BEND)) return undefined;
   // As long as it takes to follow a circle's arc, within limits.
   const reach = length * Math.min(MAX_TANGENT, 1 / Math.cos((size0 + size1) / 4) ** 2);
   const m0 = (d0 ?? straight).map((v) => v * reach);

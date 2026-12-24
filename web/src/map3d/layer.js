@@ -21,7 +21,7 @@ import {
 import { aircraftGeometry, outlineGeometry } from './model.js';
 
 // Half the length of an aircraft in CSS pixels.
-const AIRCRAFT_PX = 17;
+const AIRCRAFT_PX = 8.5;
 // The sky starts this far below the computed end of the ground, so that no edge shows.
 const HORIZON_DROP_PX = 5;
 const WALL_OPACITY = 0.25;
@@ -39,7 +39,7 @@ const SKY_BLEND = 0.3;
 const SKY_BLEND_VISIBLE = 0.7;
 // Line widths in CSS pixels.
 const WIDTHS = {
-  trail: 3.5, edge: 6, stem: 1.5, outline: 3, fold: 1,
+  trail: 3.5, edge: 6, stem: 1.5, outline: 2, fold: 1,
 };
 
 export function createAircraftLayer({
