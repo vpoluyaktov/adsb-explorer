@@ -6,6 +6,9 @@ export const parseMode = (value) => (value === '3d' ? '3d' : '2d');
 // The street map is shown unless it was switched off.
 export const parseTiles = (value) => value !== 'off';
 
+// The curtain below the 3D trails is off unless it was switched on.
+export const parseCurtain = (value) => value === 'on';
+
 export function parseExaggeration(value) {
   const number = Math.round(Number(value));
   const { min, max, initial } = EXAGGERATION;

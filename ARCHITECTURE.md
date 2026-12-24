@@ -306,7 +306,7 @@ A second map mode next to the Leaflet 2D map, which stays the default and unchan
 
 - `2D | 3D` switch reachable by thumb on the phone, clear of the attribution and sheet; also on desktop. The choice is remembered on the device (`localStorage`).
 - Opens around `location` with the same radius as the 2D auto zoom, tilted about 60 degrees. Rotate, tilt, pan and pinch by touch and mouse, plus a "reset view" button (north up, default tilt). Automatic framing stops once the user moves the camera.
-- Aircraft: simple low-poly 3D model, readable at phone size at any zoom, the aircraft's own color with an outline or shading that reads against the map, rotated to `track`, pitched by climb angle from `vert_rate` and `speed` (clamped to 20 degrees after exaggeration; level when unknown). Emergencies red and pulsing. Unknown altitude: at ground level. `on_ground`: ground level.
+- Aircraft: simple low-poly 3D model, readable at phone size at any zoom and larger on large map areas (owner request), the aircraft's own color with an outline or shading that reads against the map, rotated to `track`, pitched by climb angle from `vert_rate` and `speed` (clamped to 20 degrees after exaggeration; level when unknown). Emergencies red and pulsing. Unknown altitude: at ground level. `on_ground`: ground level.
 - Height = altitude in feet converted to meters times an exaggeration of 1x to 10x, slider, default 3x, remembered. Altitudes are pressure altitudes above sea level; the ground is flat at sea level. The UI says "height x3".
 - Vertical line from each aircraft to the ground with a small ground mark. Trails as 3D lines with enough width to see on a phone, in the aircraft's color, following the same visibility rule as 2D, the selected one emphasized; a trail point without altitude uses the nearest known one in that trail.
 - Between snapshots, movement is interpolated toward the last received position over about one second; never extrapolated beyond it. No interpolation with `prefers-reduced-motion` or after a gap longer than 5 s.
@@ -349,6 +349,14 @@ Above the horizon the 3D view shows a sky instead of the page background: clear 
 - The wall follows the trail exactly: same visibility, height exaggeration and joined gaps, up to the aircraft's current drawn position. Vertical lines stand at received points, thinned so they stay apart on screen at the usual zoom. No wall where the altitude is unknown for the whole trail or on the ground.
 - Walls must not hide things: map, aircraft, labels and other walls stay readable through them (about 25 % opacity, the selected one stronger), seen from both sides, without flicker where walls cross. Tapping a wall does nothing.
 - Must stay smooth on an iPhone with 15 aircraft at 600 points each: update buffers only when a trail or the exaggeration changes, and free them when switched off.
+
+## Smooth trails (owner request, 2026-12-23)
+
+- Display only: stored and served trail points stay exactly as received. One pure function turns the points of a trail into the drawn path; 2D, 3D and the curtain use the same path.
+- The drawn path passes through every received point. Where points are more than about 5 s apart, the straight line is replaced by a curve that leaves in the direction flown before the gap and arrives in the direction flown after it (cubic Hermite in local nautical miles). Directions come from several received points on each side, so position jitter does not bend the curve; with too few points on a side, use the direction to the neighbors.
+- The curve must stay plausible: no loops or cusps, no overshoot far beyond the end points, tangent length limited by the gap's distance. Where the directions contradict each other so much that no plausible curve exists, keep the straight line. Altitude is interpolated without overshoot.
+- The end at the aircraft follows its drawn position; earlier parts must not wobble as new points arrive. Compute only for changed trails; at most about 30 extra points per gap.
+- The curve is an estimate, not a received path. The README says so. Curtain folds stand only at received points.
 
 ## Privacy
 

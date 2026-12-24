@@ -17,7 +17,7 @@ import {
   toggleSort,
 } from '../lib.js';
 import {
-  load, parseExaggeration, parseMode, parseTiles, save,
+  load, parseCurtain, parseExaggeration, parseMode, parseTiles, save,
 } from '../prefs.js';
 import AircraftCards from './AircraftCards.vue';
 import AircraftDetails from './AircraftDetails.vue';
@@ -50,6 +50,7 @@ const controlError = ref('');
 const historyOpen = ref(false);
 const mode = ref(parseMode(load('mode')));
 const exaggeration = ref(parseExaggeration(load('exaggeration')));
+const curtain = ref(parseCurtain(load('curtain')));
 const tiles = ref(parseTiles(load('tiles')));
 const map2d = ref();
 const map3d = ref();
@@ -117,6 +118,11 @@ function setMode(next) {
 function setExaggeration(next) {
   exaggeration.value = next;
   save('exaggeration', next);
+}
+
+function setCurtain(next) {
+  curtain.value = next;
+  save('curtain', next ? 'on' : 'off');
 }
 
 function setTiles(next) {
@@ -220,8 +226,10 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown));
         <Map3D v-if="mode === '3d'" ref="map3d" :view="view" :selected="selectedHex"
           :farthest-nm="farthestNm" :covered="isPhone ? sheetPeek : 0"
           :inset="isPhone ? sheetHeight : 0" :exaggeration="exaggeration" :tiles="tiles"
+          :curtain="curtain"
           @select="select" @failed="failed3d" />
-        <MapControls :mode="mode" :exaggeration="exaggeration"
+        <MapControls :mode="mode" :exaggeration="exaggeration" :curtain="curtain"
+          @update:curtain="setCurtain"
           :compact="isPhone && sheetStop !== 'peek'"
           :inset="isPhone ? sheetHeight : 0" @update:mode="setMode"
           @update:exaggeration="setExaggeration" :tiles="tiles" @update:tiles="setTiles"

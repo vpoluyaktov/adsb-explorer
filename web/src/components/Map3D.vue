@@ -10,6 +10,8 @@ const props = defineProps({
   // Height of whatever covers the bottom now, for the attribution.
   inset: { type: Number, default: 0 },
   exaggeration: { type: Number, required: true },
+  // Whether walls hang from the trails.
+  curtain: { type: Boolean, default: false },
   // Whether the street map is shown.
   tiles: { type: Boolean, default: true },
 });
@@ -28,6 +30,7 @@ const state = () => ({
   covered: props.covered,
   exaggeration: props.exaggeration,
   tiles: props.tiles,
+  curtain: props.curtain,
 });
 
 function fail(message) {
@@ -64,7 +67,7 @@ onBeforeUnmount(() => {
   scene?.destroy();
 });
 watch(() => [props.view, props.selected, props.farthestNm, props.covered, props.exaggeration,
-  props.tiles], () => scene?.update(state()));
+  props.tiles, props.curtain], () => scene?.update(state()));
 
 defineExpose({ reset: () => scene?.reset() });
 </script>

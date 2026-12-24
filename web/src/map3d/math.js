@@ -107,6 +107,33 @@ export function pickLabel(boxes, point, margin) {
     ?? boxes.findLast((box) => within(box, margin)))?.hex;
 }
 
+// Two triangles from the edge a-b, each [x, y, z], down to the ground.
+export function wallQuad([ax, ay, az], [bx, by, bz]) {
+  return [ax, ay, az, ax, ay, 0, bx, by, 0, ax, ay, az, bx, by, 0, bx, by, bz];
+}
+
+// The wall below a trail: triangles, and line segments for the vertical folds. A fold
+// stands where the trail enters another square of a gap-sized ground grid, so that old
+// folds stay put while the trail grows and is pruned; gap / 2 keeps neighbors apart.
+export function curtainGeometry(points, gap) {
+  const wall = [];
+  const posts = [];
+  let square;
+  let post;
+  points.forEach((point, i) => {
+    const [x, y, z] = point;
+    const previous = points[i - 1];
+    if (previous && (previous[2] > 0 || z > 0)) wall.push(...wallQuad(previous, point));
+    const here = `${Math.floor(x / gap)},${Math.floor(y / gap)}`;
+    if (here === square) return;
+    square = here;
+    if (z <= 0 || (post && Math.hypot(x - post[0], y - post[1]) < gap / 2)) return;
+    post = point;
+    posts.push(x, y, z, x, y, 0);
+  });
+  return { wall, posts };
+}
+
 // Screen y of the horizon as MapLibre draws it: its sky reaches down to a little below the
 // true horizon. centerY is where the padded map center is; angles are in degrees.
 export function horizonY(centerY, height, fov, pitch) {

@@ -23,12 +23,13 @@ CI already cross-compiles for arm64 and armv7, but nothing has been tested on a 
 
 ## Using the map
 
-- **Icons** point in the direction of travel. Each aircraft gets its own color, shared by its icon, trail and list entry; red is reserved for emergencies. An aircraft that has not reported a track gets a neutral dot.
+- **Icons** point in the direction of travel. An aircraft that has not reported a track gets a neutral dot.
+- **Colors** tell aircraft apart and mean nothing else. An aircraft's icon, trail, list entry and details share one color. Red is only for emergencies. With many aircraft, colors can repeat, and a color may change when you reload the page.
 - **Trails** show where each aircraft has been in the last 10 minutes. A trail disappears when its aircraft is lost. If the aircraft comes back within 10 minutes, the old trail returns, joined to the new part by a straight line. Trails are kept in memory only, so restarting the service clears them.
 - **Range rings** at 5, 10, 25, 50, 100 and 150 nautical miles, and a marker for the receiver, appear once you [add your location](#add-your-location). So do distances and bearings.
 - **Zoom:** with your location set, the map zooms to fit the farthest aircraft ever received. It stops doing that once you move the map; **Reset view** turns it back on.
 - **Map** shows or hides the street map, in 2D and 3D. When hidden, you see a plain green grid instead, and the browser requests nothing from OpenStreetMap. Your choice is remembered on that device.
-- **Details:** select an aircraft on the map or in the list. On a computer they open in the side panel, on a phone in the bottom sheet. On a computer, one aircraft is always selected: when it disappears, the first in the list takes its place. On a phone, the close button returns to the list. A dash means the value has not been received.
+- **Details:** select an aircraft on the map or in the list. On a computer they open in the side panel, on a phone in the bottom sheet. On a computer, one aircraft is always selected; if it is lost, the first in the list takes its place. On a phone, the same happens while the details are open, and the close button returns to the list. You can also select an aircraft by its label: in 2D it appears when you point at the icon with a mouse, in 3D it is always clickable. A dash means the value has not been received.
 - **Lookups:** the details also show registration, type, owner and route when the online database adsbdb has them. This is not received data and can be wrong or out of date. The route is looked up by callsign, so it is the least certain. See [Lookups and privacy](#lookups-and-privacy).
 - **History:** on a computer it is at the bottom of the side panel; on a phone, tap the aircraft count in the top bar. It shows the farthest aircraft ever received, today's number of different aircraft, and a chart of the last 30 days with data. Distances need [your location](#add-your-location).
 - **List:** on a computer it is a table at the top of the side panel; click a column heading to sort, and again to reverse. On a phone it is a sheet at the bottom of the screen; drag or tap its handle to resize it, and use the buttons above the cards to sort. It starts sorted by distance, or by callsign if no location is set.
@@ -39,9 +40,10 @@ CI already cross-compiles for arm64 and armv7, but nothing has been tested on a 
 Use the **2D | 3D** switch on the map. The choice is remembered on that device.
 
 - Drag, pinch or scroll to move and zoom, and rotate or tilt the view. **Reset view** goes back to north up and the default tilt.
-- Each aircraft has a line down to the ground. An aircraft with unknown altitude is gray and shown at ground level.
+- Each aircraft has a line down to the ground. If its altitude is unknown, it is shown at ground level.
+- **Curtain** hangs a see-through wall from each trail down to the ground, in the aircraft's color, so that climbs and descents are easier to see. It is off at first, and your choice is remembered on that device.
 - **Heights are exaggerated,** 3 times by default, so that they are visible. Change this with the height slider, from 1 to 10 times.
-- The ground is flat and at sea level, with no terrain. Altitudes are pressure altitudes, so they are not exact heights above the ground.
+- The sky is only a backdrop, blue in light mode and dark in dark mode; it does not show the weather. The ground is flat and at sea level, with no terrain. Altitudes are pressure altitudes, so they are not exact heights above the ground.
 
 3D needs WebGL 2 in the browser. If it is not available, the app returns to 2D and says so.
 

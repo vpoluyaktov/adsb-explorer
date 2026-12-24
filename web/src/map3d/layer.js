@@ -1,21 +1,30 @@
 // The three.js custom layer: aircraft, their vertical lines and trails.
 import {
-  Camera, CircleGeometry, Color, DoubleSide, Group, Matrix4, Mesh, MeshBasicMaterial, PlaneGeometry, RingGeometry, Scene, ShaderMaterial, Vector3, WebGLRenderer,
+  BufferGeometry, Camera, CircleGeometry, Color, DoubleSide, Float32BufferAttribute, Group,
+  Matrix4, Mesh, MeshBasicMaterial, PlaneGeometry, RingGeometry, Scene, ShaderMaterial, Vector3,
+  WebGLRenderer,
 } from 'three';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
 
 import { EMERGENCY_COLOR, colorOf } from '../colors.js';
-import { formatAltitude, hasPosition, label, visibleTrails } from '../lib.js';
 import {
-  climbPitch, fillAltitudes, heightMeters, horizonY, isMoving, modelScale, nextMotion, pickLabel, pickNearest,
-  positionAt, thinLabels,
+  fitRadiusNm, formatAltitude, hasPosition, label, visibleTrails,
+} from '../lib.js';
+import {
+  NM_TO_M, climbPitch, curtainGeometry, fillAltitudes, heightMeters, horizonY, isMoving,
+  modelScale, nextMotion, pickLabel, pickNearest, positionAt, thinLabels, wallQuad,
 } from './math.js';
 import { aircraftGeometry, outlineGeometry } from './model.js';
 
 // Half the length of an aircraft in CSS pixels.
 const AIRCRAFT_PX = 17;
+const WALL_OPACITY = 0.25;
+const SELECTED_WALL_OPACITY = 0.42;
+// Folds of the curtain per fitted radius, and the radius without one.
+const FOLDS_PER_RADIUS = 30;
+const DEFAULT_RADIUS_NM = 25;
 const PICK_RADIUS_PX = 30;
 const LABEL_MARGIN_PX = 8;
 // How far the haze reaches below the horizon and fades into the sky above it, as shares
@@ -24,7 +33,7 @@ const HAZE_DEPTH = 0.1;
 const SKY_BLEND = 0.3;
 // Line widths in CSS pixels.
 const WIDTHS = {
-  trail: 3.5, selected: 6, casing: 10, edge: 6, stem: 1.5, outline: 1.5,
+  trail: 3.5, selected: 6, casing: 10, edge: 6, stem: 1.5, outline: 1.5, fold: 1,
 };
 
 export function createAircraftLayer({
@@ -97,6 +106,7 @@ export function createAircraftLayer({
 
   const planes = new Map();
   const trails = new Map();
+  const walls = new Map();
   let renderer;
   let map;
   let state = { view: { aircraft: [], trails: new Map() }, selected: undefined, exaggeration: 3 };
@@ -235,6 +245,83 @@ export function createAircraftLayer({
     skyMaterial.uniforms.horizon.value = 1 - (2 * api.horizon(height)) / height;
   }
 
+  function removeWall(hex) {
+    const wall = walls.get(hex);
+    if (!wall) return;
+    for (const object of wall.objects) {
+      root.remove(object);
+      object.geometry.dispose();
+      object.material.dispose();
+      delete lines[wall.fold];
+    }
+    walls.delete(hex);
+  }
+
+  const wallMesh = (positions, material) => {
+    const geometry = new BufferGeometry();
+    geometry.setAttribute('position', new Float32BufferAttribute(positions, 3));
+    const mesh = addMesh(geometry, material);
+    // Before the trails and everything else transparent, which then stay on top.
+    mesh.renderOrder = -2;
+    return mesh;
+  };
+
+  // Walls do not write depth: they hide nothing and cannot flicker where they cross.
+  function buildWall(hex, points, color, gap) {
+    const feet = fillAltitudes(points);
+    if (feet[0] === null) return { objects: [] };
+    const at = points.map((p, i) => frame.toLocal(p.lon, p.lat,
+      heightMeters(feet[i], false, state.exaggeration)));
+    const material = new MeshBasicMaterial({
+      color, transparent: true, side: DoubleSide, depthWrite: false,
+    });
+    // The last stretch follows the aircraft as it is drawn, so it is a mesh of its own.
+    const { wall, posts } = curtainGeometry(at.slice(0, -1), gap);
+    const from = at[at.length - 2];
+    const head = wallMesh(wallQuad(from, at[at.length - 1]), material);
+    const objects = [head];
+    if (wall.length) objects.push(wallMesh(wall, material));
+    const fold = `fold-${hex}`;
+    if (posts.length) {
+      lines[fold] = lineMaterial({ color, opacity: 0.45, depthWrite: false });
+      objects.push(addLines(new LineSegmentsGeometry().setPositions(posts), lines[fold], -1));
+    }
+    return {
+      objects, material, head, from, fold,
+    };
+  }
+
+  function updateWalls() {
+    const visible = state.curtain
+      ? visibleTrails(state.view.trails, state.view.aircraft) : new Map();
+    const radius = fitRadiusNm(state.farthestNm) || DEFAULT_RADIUS_NM;
+    const gap = (radius * NM_TO_M) / FOLDS_PER_RADIUS;
+    for (const [hex, points] of visible) {
+      if (points.length < 2) continue;
+      const color = colorOf(state.view.colors, planes.get(hex).item);
+      const key = [points.length, points[0].t, points[points.length - 1].t, color,
+        state.exaggeration, gap].join();
+      if (walls.get(hex)?.key !== key) {
+        removeWall(hex);
+        walls.set(hex, { key, ...buildWall(hex, points, color, gap) });
+      }
+      const { material } = walls.get(hex);
+      if (material) material.opacity = hex === state.selected ? SELECTED_WALL_OPACITY : WALL_OPACITY;
+    }
+    for (const hex of walls.keys()) {
+      if (!visible.has(hex) || visible.get(hex).length < 2) removeWall(hex);
+    }
+  }
+
+  // Ends a wall below the aircraft where it is drawn, rather than where it is heading.
+  function placeWallHead(hex, to) {
+    const wall = walls.get(hex);
+    if (!wall?.head) return;
+    const { position } = wall.head.geometry.attributes;
+    position.array.set(wallQuad(wall.from, to));
+    position.needsUpdate = true;
+  }
+
   // Positions everything for this frame and returns whether another one is needed.
   function placePlanes(viewport) {
     const now = performance.now();
@@ -254,6 +341,7 @@ export function createAircraftLayer({
       const beat = emergency && !reducedMotion ? (now % 1200) / 1200 : 0;
       animating ||= emergency && !reducedMotion;
       const emphasis = hex === state.selected || emergency ? 1.35 : 1;
+      placeWallHead(hex, [x, y, z]);
       plane.body.position.set(x, y, z);
       plane.body.scale.setScalar(size * emphasis);
       plane.pulse.visible = emergency;
@@ -310,6 +398,7 @@ export function createAircraftLayer({
     skyMaterial.dispose();
     for (const plane of planes.values()) removePlane(plane);
     planes.clear();
+    for (const hex of walls.keys()) removeWall(hex);
     for (const trail of trails.values()) removeTrail(trail);
     trails.clear();
     if (!renderer) return;
@@ -346,6 +435,7 @@ export function createAircraftLayer({
         dirty = false;
         updatePlanes(false);
         updateTrails();
+        updateWalls();
       }
       const viewport = { width: gl.drawingBufferWidth, height: gl.drawingBufferHeight };
       // view = inverse(P) * (mercator to clip) * (local to mercator), so that three.js, and
@@ -358,7 +448,7 @@ export function createAircraftLayer({
       root.matrixWorldNeedsUpdate = true;
 
       const ratio = map.getPixelRatio();
-      for (const [name, material] of Object.entries(lines)) material.linewidth = WIDTHS[name] * ratio;
+      for (const [name, material] of Object.entries(lines)) material.linewidth = (WIDTHS[name] ?? WIDTHS.fold) * ratio;
       const animating = placePlanes(viewport);
 
       renderer.resetState();
@@ -377,6 +467,7 @@ export function createAircraftLayer({
       if (renderer) {
         updatePlanes(rescaled);
         updateTrails();
+        updateWalls();
         map.triggerRepaint();
       } else {
         dirty = true;

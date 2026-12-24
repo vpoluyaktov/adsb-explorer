@@ -1005,13 +1005,27 @@ tbody tr.emergency[aria-selected="true"] {
   pointer-events: auto;
 }
 
-.exaggeration {
+/* The curtain toggle above the height slider: the row below is full on a narrow phone. */
+.slider-stack {
   display: flex;
   flex: 0 1 11rem;
   flex-direction: column;
-  white-space: nowrap;
+  align-items: flex-start;
+  gap: 0.35rem;
   min-width: 0;
   margin-right: auto;
+  pointer-events: none;
+}
+
+.slider-stack > * {
+  pointer-events: auto;
+}
+
+.exaggeration {
+  display: flex;
+  align-self: stretch;
+  flex-direction: column;
+  white-space: nowrap;
   padding: 0.25rem 0.7rem 0;
   font-size: 0.75rem;
   font-weight: 700;
@@ -1065,6 +1079,15 @@ tbody tr.emergency[aria-selected="true"] {
   font-size: 0.75rem;
   font-weight: 700;
   line-height: 1.1;
+}
+
+.curtain-button {
+  width: 4.5rem;
+  color: var(--text);
+  background: var(--surface);
+  border: 0;
+  border-radius: 14px;
+  box-shadow: 0 4px 16px rgb(20 10 70 / 30%);
 }
 
 /* Without the street map; the colours of src/grid.js. */
