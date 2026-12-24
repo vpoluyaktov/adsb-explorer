@@ -24,6 +24,8 @@ const MEASURE_STEPS = 120;
 const BEND_SHARE = 0.85;
 const SEGMENT_TURN = (6 * Math.PI) / 180;
 const NM_PER_DEGREE = 60;
+// A reported heading further than this from the direction the points show is not used.
+const MAX_HEADING_OFF = (45 * Math.PI) / 180;
 
 // Unit vector, or undefined for no direction.
 function unit(x, y) {
@@ -71,6 +73,17 @@ function direction(points, at, k, step, gap) {
   }
   // At the very start and end there is one neighbor only, which gives the straight line.
   return tangent(at[Math.max(0, k - 1)], at[k], at[Math.min(at.length - 1, k + 1)]);
+}
+
+// The direction the curve takes at point k: the heading the aircraft reported there, in
+// compass degrees, unless the received points contradict it.
+function heading(points, at, k, step, gap) {
+  const flown = direction(points, at, k, step, gap);
+  const { track } = points[k];
+  if (!Number.isFinite(track)) return flown;
+  const radians = (track * Math.PI) / 180;
+  const reported = [Math.sin(radians), Math.cos(radians)];
+  return flown && Math.abs(angle(flown, reported)) > MAX_HEADING_OFF ? flown : reported;
 }
 
 // Where along the curve to put the added points: close together where it bends.
@@ -121,10 +134,12 @@ function curve(a, b, d0, d1, seconds) {
   return spread(position, seconds).map((u) => [u, ...position(u)]);
 }
 
-// The points, {t, lat, lon, alt?} in time order, with estimated ones added in the gaps.
+// The points, {t, lat, lon, alt?, track?} in time order, with estimated ones added in the gaps.
 // Received points are returned as they are; added ones are marked estimated.
 export function smoothPath(points, gap = SMOOTH_GAP_S) {
-  if (points.length < 3) return [...points];
+  // Two points alone show no turn, unless the aircraft reported one.
+  if (points.length < 2
+    || (points.length === 2 && !points.some((p) => Number.isFinite(p.track)))) return [...points];
   const [{ lat: lat0, lon: lon0 }] = points;
   const east = NM_PER_DEGREE * Math.cos((lat0 * Math.PI) / 180);
   const at = points.map((p) => [(p.lon - lon0) * east, (p.lat - lat0) * NM_PER_DEGREE]);
@@ -134,8 +149,8 @@ export function smoothPath(points, gap = SMOOTH_GAP_S) {
     const seconds = to.t - from.t;
     if (seconds > gap) {
       // At the very start and end the neighbor is across the gap: straight in or out.
-      const added = curve(at[i - 1], at[i], direction(points, at, i - 1, -1, gap),
-        direction(points, at, i, 1, gap), seconds);
+      const added = curve(at[i - 1], at[i], heading(points, at, i - 1, -1, gap),
+        heading(points, at, i, 1, gap), seconds);
       for (const [u, x, y] of added ?? []) {
         const point = {
           t: from.t + u * seconds,

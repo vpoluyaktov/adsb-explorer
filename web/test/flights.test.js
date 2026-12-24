@@ -5,6 +5,8 @@ import {
   appendPage, emergencyText, emptyFilters, filterCount, filterError, flightDrawing, flightsUrl,
   formatAltitudes, formatDistances, formatDuration, formatWhen, isFiltered, PAGE_SIZE, rangeBounds,
 } from '../src/flights.js';
+import { flipsLeft } from '../src/labels.js';
+import { typeName } from '../src/lookup.js';
 
 const params = (url) => Object.fromEntries(new URLSearchParams(url.split('?')[1]));
 const now = new Date(2026, 0, 15, 13, 30);
@@ -113,4 +115,17 @@ test('a date names its year only when it is not this one', () => {
   const at = new Date(2025, 5, 15, 12, 0).toISOString();
   assert.doesNotMatch(formatWhen(at, 'en-US', new Date(2025, 11, 31)), /2025/);
   assert.match(formatWhen(at, 'en-US', new Date(2026, 0, 1)), /2025/);
+});
+
+test('an end label changes sides only where the right has no room', () => {
+  const size = { width: 100, height: 20 };
+  assert.equal(flipsLeft({ x: 100, y: 50 }, size, 390, 9), false);
+  assert.equal(flipsLeft({ x: 300, y: 50 }, size, 390, 9), true);
+  assert.equal(flipsLeft({ x: 400, y: 50 }, size, 390, 9), false);
+});
+
+test('a stored type stands in only where the lookup names none', () => {
+  assert.equal(typeName({}, 'B39M'), 'B39M');
+  assert.equal(typeName({ icao_type: 'A320' }, 'B39M'), 'A320');
+  assert.equal(typeName({}), '–');
 });

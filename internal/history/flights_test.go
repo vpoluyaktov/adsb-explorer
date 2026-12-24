@@ -706,7 +706,7 @@ func TestStatisticsAreBatchedAndReportedAtOnce(t *testing.T) {
 func TestUnknownTrackFormat(t *testing.T) {
 	t.Parallel()
 	for name, data := range map[string]string{
-		"unsupported track format 2": "X'0200000000'",
+		"unsupported track format 3": "X'0300000000'",
 		"unsupported track format 0": "X'00'",
 		"damaged track data":         "X''",
 	} {
@@ -715,7 +715,7 @@ func TestUnknownTrackFormat(t *testing.T) {
 		r.flush()
 		flights := r.flights()
 		var first int
-		if err := r.db().QueryRow("SELECT unicode(CAST(substr(data, 1, 1) AS TEXT)) FROM track LIMIT 1").Scan(&first); err != nil || first != 1 {
+		if err := r.db().QueryRow("SELECT unicode(CAST(substr(data, 1, 1) AS TEXT)) FROM track LIMIT 1").Scan(&first); err != nil || first != 2 {
 			t.Fatalf("format byte %d, %v", first, err)
 		}
 		raw(t, r.path, "UPDATE track SET data = "+data+" WHERE flight_id = (SELECT id FROM flights WHERE hex = 'a1')")

@@ -4,7 +4,7 @@ import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { colorOf } from '../colors.js';
 import { gridColors } from '../grid.js';
 import {
-  LABEL_MARGIN_PX, labelText, pickLabel, placeLabel, thinLabels,
+  flipsLeft, LABEL_MARGIN_PX, labelText, pickLabel, placeLabel, thinLabels,
 } from '../labels.js';
 import {
   circleBounds, fitRadiusNm, hasPosition, visibleTrails,
@@ -42,6 +42,8 @@ const hovering = window.matchMedia('(hover: hover)').matches;
 let labelBoxes = [];
 const trailLayers = new Map();
 let flightLayer;
+// The labels at the ends of a past flight.
+let endLabels = [];
 // The live framing, to return to after a past flight.
 let liveFraming;
 let map;
@@ -119,8 +121,18 @@ function removeMarker({ marker, tag, timer }) {
   tag.remove();
 }
 
+function placeEndLabels() {
+  const { x: width } = map.getSize();
+  for (const { position, element } of endLabels) {
+    const size = { width: element.offsetWidth, height: element.offsetHeight };
+    element.classList.toggle('flip',
+      flipsLeft(map.latLngToContainerPoint(position), size, width, 9));
+  }
+}
+
 // Thins and flips the labels for the view as it is now.
 function placeLabels() {
+  placeEndLabels();
   const { x: width, y: height } = map.getSize();
   const boxes = [];
   for (const [hex, entry] of markers) {
@@ -312,6 +324,7 @@ function endMarkers({ kind, text, point }, color) {
   const element = document.createElement('span');
   element.className = `plane-label past-label ${kind}`;
   element.textContent = text;
+  endLabels.push({ position, element });
   return [
     L.circleMarker(position, {
       radius: 6, weight: 3, color: kind === 'start' ? color : '#ffffff',
@@ -326,6 +339,7 @@ function endMarkers({ kind, text, point }, color) {
 
 function renderFlight() {
   flightLayer.clearLayers();
+  endLabels = [];
   if (!props.flight) return;
   const { points, color, ends } = props.flight;
   if (!points.length) return;
@@ -334,6 +348,7 @@ function renderFlight() {
   for (const end of ends) {
     for (const layer of endMarkers(end, color)) layer.addTo(flightLayer);
   }
+  placeEndLabels();
 }
 
 function changeFlight(flight, previous) {

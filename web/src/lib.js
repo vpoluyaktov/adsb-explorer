@@ -139,6 +139,8 @@ export function extendTrails(trails, aircraft, now) {
     const point = { t, lat: item.lat, lon: item.lon };
     const alt = item.on_ground ? 0 : item.altitude;
     if (known(alt)) point.alt = alt;
+    // The server decides whether the heading is current; item.track can be old.
+    if (known(item.current_track)) point.track = item.current_track;
     addPoint(trails.get(item.hex), point);
   }
   pruneTrails(trails, now);

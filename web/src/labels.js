@@ -15,6 +15,10 @@ export function placeLabel(anchor, size, width, clear) {
   return { x, y: anchor.y - size.height, ...size };
 }
 
+// Whether a label beside anchor has to go to the left; one for a point off the map stays put.
+export const flipsLeft = (anchor, size, width, clear) => anchor.x <= width
+  && placeLabel(anchor, size, width, clear).x < anchor.x;
+
 // Which labels to show: forced ones always, others only where nothing is yet.
 export function thinLabels(labels) {
   const placed = [];

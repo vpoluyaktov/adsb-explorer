@@ -1087,6 +1087,14 @@ button.record {
   transform: translate(9px, calc(-100% - 3px));
 }
 
+.plane-label.past-label.flip.start {
+  transform: translate(calc(-100% - 9px), 3px);
+}
+
+.plane-label.past-label.flip.end {
+  transform: translate(calc(-100% - 9px), calc(-100% - 3px));
+}
+
 .label-anchor .past-label {
   cursor: default;
 }

@@ -12,8 +12,8 @@ export function lookupUrl(hex, callsign) {
 export const airportCode = (airport) => airport?.iata || airport?.icao || '–';
 export const airportPlace = (airport) => airport?.city || airport?.name || '–';
 
-export function typeName(aircraft) {
+export function typeName(aircraft, fallback) {
   const name = [aircraft.manufacturer, aircraft.type].filter(Boolean).join(' ');
-  if (!name) return aircraft.icao_type || '–';
+  if (!name) return aircraft.icao_type || fallback || '–';
   return aircraft.icao_type ? `${name} (${aircraft.icao_type})` : name;
 }

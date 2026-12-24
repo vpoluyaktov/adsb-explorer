@@ -12,7 +12,9 @@ import { EMERGENCY_COLOR, colorOf } from '../colors.js';
 import {
   fitRadiusNm, hasPosition, visibleTrails,
 } from '../lib.js';
-import { LABEL_MARGIN_PX, labelText, placeLabel } from '../labels.js';
+import {
+  flipsLeft, LABEL_MARGIN_PX, labelText, placeLabel,
+} from '../labels.js';
 import { smoothPath } from '../smooth.js';
 import {
   NM_TO_M, aircraftScale, climbPitch, curtainGeometry, fillAltitudes, heightMeters, horizonY, isMoving,
@@ -287,6 +289,8 @@ export function createAircraftLayer({
       dot.style.transform = `translate(${x}px, ${y}px)`;
       element.style.left = `${x}px`;
       element.style.top = `${y}px`;
+      const size = { width: element.offsetWidth, height: element.offsetHeight };
+      element.classList.toggle('flip', flipsLeft({ x, y }, size, viewport.width / ratio, 9));
     }
   }
 

@@ -183,7 +183,7 @@ export function createScene({
     const box = {
       left: MARGIN.side * scale,
       // The end labels of a past flight stand to the right of their points.
-      right: width - (flight ? 105 : MARGIN.side) * scale,
+      right: width - (flight ? 115 : MARGIN.side) * scale,
       top: MARGIN.top * scale,
       bottom: Math.max(MARGIN.top + 80, height - state.covered - MARGIN.bottom),
     };

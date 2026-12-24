@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
+import { extendTrails } from '../src/lib.js';
 import { SMOOTH_GAP_S, smoothPath } from '../src/smooth.js';
 
 const NM = 1 / 60; // degrees per nautical mile at the equator
@@ -229,4 +230,85 @@ test('a wide turn onto final is one smooth curve', () => {
     ...leg(100, 0, 0, math(359), -1),
     ...leg(273, ...toward([0, 0], 7.7, 34), math(147), 1),
   ], 'turn onto final');
+});
+
+// Reported headings are compass degrees; across() takes 0 as east and 90 as north.
+const reporting = (points, tracks) => points.map((p, i) => (
+  tracks[i] === undefined ? p : { ...p, track: tracks[i] }
+));
+// The headings at the two ends of the gap in across(): its 8th and 9th points.
+const ends = (from, to) => ({ 7: from, 8: to });
+const startsAlong = (path) => headings(bridge(path))[0];
+const endsAlong = (path) => headings(bridge(path)).at(-1);
+
+test('a reported heading that agrees with the points gives the direction', () => {
+  const points = across(0, 5, 5, 90);
+  const plain = bridge(smoothPath(points));
+  const b = smoothPath(reporting(points, ends(60, 30)));
+  assert.ok(turn(startsAlong(b), 30) < 8, `leaves at ${startsAlong(b)}`);
+  assert.ok(turn(endsAlong(b), 60) < 8, `arrives at ${endsAlong(b)}`);
+  assert.ok(turn(headings(plain)[0], 0) < 8);
+});
+
+test('a reported heading that contradicts the points is ignored', () => {
+  const points = across(0, 5, 5, 90);
+  const path = smoothPath(reporting(points, ends(270, 180)));
+  assert.deepEqual(estimated(path), estimated(smoothPath(points)));
+});
+
+test('the limit for contradicting is 45 degrees', () => {
+  const points = across(0, 5, 5, 90);
+  const plain = estimated(smoothPath(points));
+  assert.notDeepEqual(estimated(smoothPath(reporting(points, ends(46, 0)))), plain);
+  assert.deepEqual(estimated(smoothPath(reporting(points, ends(44, undefined)))), plain);
+});
+
+test('a heading on one side leaves the other side as calculated', () => {
+  const points = across(0, 5, 5, 90);
+  const first = smoothPath(reporting(points, ends(60, undefined)));
+  assert.ok(turn(startsAlong(first), 30) < 8, `leaves at ${startsAlong(first)}`);
+  assert.ok(turn(endsAlong(first), 90) < 8, `arrives at ${endsAlong(first)}`);
+  const second = smoothPath(reporting(points, ends(undefined, 30)));
+  assert.ok(turn(startsAlong(second), 0) < 8, `leaves at ${startsAlong(second)}`);
+  assert.ok(turn(endsAlong(second), 60) < 8, `arrives at ${endsAlong(second)}`);
+});
+
+test('a lone point between two gaps is passed on its reported heading', () => {
+  const points = [at(0, 0, 0), at(60, 4, 1), at(120, 8, 0)];
+  const path = smoothPath(reporting(points, [undefined, 60]));
+  const k = path.indexOf(path.find((p) => p.t === 60));
+  const h = headings(path);
+  assert.ok(turn(h[k - 1], 30) < 8 && turn(h[k], 30) < 8, `${h[k - 1]}, ${h[k]}`);
+  const plain = headings(smoothPath(points));
+  const j = smoothPath(points).findIndex((p) => p.t === 60);
+  assert.ok(turn(plain[j], 0) < 8, `${plain[j]}`);
+});
+
+test('headings either side of north are the same direction', () => {
+  // Northwards: across() heading 90.
+  const points = across(90, 0, 5, 90);
+  const [west, east] = [359, 1].map((h) => smoothPath(reporting(points, ends(h, h))));
+  assert.ok(turn(startsAlong(west), 91) < 3, `${startsAlong(west)}`);
+  assert.ok(turn(startsAlong(east), 89) < 3, `${startsAlong(east)}`);
+  for (const path of [west, east]) {
+    for (const p of estimated(path)) assert.ok(Math.abs(xy(p)[0]) < 0.1, `${xy(p)}`);
+  }
+});
+
+test('two points alone curve only with a reported heading', () => {
+  const points = [at(0, 0, 0), at(60, 4, 0)];
+  assert.deepEqual(smoothPath(points), points);
+  const curved = smoothPath(reporting(points, [60, 120]));
+  assert.ok(estimated(curved).length > 0);
+  assert.ok(Math.max(...curved.map((p) => xy(p)[1])) > 0.2);
+});
+
+test('a live trail point takes current_track only, and keeps what it got', () => {
+  const trails = new Map();
+  const item = (extra) => ({ hex: 'abc123', lat: 0, lon: 0, seen_pos: 0, ...extra });
+  extendTrails(trails, [item({ track: 90 })], 100);
+  extendTrails(trails, [item({ lon: 0.1, track: 45, current_track: 0 })], 101);
+  extendTrails(trails, [item({ lon: 0.1, current_track: 180 })], 102);
+  assert.deepEqual(trails.get('abc123').map((p) => p.track), [undefined, 0]);
+  assert.equal('track' in trails.get('abc123')[0], false);
 });

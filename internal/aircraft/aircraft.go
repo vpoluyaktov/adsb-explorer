@@ -45,6 +45,9 @@ type Aircraft struct {
 	Seen      *float64 `json:"seen,omitempty"`
 	Messages  *int64   `json:"messages,omitempty"`
 	RSSI      *float64 `json:"rssi,omitempty"`
+	// CurrentTrack is Track in whole degrees, set by the feed only when Track
+	// is known to belong to the position. Parse leaves it nil.
+	CurrentTrack *int `json:"current_track,omitempty"`
 	// SeenPos is the position age in seconds, set only with a position.
 	SeenPos *float64 `json:"seen_pos,omitempty"`
 }

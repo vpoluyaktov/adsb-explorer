@@ -400,6 +400,9 @@ Above the horizon the 3D view shows a sky instead of the page background: clear 
 
 - Display only: stored and served trail points stay exactly as received. One pure function turns the points of a trail into the drawn path; 2D, 3D and the curtain use the same path.
 - The drawn path passes through every received point. Where points are more than about 5 s apart, the straight line is replaced by a curve that leaves in the direction flown before the gap and arrives in the direction flown after it (cubic Hermite in local nautical miles). Directions come from several received points on each side, so position jitter does not bend the curve; with too few points on a side, use the direction to the neighbors.
+- **Reported heading** (owner request): a trail point may carry `track`, the direction over ground the aircraft reported when the point was received, in whole degrees 0 to 359. It is received data, so it is stored and served; it is omitted when unknown, on the ground, or not current. Where a point next to a gap has it, it gives the curve's direction there. If it contradicts the direction flown between nearby received points by more than 45 degrees, the calculated direction wins. Points without it are drawn as before.
+- The decoder keeps a heading for up to 70 s without its age, so a heading counts as current only if track or ground speed changed between two frames at most 5 s apart, within 5 s of the position time, while airborne. Snapshot aircraft carry it as `current_track`; the UI copies that into live trail points and never applies its own rule.
+- Stored tracks with headings use chunk format 2; format 1 stays readable. Builds before this change cannot show tracks that contain format 2 chunks.
 - The curve must stay plausible: no loops or cusps, no overshoot far beyond the end points, tangent length limited by the gap's distance. Where the directions contradict each other so much that no plausible curve exists, keep the straight line. Altitude is interpolated without overshoot.
 - The end at the aircraft follows its drawn position; earlier parts must not wobble as new points arrive. Compute only for changed trails; at most about 30 extra points per gap.
 - Past flights are drawn with the same function.
@@ -413,7 +416,7 @@ Every received aircraft can be found later, with filters and search, and its pas
 
 - A **flight** is one continuous reception of a hex: a silence of more than 30 min starts a new flight. Aircraft never heard with a position are recorded too, without a track. Fewer than 3 messages: not recorded.
 - Stored per flight: hex, last known callsign, first and last time, lowest and highest altitude, nearest and farthest distance (same validity rules as the farthest contact) with the time of the farthest, any emergency squawk, number of track points. Never stored: adsbdb routes (data terms).
-- Track points (time, lat, lon, altitude) as received, thinned: at least 5 s apart, except where track or altitude changes noticeably (5 degrees, 200 ft). Compact encoding; expected size about 1 to 2 MB per day.
+- Track points (time, lat, lon, altitude, reported heading if known) as received, thinned: at least 5 s apart, except where track or altitude changes noticeably (5 degrees, 200 ft). Compact encoding; expected size about 1 to 2 MB per day.
 - Written in one transaction per minute, and on shutdown, never per snapshot (hard disks, SD cards). A crash loses at most about a minute. After a restart, a flight heard less than 30 min ago continues. **Live trails survive a restart** (owner request): on start, the feed's trails are filled from the stored track points of the last 10 minutes, before the first snapshot is served; the next received point joins them. Without a usable database the app starts with empty trails as before.
 - Flights and their tracks are kept for `history_days` (config, default 30), daily statistics (aircraft per day, farthest distance per day) for `stats_days` (config, default 365); owner decision. 0 keeps everything. Pruned once a day, by the time of the last reception. The all-time farthest contact is kept for good, independent of both, so it must no longer be derived only from the daily rows.
 - Schema version 2 with a migration that keeps all existing data. A write failure (for example a full disk) is logged once per outage, shown in the UI's history as "not recording", never affects live data, and recording resumes by itself. Below 200 MB free space recording pauses.
@@ -427,7 +430,7 @@ Every received aircraft can be found later, with filters and search, and its pas
 ```
 
 - `q` matches the beginning of callsign, hex or registration, ignoring case, spaces and hyphens; no wildcards from input. `from` and `to` are RFC 3339 or `YYYY-MM-DD` in the server's time zone, `to` inclusive for dates; a flight matches when it overlaps the range. Unknown values are omitted. Invalid parameters are `400`. Registration and type come from the aircraft cache only; searching never calls adsbdb.
-- `GET /api/flights/{id}` returns the same object plus `"track": [{"t": 1767268800, "lat": 10.6, "lon": 20.6, "alt": 3850}]`, same point shape as `/api/trails`. Unknown id `404`.
+- `GET /api/flights/{id}` returns the same object plus `"track": [{"t": 1767268800, "lat": 10.6, "lon": 20.6, "alt": 3850}]`, same point shape as `/api/trails`, including the optional `"track": 143` per point (see Smooth trails). Unknown id `404`.
 - The farthest contact in `/api/history` gets `"flight_id"` when that flight is stored.
 
 ### UI

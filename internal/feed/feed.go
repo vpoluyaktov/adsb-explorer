@@ -68,6 +68,9 @@ type Feed struct {
 	polled bool
 	subs   map[chan Snapshot]struct{}
 	trails map[string][]Point
+	// velocities holds those of the previous good frame, read at velocitiesAt.
+	velocities   map[string]velocity
+	velocitiesAt time.Time
 	// skipping records whether the last good frame had skipped entries.
 	skipping bool
 }
@@ -136,6 +139,7 @@ func (f *Feed) Poll(ctx context.Context) {
 			snap.Aircraft = frame.Aircraft
 		}
 		f.noteSkipped(frame.Skipped)
+		f.markHeadings(frame.Now, snap.Aircraft)
 		f.extendTrails(frame.Now, snap.Aircraft)
 	}
 	f.pruneTrails(now)

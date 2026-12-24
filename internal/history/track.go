@@ -14,15 +14,17 @@ import (
 const (
 	// coordScale stores coordinates to about one metre.
 	coordScale = 1e5
-	// trackFormat is the first byte of every chunk, so that later formats can
-	// be added beside stored ones without a migration.
-	trackFormat = 1
+	// The first byte of every chunk is its format, so that formats can be added
+	// beside stored ones without a migration. Format 2 adds the track.
+	trackFormatPlain = 1
+	trackFormat      = 2
 )
 
 // encodeTrack packs points as varint deltas after the format byte. Each chunk
 // decodes on its own.
 // The altitude field is 0 when unknown, otherwise 1 + the zigzag delta to the
-// previous known altitude in feet.
+// previous known altitude in feet. The track field is 0 when unknown, otherwise
+// 1 + degrees.
 func encodeTrack(points []feed.Point) []byte {
 	out := append(make([]byte, 0, 8*len(points)+8), trackFormat)
 	var t, lat, lon, alt int64
@@ -35,12 +37,17 @@ func encodeTrack(points []feed.Point) []byte {
 		t, lat, lon = nt, nlat, nlon
 		if p.Alt == nil {
 			out = binary.AppendUvarint(out, 0)
-			continue
+		} else {
+			na := int64(math.Round(*p.Alt))
+			d := na - alt
+			out = binary.AppendUvarint(out, uint64((d<<1)^(d>>63))+1)
+			alt = na
 		}
-		na := int64(math.Round(*p.Alt))
-		d := na - alt
-		out = binary.AppendUvarint(out, uint64((d<<1)^(d>>63))+1)
-		alt = na
+		if p.Track == nil {
+			out = binary.AppendUvarint(out, 0)
+		} else {
+			out = binary.AppendUvarint(out, uint64(*p.Track)+1)
+		}
 	}
 	return out
 }
@@ -52,8 +59,9 @@ func decodeTrack(points []feed.Point, data []byte) ([]feed.Point, error) {
 	if len(data) == 0 {
 		return nil, errBadTrack
 	}
-	if data[0] != trackFormat {
-		return nil, fmt.Errorf("unsupported track format %d", data[0])
+	format := data[0]
+	if format != trackFormatPlain && format != trackFormat {
+		return nil, fmt.Errorf("unsupported track format %d", format)
 	}
 	data = data[1:]
 	var t, lat, lon, alt int64
@@ -77,6 +85,17 @@ func decodeTrack(points []feed.Point, data []byte) ([]feed.Point, error) {
 			alt += int64(z>>1) ^ -int64(z&1)
 			feet := float64(alt)
 			p.Alt = &feet
+		}
+		if format == trackFormat {
+			v, n := binary.Uvarint(data)
+			if n <= 0 || v > 360 {
+				return nil, errBadTrack
+			}
+			data = data[n:]
+			if v > 0 {
+				degrees := int(v) - 1
+				p.Track = &degrees
+			}
 		}
 		points = append(points, p)
 	}

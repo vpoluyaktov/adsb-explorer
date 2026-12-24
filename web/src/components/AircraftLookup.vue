@@ -2,7 +2,11 @@
 import { useLookup } from '../composables/useLookup.js';
 import { airportCode, airportPlace, typeName } from '../lookup.js';
 
-const props = defineProps({ item: { type: Object, required: true } });
+const props = defineProps({
+  item: { type: Object, required: true },
+  // A past flight's recorded registration and type, shown where the lookup has none.
+  stored: { type: Object, default: undefined },
+});
 const state = useLookup(() => props.item);
 
 const MESSAGES = {
@@ -22,9 +26,9 @@ const ROUTE_MESSAGES = { unknown: 'Route unknown.', unavailable: 'Route unavaila
     <template v-else>
       <dl v-if="state.aircraft?.status === 'ok'" class="fields">
         <dt>Registration</dt>
-        <dd>{{ state.aircraft.registration || '–' }}</dd>
+        <dd>{{ state.aircraft.registration || stored?.registration || '–' }}</dd>
         <dt>Type</dt>
-        <dd>{{ typeName(state.aircraft) }}</dd>
+        <dd>{{ typeName(state.aircraft, stored?.type) }}</dd>
         <dt>Owner</dt>
         <dd>{{ state.aircraft.owner || '–' }}</dd>
       </dl>
@@ -42,5 +46,12 @@ const ROUTE_MESSAGES = { unknown: 'Route unknown.', unavailable: 'Route unavaila
         {{ ROUTE_MESSAGES[state.route.status] }}
       </p>
     </template>
+    <dl v-if="(stored?.registration || stored?.type) && !state.loading
+      && state.aircraft?.status !== 'ok'" class="fields">
+      <dt>Registration</dt>
+      <dd>{{ stored.registration || '–' }}</dd>
+      <dt>Type</dt>
+      <dd>{{ stored.type || '–' }}</dd>
+    </dl>
   </div>
 </template>

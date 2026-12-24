@@ -23,6 +23,9 @@ type Point struct {
 	Lon float64 `json:"lon"`
 	// Alt is in feet: nil when unknown, 0 on the ground.
 	Alt *float64 `json:"alt,omitempty"`
+	// Track is the reported direction over ground in whole degrees 0 to 359,
+	// nil when unknown, on the ground or not current.
+	Track *int `json:"track,omitempty"`
 }
 
 // Trails returns a copy of the current trails keyed by hex. It is never nil.
@@ -70,7 +73,7 @@ func (f *Feed) extendTrails(frameNow time.Time, list []aircraft.Aircraft) {
 		if a.SeenPos != nil {
 			at = at.Add(-time.Duration(*a.SeenPos * float64(time.Second)))
 		}
-		p := Point{T: at.Unix(), Lat: *a.Lat, Lon: *a.Lon, Alt: a.Altitude}
+		p := Point{T: at.Unix(), Lat: *a.Lat, Lon: *a.Lon, Alt: a.Altitude, Track: a.CurrentTrack}
 		if a.OnGround {
 			p.Alt = new(float64)
 		}

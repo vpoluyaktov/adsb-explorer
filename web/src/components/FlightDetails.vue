@@ -43,7 +43,7 @@ const fields = computed(() => [
           </div>
         </dl>
         <div>
-          <AircraftLookup :key="flight.hex" :item="flight" />
+          <AircraftLookup :key="flight.hex" :item="flight" :stored="flight" />
           <dl class="fields">
             <template v-for="[name, value] in fields" :key="name">
               <dt>{{ name }}</dt>

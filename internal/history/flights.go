@@ -155,7 +155,7 @@ func (s *Store) addPoint(f *flightState, a aircraft.Aircraft, alt *float64, now 
 	if a.Lat == nil || a.Lon == nil || s.pendingPoints >= maxPendingPoints {
 		return false
 	}
-	p := feed.Point{T: before(now, a.SeenPos), Lat: *a.Lat, Lon: *a.Lon, Alt: alt}
+	p := feed.Point{T: before(now, a.SeenPos), Lat: *a.Lat, Lon: *a.Lon, Alt: alt, Track: a.CurrentTrack}
 	if prev := f.lastAdd; prev != nil {
 		if p.T <= prev.T || (p.Lat == prev.Lat && p.Lon == prev.Lon) {
 			return false
