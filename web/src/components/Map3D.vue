@@ -1,0 +1,77 @@
+<script setup>
+import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
+
+const props = defineProps({
+  view: { type: Object, required: true },
+  selected: { type: String, default: undefined },
+  farthestNm: { type: Number, default: undefined },
+  // Height at the bottom that framing keeps clear.
+  covered: { type: Number, default: 0 },
+  // Height of whatever covers the bottom now, for the attribution.
+  inset: { type: Number, default: 0 },
+  exaggeration: { type: Number, required: true },
+});
+const emit = defineEmits(['select', 'failed']);
+
+const container = ref();
+const labels = ref();
+const loading = ref(true);
+let scene;
+let unmounted = false;
+
+const state = () => ({
+  view: props.view,
+  selected: props.selected,
+  farthestNm: props.farthestNm,
+  covered: props.covered,
+  exaggeration: props.exaggeration,
+});
+
+function fail(message) {
+  if (!unmounted) emit('failed', message);
+}
+
+onMounted(async () => {
+  // MapLibre needs WebGL 2; ask before downloading it.
+  const probe = document.createElement('canvas').getContext('webgl2');
+  if (!probe) {
+    fail('3D needs WebGL, which is not available here.');
+    return;
+  }
+  // Phones allow only a few contexts, so free this one at once.
+  probe.getExtension('WEBGL_lose_context')?.loseContext();
+  try {
+    const { createScene } = await import('../map3d/scene.js');
+    if (unmounted) return;
+    scene = createScene({
+      container: container.value,
+      labels: labels.value,
+      onSelect: (hex) => emit('select', hex),
+      onFail: fail,
+    });
+    loading.value = false;
+    scene.update(state());
+  } catch (err) {
+    console.warn('starting the 3D view failed:', err);
+    fail(`The 3D view could not start: ${err.message}`);
+  }
+});
+onBeforeUnmount(() => {
+  unmounted = true;
+  scene?.destroy();
+});
+watch(() => [props.view, props.selected, props.farthestNm, props.covered, props.exaggeration],
+  () => scene?.update(state()));
+
+defineExpose({ reset: () => scene?.reset() });
+</script>
+
+<template>
+  <div class="map3d" :style="{ '--inset': `${inset}px` }">
+    <div class="map3d-canvas">
+      <div ref="container"></div>
+    </div>
+    <div ref="labels" class="labels3d" aria-hidden="true"></div>
+    <p v-if="loading" class="map3d-loading" role="status">Loading 3D…</p>
+  </div>
+</template>

@@ -107,6 +107,11 @@ func TestBuiltAssetsNeedNoRelaxedCSP(t *testing.T) {
 		if err != nil {
 			return err
 		}
+		// MapLibre's worker evaluates plugin scripts this way. The app loads no
+		// plugins (see TestSources) and the CSP would block it.
+		if strings.HasPrefix(path.Base(name), "maplibre-gl-worker-") {
+			b = []byte(strings.Replace(string(b), "globalThis.eval(", "blocked(", 1))
+		}
 		if m := re.Find(b); m != nil {
 			t.Errorf("%s contains %q", name, m)
 		}
@@ -117,8 +122,99 @@ func TestBuiltAssetsNeedNoRelaxedCSP(t *testing.T) {
 	}
 }
 
+// The 3D libraries load only when 3D is first opened.
+func TestInitialBundleHasNo3DLibraries(t *testing.T) {
+	html := builtIndex(t)
+	static := regexp.MustCompile(`(?:\bfrom|\bimport)\s*["']\./([^"']+\.js)["']`)
+	initial := map[string]string{}
+	var add func(name string)
+	add = func(name string) {
+		if _, done := initial[name]; done {
+			return
+		}
+		b, err := fs.ReadFile(web.FS, name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		initial[name] = string(b)
+		if path.Ext(name) == ".js" {
+			for _, m := range static.FindAllStringSubmatch(string(b), -1) {
+				add(path.Join(path.Dir(name), m[1]))
+			}
+		}
+	}
+	for _, m := range refs.FindAllStringSubmatch(html, -1) {
+		if ext := path.Ext(m[1]); ext == ".js" || ext == ".css" {
+			add(path.Join("dist", m[1]))
+		}
+	}
+
+	markers := []string{"WebGLRenderer", "maplibregl"}
+	total := 0
+	for name, content := range initial {
+		total += len(content)
+		if path.Ext(name) != ".js" {
+			continue
+		}
+		for _, marker := range markers {
+			if strings.Contains(content, marker) {
+				t.Errorf("%s contains %s", name, marker)
+			}
+		}
+	}
+	// Leaflet, Vue and the app; the 3D libraries are several times this.
+	if total > 400<<10 {
+		t.Errorf("initial bundle is %d bytes", total)
+	}
+
+	// The markers must still identify the libraries, or the check above proves nothing.
+	lazy := ""
+	if err := fs.WalkDir(web.FS, "dist/assets", func(name string, d fs.DirEntry, err error) error {
+		if _, ok := initial[name]; ok || err != nil || d.IsDir() {
+			return err
+		}
+		b, err := fs.ReadFile(web.FS, name)
+		lazy += string(b)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for _, marker := range markers {
+		if !strings.Contains(lazy, marker) {
+			t.Errorf("no lazy chunk contains %s", marker)
+		}
+	}
+}
+
+// Holds without a build: only map3d may import the 3D libraries, and it is
+// only ever imported dynamically.
+func Test3DIsImportedLazily(t *testing.T) {
+	libraries := regexp.MustCompile(`(?m)(?:from\s+|^import\s+|import\()['"](?:three|maplibre-gl)\b`)
+	static := regexp.MustCompile(`(?m)^(?:import|export)\b[^;]*?['"][./]*map3d/(?:scene|layer|model)\.js['"]`)
+	src := os.DirFS("src")
+	if err := fs.WalkDir(src, ".", func(name string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		b, err := fs.ReadFile(src, name)
+		if err != nil {
+			return err
+		}
+		if !strings.HasPrefix(name, "map3d/") {
+			for _, re := range []*regexp.Regexp{libraries, static} {
+				if m := re.Find(b); m != nil {
+					t.Errorf("src/%s: %s", name, m)
+				}
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestSources(t *testing.T) {
-	unsafe := regexp.MustCompile(`v-html|innerHTML|outerHTML|insertAdjacentHTML|document\.write|\beval\(`)
+	unsafe := regexp.MustCompile(`v-html|innerHTML|outerHTML|insertAdjacentHTML|document\.write|\beval\(|importScriptInWorkers|setRTLTextPlugin|addProtocol`)
 	absolute := regexp.MustCompile("(?:fetch|URL|replaceState)\\([^)\\n]*['\"`]/")
 	src := os.DirFS("src")
 	components := 0

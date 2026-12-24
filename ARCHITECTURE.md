@@ -15,7 +15,7 @@ No Cloud Run, GKE or Terraform: the hardware is local. GitHub Actions only tests
 2. (done) rotated icons, trails, range rings, details panel, sortable table, emergency squawks (7500/7600/7700).
 2b. (done) UI rewrite in Vue 3: colorful, iPhone and desktop.
 3. (done) adsbdb lookups with cache; SQLite history.
-3b. **(current)** 3D view.
+3b. (done) 3D view.
 4. Optional Claude API features (key from env var). Answers only from received/looked-up data, guesses labeled.
 5. Pi builds, Nginx Proxy Manager guide, final README.
 
@@ -298,7 +298,7 @@ A second map mode next to the Leaflet 2D map, which stays the default and unchan
 ### Technology
 
 - MapLibre GL JS with raster OpenStreetMap tiles, plus a three.js custom layer for aircraft, trails and vertical lines. Loaded with a dynamic `import()` only when 3D is first opened; the initial bundle must not grow noticeably.
-- Use MapLibre's CSP build with its worker served from our own assets (no `blob:` worker, no eval). No glyphs, sprites, styles or terrain from other hosts; ring labels are HTML markers.
+- MapLibre's worker is served from our own assets, not from a `blob:`. It contains one `eval` used only for loading plugins; we load none and the CSP blocks it. No glyphs, sprites, styles or terrain from other hosts; ring labels are HTML markers.
 - MapLibre loads tiles with `fetch`, so the CSP gets `connect-src 'self' https://tile.openstreetmap.org` and `img-src` also `blob:`. Nothing else changes. OSM attribution stays visible.
 - three.js coordinates are relative to a local origin near the map center (float precision). Dispose all GPU resources and stop rendering when leaving 3D, when the page is hidden, and on logout. Handle WebGL being unavailable or its context being lost: return to 2D with a short message.
 

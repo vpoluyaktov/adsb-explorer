@@ -6,6 +6,7 @@ import { useFeed } from '../composables/useFeed.js';
 import { useMediaQuery } from '../composables/useMediaQuery.js';
 import { decoderNotice } from '../decoder.js';
 import { defaultSort, emergencyMeaning, formatText, label, sortAircraft, toggleSort } from '../lib.js';
+import { load, parseExaggeration, parseMode, save } from '../prefs.js';
 import AircraftCards from './AircraftCards.vue';
 import AircraftDetails from './AircraftDetails.vue';
 import AircraftTable from './AircraftTable.vue';
@@ -13,6 +14,8 @@ import AltitudeLegend from './AltitudeLegend.vue';
 import BottomSheet from './BottomSheet.vue';
 import DecoderControl from './DecoderControl.vue';
 import HistoryView from './HistoryView.vue';
+import Map3D from './Map3D.vue';
+import MapControls from './MapControls.vue';
 import MapView from './MapView.vue';
 import SidePanel from './SidePanel.vue';
 
@@ -34,6 +37,10 @@ const sheetPeek = ref(0);
 const logoutError = ref('');
 const controlError = ref('');
 const historyOpen = ref(false);
+const mode = ref(parseMode(load('mode')));
+const exaggeration = ref(parseExaggeration(load('exaggeration')));
+const map3d = ref();
+const mapError = ref('');
 // The desktop pane starts open only where it leaves room for the other two.
 const historyExpanded = ref(window.innerHeight >= 900);
 
@@ -60,6 +67,23 @@ function select(hex) {
   selectedLast.value = view.value.aircraft.find((item) => item.hex === hex);
   selectedHex.value = hex;
   if (hex && sheetStop.value === 'peek') sheetStop.value = 'half';
+}
+
+function setMode(next) {
+  mapError.value = '';
+  mode.value = next;
+  save('mode', next);
+}
+
+function setExaggeration(next) {
+  exaggeration.value = next;
+  save('exaggeration', next);
+}
+
+// Falls back to 2D without forgetting the choice.
+function failed3d(message) {
+  mapError.value = message;
+  mode.value = '2d';
 }
 
 function showHistory() {
@@ -130,6 +154,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown));
     <p v-if="controlError" class="strip warn" role="alert">{{ controlError }}</p>
     <p v-if="logoutError" class="strip warn" role="alert">{{ logoutError }}</p>
     <p v-if="trailNotice" class="strip warn" role="alert">{{ trailNotice }}</p>
+    <p v-if="mapError" class="strip warn" role="alert">{{ mapError }}</p>
     <div v-if="emergencies.length" class="emergency-banner" role="alert">
       <button v-for="item in emergencies" :key="item.hex" type="button" @click="select(item.hex)">
         ⚠ {{ label(item) }}: squawk {{ formatText(item.squawk) }},
@@ -140,9 +165,19 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown));
 
     <main class="stage">
       <div class="map-area">
-        <MapView :view="view" :selected="selectedHex" :inset="isPhone ? sheetHeight : 0"
-          :farthest-nm="farthestNm" :covered="isPhone ? sheetPeek : 0" @select="select" />
+        <div class="map2d" :class="{ 'map-hidden': mode === '3d' }">
+          <MapView :view="view" :selected="selectedHex" :inset="isPhone ? sheetHeight : 0"
+            :farthest-nm="farthestNm" :covered="isPhone ? sheetPeek : 0" @select="select" />
+        </div>
+        <Map3D v-if="mode === '3d'" ref="map3d" :view="view" :selected="selectedHex"
+          :farthest-nm="farthestNm" :covered="isPhone ? sheetPeek : 0"
+          :inset="isPhone ? sheetHeight : 0" :exaggeration="exaggeration"
+          @select="select" @failed="failed3d" />
         <AltitudeLegend />
+        <MapControls :mode="mode" :exaggeration="exaggeration"
+          :compact="isPhone && sheetStop !== 'peek'"
+          :inset="isPhone ? sheetHeight : 0" @update:mode="setMode"
+          @update:exaggeration="setExaggeration" @reset="map3d?.reset()" />
       </div>
 
       <BottomSheet v-if="isPhone" v-model:stop="sheetStop" :page="selectedHex" @resize="sheetHeight = $event"
