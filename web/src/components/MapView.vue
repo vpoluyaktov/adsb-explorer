@@ -10,6 +10,9 @@ import {
   circleBounds, fitRadiusNm, hasPosition, visibleTrails,
 } from '../lib.js';
 import {
+  forgetView, loadView, onLeave, saveView,
+} from '../prefs.js';
+import {
   gapAnchor, gapText, keepWithin, PROXIMITY_COLOR,
 } from '../proximity.js';
 import { smoothPath } from '../smooth.js';
@@ -67,6 +70,22 @@ const userMoved = ref(false);
 watch(userMoved, (value) => emit('moved', value), { immediate: true });
 let centeredOnReceiver = false;
 let fittedToAircraft = false;
+// Whether the user's latest movement still has to be saved.
+let unsaved = false;
+let stopLeaving;
+
+// Only the user's own view of the live map is remembered.
+function remember() {
+  if (!unsaved || props.flight) return;
+  unsaved = false;
+  const { lat, lng } = map.getCenter().wrap();
+  saveView('2d', { lat, lon: lng, zoom: map.getZoom() });
+}
+
+function userMove() {
+  userMoved.value = true;
+  if (!props.flight) unsaved = true;
+}
 
 // Shows a thinned-out label while the pointer is on the aircraft or on the label.
 function reveal(entry, on) {
@@ -415,6 +434,7 @@ function renderFlight() {
 }
 
 function changeFlight(flight, previous) {
+  unsaved = false;
   if (flight && !previous) keepLiveFraming();
   if (flight?.id !== previous?.id) userMoved.value = false;
   renderFlight();
@@ -501,6 +521,11 @@ function redrawGrid() {
 
 // Back to the initial view, with auto zoom on again.
 function reset() {
+  // On a past flight this is about its framing; the saved live view stays.
+  if (!props.flight) {
+    forgetView('2d');
+    unsaved = false;
+  }
   userMoved.value = false;
   fitKey = '';
   centeredOnReceiver = false;
@@ -512,7 +537,7 @@ function reset() {
 function frame(hexes) {
   const points = hexes.flatMap((hex) => markers.get(hex)?.marker.getLatLng() ?? []);
   if (points.length < 2) return;
-  userMoved.value = true;
+  userMove();
   move(() => map.fitBounds(L.latLngBounds(points), {
     paddingTopLeft: [60, 90],
     paddingBottomRight: [90, props.inset + 90],
@@ -521,14 +546,18 @@ function frame(hexes) {
   }));
 }
 
-const touched = () => { if (!moving) userMoved.value = true; };
+const touched = () => { if (!moving) userMove(); };
 // Arrow keys pan without a drag; zoom keys are caught by zoomstart.
-const pressed = (event) => { if (event.key.startsWith('Arrow')) userMoved.value = true; };
+const pressed = (event) => { if (event.key.startsWith('Arrow')) userMove(); };
 const applyInset = () => container.value.style.setProperty('--inset', `${props.inset}px`);
 
 onMounted(() => {
-  map = L.map(container.value, { zoomControl: false, zoomSnap: 0.25, maxZoom: 19 })
-    .setView([0, 0], 2);
+  map = L.map(container.value, { zoomControl: false, zoomSnap: 0.25, maxZoom: 19 });
+  // Set before any tiles, so that no other view is shown or loaded first.
+  const saved = loadView('2d');
+  if (saved) map.setView([saved.lat, saved.lon], saved.zoom, { animate: false });
+  else map.setView([0, 0], 2);
+  userMoved.value = Boolean(saved);
   // Leaves room for the OpenStreetMap credit on one line.
   map.attributionControl.setPrefix(false);
   // Its own pane, so that the dark mode filter on street tiles leaves the grid alone.
@@ -548,6 +577,8 @@ onMounted(() => {
   rings = L.layerGroup().addTo(map);
   flightLayer = L.layerGroup().addTo(map);
   map.on('dragstart zoomstart', touched);
+  map.on('moveend', remember);
+  stopLeaving = onLeave(remember);
   map.on('zoomend', showRingLabels);
   map.on('moveend zoomend resize', placeLabels);
   container.value.addEventListener('keydown', pressed);
@@ -561,6 +592,8 @@ onMounted(() => {
   if (props.flight) changeFlight(props.flight);
 });
 onBeforeUnmount(() => {
+  remember();
+  stopLeaving();
   darkQuery.removeEventListener('change', redrawGrid);
   observer.disconnect();
   markers.forEach(removeMarker);

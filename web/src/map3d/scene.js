@@ -5,6 +5,9 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 
 import { gridColors, gridLines } from '../grid.js';
 import { fitRadiusNm, hasPosition } from '../lib.js';
+import {
+  forgetView, loadView, onLeave, saveView,
+} from '../prefs.js';
 import { createAircraftLayer } from './layer.js';
 import {
   RING_RADII_NM, aircraftScale, circlePoints, fitCamera, heightMeters, makeFrame, worldOffset,
@@ -98,6 +101,43 @@ export function createScene({
   // The live camera, to return to after a past flight.
   let liveCamera;
   let shownFlight;
+  // Whether the user's latest movement still has to be saved.
+  let unsaved = false;
+
+  const onFlight = () => shownFlight !== undefined || Boolean(state?.flight);
+
+  // Only the user's own view of the live map is remembered.
+  function remember() {
+    if (!unsaved || onFlight()) return;
+    unsaved = false;
+    const { lat, lng } = map.getCenter().wrap();
+    const { top, bottom } = map.getPadding();
+    saveView('3d', {
+      lat, lon: lng, zoom: map.getZoom(), pitch: map.getPitch(), bearing: map.getBearing(), shift: top - bottom,
+    });
+  }
+
+  function userMove() {
+    setMoved(true);
+    if (!onFlight()) unsaved = true;
+  }
+
+  function restore() {
+    const saved = loadView('3d');
+    if (!saved) return;
+    const most = container.clientHeight * 0.9;
+    const shift = Math.max(-most, Math.min(most, saved.shift));
+    map.jumpTo({
+      center: [saved.lon, saved.lat],
+      zoom: saved.zoom,
+      pitch: saved.pitch,
+      bearing: saved.bearing,
+      padding: {
+        top: Math.max(0, shift), bottom: Math.max(0, -shift), left: 0, right: 0,
+      },
+    });
+    setMoved(true);
+  }
 
   function updateRings() {
     const receiver = state.view.receiver;
@@ -241,7 +281,7 @@ export function createScene({
   function switchFlight(next) {
     if (next?.id === shownFlight) return;
     if (next && shownFlight === undefined) {
-      liveCamera = frameKey ? {
+      liveCamera = frameKey || userMoved ? {
         camera: {
           center: map.getCenter(), zoom: map.getZoom(), pitch: map.getPitch(),
           bearing: map.getBearing(), padding: map.getPadding(),
@@ -250,6 +290,7 @@ export function createScene({
       } : undefined;
     }
     shownFlight = next?.id;
+    unsaved = false;
     setMoved(false);
     frameKey = '';
     if (!next && liveCamera) {
@@ -279,6 +320,8 @@ export function createScene({
       });
       layer.update(state);
       map.addLayer(layer);
+      // Only the layer knows where the sky begins; a restored camera may not move again.
+      showRingLabels();
     } else {
       layer.update(state);
     }
@@ -289,7 +332,11 @@ export function createScene({
     apply();
   });
   // Only movements that come from the user carry the original event.
-  map.on('movestart', (event) => { if (event.originalEvent) setMoved(true); });
+  map.on('movestart', (event) => { if (event.originalEvent) userMove(); });
+  map.on('moveend', remember);
+  const stopLeaving = onLeave(remember);
+  // Before the style, so that no other view is shown or loaded first.
+  restore();
   map.on('move', showRingLabels);
   map.on('moveend', updateGrid);
   map.on('resize', () => frameView());
@@ -309,7 +356,7 @@ export function createScene({
   function frameAircraft(hexes) {
     const found = state?.view.aircraft.filter((a) => hexes.includes(a.hex) && hasPosition(a)) ?? [];
     if (!styled || found.length < 2) return;
-    setMoved(true);
+    userMove();
     const center = { lat: (found[0].lat + found[1].lat) / 2, lon: found[0].lon };
     const points = found.map((a) => worldOffset(center, a.lon, a.lat,
       heightMeters(a.altitude, a.on_ground, state.exaggeration)));
@@ -329,15 +376,29 @@ export function createScene({
       state = next;
       apply();
       // New heights need new framing, even after the user has moved the camera.
-      if (rescaled && styled) frameView(true);
+      if (rescaled && styled) {
+        frameView(true);
+        // The previous camera is gone, so the new one replaces it.
+        if (userMoved) {
+          unsaved = !onFlight();
+          remember();
+        }
+      }
     },
     reset() {
+      // On a past flight this is about its framing; the saved live view stays.
+      if (!onFlight()) {
+        forgetView('3d');
+        unsaved = false;
+      }
       setMoved(false);
       map.jumpTo({ pitch: PITCH, bearing: 0 });
       frameView(true);
     },
     destroy() {
       destroyed = true;
+      remember();
+      stopLeaving();
       document.removeEventListener('visibilitychange', visible);
       layer?.dispose();
       map.remove();

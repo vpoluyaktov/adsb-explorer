@@ -19,11 +19,11 @@ import {
   toggleSort,
 } from '../lib.js';
 import {
-  load, parseCurtain, parseExaggeration, parseMode, parseTiles, save,
+  load, loadView, parseCurtain, parseExaggeration, parseMode, parseTiles, save,
 } from '../prefs.js';
 import { nearestByHex } from '../proximity.js';
 import { parseBound, parseLayers, parseLine } from '../radar/features.js';
-import { clampRange, RANGE } from '../radar/projection.js';
+import { RANGE } from '../radar/projection.js';
 import AccountMenu from './AccountMenu.vue';
 import AircraftCards from './AircraftCards.vue';
 import AircraftDetails from './AircraftDetails.vue';
@@ -87,7 +87,8 @@ const radar = ref();
 const layers = ref(parseLayers(load('radar.layers')));
 const bounds = ref({ low: parseBound(load('radar.low')), high: parseBound(load('radar.high')) });
 const line = ref(parseLine(load('radar.line')));
-const range = ref(clampRange(Number(load('radar.range')) || RANGE.initial));
+// The scope keeps its own saved view; this is its range for the controls.
+const range = ref(loadView('radar')?.range ?? RANGE.initial);
 const mapError = ref('');
 const sheetShown = computed(() => isPhone.value && !(mode.value === 'raw' && isShort.value));
 // The desktop pane starts open only where it leaves room for the other two.
@@ -221,7 +222,6 @@ const shownRange = ref(range.value);
 
 function setRange(next) {
   range.value = next;
-  save('radar.range', Math.round(next * 10) / 10);
 }
 
 // Falls back to 2D without forgetting the choice.

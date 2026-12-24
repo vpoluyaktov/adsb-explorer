@@ -22,6 +22,9 @@ import {
 import { gapAnchor, gapText, keepWithin } from '../proximity.js';
 import { EMERGENCY_COLOR } from '../colors.js';
 import { smoothPath } from '../smooth.js';
+import {
+  forgetView, loadView, onLeave, saveView,
+} from '../prefs.js';
 import { knownTypes } from '../types.js';
 import RadarLegend from './RadarLegend.vue';
 
@@ -52,6 +55,8 @@ const CONTROLS_PX = { desk: 62, stacked: 112, compact: 22 };
 const PICK_PX = 24;
 // Emergencies and CA go between bright and dim this often.
 const BLINK_MS = 1000;
+// A wheel turn is over when it has been still this long.
+const WHEEL_END_MS = 300;
 
 const root = ref();
 const mapCanvas = ref();
@@ -63,7 +68,12 @@ const { data, error } = useAirspace(() => emit('signed-out'));
 const blinkQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
 
 // The live view and, while a past flight is shown, its own; panning one leaves the other.
-let live = { e: 0, n: 0, range: props.range };
+const saved = loadView('radar');
+let live = saved || { e: 0, n: 0, range: props.range };
+// Whether the user's latest movement still has to be saved.
+let unsaved = false;
+let wheelEnd;
+let stopLeaving;
 let past;
 let pastPanned = false;
 let movedNow;
@@ -97,8 +107,17 @@ function setView(next) {
   }
   else {
     live = next;
+    unsaved = true;
     if (next.range !== props.range) emit('update:range', next.range);
   }
+}
+
+// Only the user's own view of the live scope is remembered.
+function remember() {
+  clearTimeout(wheelEnd);
+  if (!unsaved) return;
+  unsaved = false;
+  saveView('radar', live);
 }
 
 function rect() {
@@ -329,13 +348,14 @@ function frameFlight() {
   redraw(true);
 }
 
-// Shows two aircraft together without changing the remembered range.
+// Shows two aircraft together; counts as the user's move.
 function frameAircraft(hexes) {
   const project = projection(center());
   const points = props.view.aircraft.filter((a) => hexes.includes(a.hex) && hasPosition(a))
     .map((a) => project(a.lat, a.lon));
   if (points.length < 2) return;
-  live = viewAround(points);
+  setView(viewAround(points));
+  remember();
   places = new Map();
   redraw(true);
 }
@@ -343,6 +363,8 @@ function frameAircraft(hexes) {
 function reset() {
   if (props.flight) frameFlight();
   else {
+    forgetView('radar');
+    unsaved = false;
     live = { e: 0, n: 0, range: RANGE.initial };
     emit('update:range', RANGE.initial);
     redraw(true);
@@ -353,6 +375,7 @@ function zoom(factor) {
   const area = rect();
   const middle = { x: (area.left + area.right) / 2, y: (area.top + area.bottom) / 2 };
   setView(zoomAt(current(), area, middle, factor));
+  remember();
   redraw(true);
 }
 
@@ -415,6 +438,7 @@ function pick(at) {
 function up(event) {
   if (!pointers.has(event.pointerId)) return;
   pointers.delete(event.pointerId);
+  if (!pointers.size) remember();
   if (event.type === 'pointerup' && !pointers.size && moved <= 6) {
     const hex = pick(local(event));
     if (hex) emit('select', hex);
@@ -423,6 +447,8 @@ function up(event) {
 
 function wheel(event) {
   setView(zoomAt(current(), rect(), local(event), Math.exp(-event.deltaY * 0.0015)));
+  clearTimeout(wheelEnd);
+  wheelEnd = setTimeout(remember, WHEEL_END_MS);
   redraw(true);
 }
 
@@ -460,8 +486,12 @@ onMounted(() => {
   document.addEventListener('visibilitychange', visible);
   root.value.addEventListener('gesturestart', refuse);
   if (props.flight) frameFlight();
+  stopLeaving = onLeave(remember);
+  if (saved && saved.range !== props.range) emit('update:range', saved.range);
 });
 onBeforeUnmount(() => {
+  remember();
+  stopLeaving();
   observer.disconnect();
   clearInterval(timer);
   cancelAnimationFrame(frame);

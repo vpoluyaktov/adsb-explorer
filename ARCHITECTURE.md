@@ -520,6 +520,18 @@ On phones (the phone layout, and any screen lower than 500 px) this replaces eve
 - An active altitude filter stays visible on the scope. The proximity notice may use the full width now that Legend is gone from there.
 - Touch targets at least 44 px, safe areas, dark on Radar, state announced (`aria-expanded`, `aria-checked`), focus returns to the button.
 
+## Remembered view (owner request, 2026-12-24)
+
+Opening or reloading the page shows each map as it was left, on phone and desktop. Kept in `localStorage`, per device and separately for each map; nothing goes to the server.
+
+- 2D: center and zoom. 3D: center, zoom, tilt and rotation. Radar: center as an offset from the receiver, and range.
+- Saved only when the user moved the view, once a movement has ended, and also when the page is hidden or left. Automatic framing is never saved.
+- A saved view counts as moved: automatic zoom stays off, and Back to center (phone) or Reset view (desktop) is offered at once. Either one returns to the normal view and deletes the saved view of that map only.
+- The page opens directly in the saved view, without first showing or loading the normal one.
+- Looking at a past flight never changes or deletes the saved live view, also when the page is closed meanwhile.
+- A missing, damaged or out-of-range value is ignored and the normal view is used. Without storage everything works as before.
+- Selection, search and open panels are not remembered.
+
 ## Raw data screen (owner request, 2026-12-24)
 
 Shows the 1090 MHz messages themselves as they arrive, with their meaning in plain words. Fourth choice next to 2D, 3D and Radar: **Raw**.
