@@ -1308,14 +1308,16 @@ tbody tr.emergency[aria-selected="true"] {
 }
 
 .flight-filters input {
+  --field-height: 44px;
+  --field-border: 2px;
   box-sizing: border-box;
   width: 100%;
   min-width: 0;
   max-width: 100%;
-  min-height: 44px;
+  min-height: var(--field-height);
   padding: 0 0.7rem;
   background: var(--raised);
-  border: 2px solid var(--line);
+  border: var(--field-border) solid var(--line);
   border-radius: 12px;
 }
 
@@ -1331,10 +1333,20 @@ tbody tr.emergency[aria-selected="true"] {
   appearance: none;
 }
 
-/* Keeps an empty field its height on iOS, and the text on the left as in the other fields. */
+/* iOS only: in Chrome a flex date field pushes its calendar icon out. */
+@supports (-webkit-touch-callout: none) {
+  .flight-filters input[type="date"] {
+    display: flex;
+    align-items: center;
+  }
+}
+
+/* As high as the field inside its border, so that iOS centers the date whether it lays the
+   field out as flex or block, also when empty. The text stays left as in the other fields. */
 .flight-filters input[type="date"]::-webkit-date-and-time-value {
-  min-height: 1.2em;
+  min-height: calc(var(--field-height) - 2 * var(--field-border));
   margin: 0;
+  line-height: calc(var(--field-height) - 2 * var(--field-border));
   text-align: left;
 }
 
