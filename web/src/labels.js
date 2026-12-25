@@ -133,6 +133,50 @@ export function fitLabels(items, { width, height, taken }, memory, now) {
   return { boxes, memory: next };
 }
 
+const overlaps = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width
+  && a.y < b.y + b.height && b.y < a.y + a.height;
+
+// Own labels that are not forced. Each has a home, its usual box, and whoever can be there
+// without covering a fixed label (forced or gap) or an earlier one is shown, as ever. One
+// that was moved aside stays there while that is wholly free. Then those left over take the
+// room there is, as online labels do. items in the order of priority: [{hex, anchor, size,
+// clear, home}]; fixed and taken (controls, aircraft, receiver) are boxes.
+// Returns {boxes: Map of hex to box, memory}.
+export function fitOwnLabels(items, {
+  width, height, taken, fixed,
+}, memory, now) {
+  const placed = [...fixed];
+  const home = items.filter((item) => {
+    if (placed.some((box) => overlaps(box, item.home))) return false;
+    placed.push(item.home);
+    return true;
+  });
+  const boxes = new Map();
+  const next = new Map();
+  const aside = [];
+  for (const item of home) {
+    const last = memory.get(item.hex);
+    const box = last?.shown ? sideBox(item, last.side) : undefined;
+    const free = box && box.x >= 4 && box.x + box.width <= width - 4 && box.y >= 4
+      && box.y + box.height <= height
+      && ![...fixed, ...taken, ...aside, ...home.filter((other) => other !== item).map((o) => o.home)]
+        .some((other) => overlaps(box, other));
+    if (free) {
+      aside.push(box);
+      next.set(item.hex, last);
+    }
+    boxes.set(item.hex, free ? box : item.home);
+  }
+  const rest = items.filter((item) => !boxes.has(item.hex)).map((item, rank) => ({ ...item, rank }));
+  const moved = fitLabels(rest, {
+    width, height, taken: [...fixed, ...boxes.values(), ...taken],
+  }, memory, now);
+  return {
+    boxes: new Map([...boxes, ...moved.boxes]),
+    memory: new Map([...next, ...moved.memory]),
+  };
+}
+
 // The square an aircraft symbol takes, half its size to each side.
 export const symbolBox = (at, half) => ({
   x: at.x - half, y: at.y - half, width: 2 * half, height: 2 * half,

@@ -5,7 +5,7 @@ import { test } from 'node:test';
 
 import * as math from '../src/map3d/math.js';
 import {
-  fitLabels, LABEL_AWAY_MS, LABEL_MARGIN_PX, labelText, pickLabel, placeLabel, thinLabels,
+  fitLabels, fitOwnLabels, LABEL_AWAY_MS, LABEL_MARGIN_PX, labelText, pickLabel, placeLabel, symbolBox, thinLabels,
 } from '../src/labels.js';
 
 const size = { width: 80, height: 20 };
@@ -70,4 +70,52 @@ test('an online label that lost its place returns only after a while', () => {
   const soon = fitLabels([b], room, memory, 1000 + LABEL_AWAY_MS - 1);
   assert.equal(soon.boxes.size, 0);
   assert.equal(fitLabels([b], room, soon.memory, 1000 + LABEL_AWAY_MS + 1).boxes.size, 1);
+});
+
+// Two aircraft about 45 px apart, the other to the lower left of the selected one.
+const selectedAt = { x: 200, y: 200 };
+const lower = { x: 160, y: 215 };
+const own = (hex, anchor) => ({
+  hex, anchor, size: { width: 130, height: 20 }, clear: 17,
+  home: placeLabel(anchor, { width: 130, height: 20 }, 430, 17),
+});
+const forced = placeLabel(selectedAt, { width: 130, height: 20 }, 430, 24);
+const scope = (taken = [], fixed = [forced]) => ({
+  width: 430, height: 600, taken, fixed,
+});
+const planes = [selectedAt, lower].map((at) => symbolBox(at, 13));
+
+test('an own label that the selected one would hide takes another place', () => {
+  const item = own('b', lower);
+  assert.ok(!apart(item.home, forced));
+  const { boxes } = fitOwnLabels([item], scope(planes), new Map(), 0);
+  const box = boxes.get('b');
+  assert.ok(apart(box, forced));
+  planes.forEach((plane) => assert.ok(apart(box, plane)));
+});
+
+test('a moved own label keeps its side when home is free again, while that side is', () => {
+  const first = fitOwnLabels([own('b', lower)], scope(planes), new Map(), 0);
+  const next = fitOwnLabels([own('b', lower)], scope(planes, []), first.memory, 1000);
+  assert.deepEqual(next.boxes.get('b'), first.boxes.get('b'));
+  const blocked = fitOwnLabels([own('b', lower)],
+    scope([...planes, first.boxes.get('b')], []), next.memory, 2000);
+  assert.deepEqual(blocked.boxes.get('b'), own('b', lower).home);
+});
+
+test('an own label shown at home stays shown, over a control or a symbol if need be', () => {
+  const item = own('b', lower);
+  const everywhere = [{ x: 0, y: 0, width: 430, height: 600 }];
+  const { boxes } = fitOwnLabels([item], scope(everywhere, []), new Map(), 0);
+  assert.deepEqual(boxes.get('b'), item.home);
+  // But never over another label.
+  assert.equal(fitOwnLabels([item], scope(everywhere), new Map(), 0).boxes.size, 0);
+});
+
+test('moving one label aside does not take the home of a later one', () => {
+  const items = [own('b', lower), own('c', { x: 40, y: 215 })];
+  const { boxes } = fitOwnLabels(items, scope(planes), new Map(), 0);
+  if (apart(items[1].home, forced)) assert.deepEqual(boxes.get('c'), items[1].home);
+  const all = [...boxes.values()];
+  all.forEach((a, i) => all.slice(i + 1).forEach((b) => assert.ok(apart(a, b))));
 });

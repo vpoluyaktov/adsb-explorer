@@ -4,7 +4,7 @@ import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { colorOf, ONLINE_COLOR } from '../colors.js';
 import { gridColors } from '../grid.js';
 import {
-  fitLabels, flipsLeft, LABEL_MARGIN_PX, labelText, pickLabel, placeLabel, symbolBox,
+  fitLabels, fitOwnLabels, flipsLeft, LABEL_MARGIN_PX, labelText, pickLabel, placeLabel, symbolBox,
   thinLabels,
 } from '../labels.js';
 import { controlRects, labelSizer } from '../labelRoom.js';
@@ -66,6 +66,7 @@ const hovering = window.matchMedia('(hover: hover)').matches;
 let labelBoxes = [];
 let onlineBoxes = [];
 let onlineMemory = new Map();
+let ownMemory = new Map();
 const sizeOfLabel = labelSizer();
 const trailLayers = new Map();
 const pairLayers = new Map();
@@ -341,26 +342,43 @@ function placeGaps() {
   });
 }
 
+function writeLabel(text, anchor, box) {
+  text.style.transform = `translate(${box.x - anchor.x}px, ${box.y - anchor.y}px)`;
+}
+
 // Thins and flips the labels for the view as it is now.
 function placeLabels() {
   placeEndLabels();
   const { x: width, y: height } = map.getSize();
   const boxes = [];
+  const others = [];
+  const { receiver } = props.view;
+  // Read once, before any label is written.
+  const controls = controlRects(container.value);
+  const taken = [...controls];
   for (const [hex, entry] of markers) {
     const { marker, text } = entry;
     // Measured once per text, and again if the map had no size then.
     if (!entry.size.width) entry.size = { width: text.offsetWidth, height: text.offsetHeight };
     const anchor = map.latLngToContainerPoint(marker.getLatLng());
     entry.shown = false;
+    taken.push(symbolBox(anchor, 13));
     if (anchor.x >= 0 && anchor.x <= width && anchor.y >= 0 && anchor.y <= height) {
       const selected = hex === props.selected;
       const forced = selected || Boolean(entry.emergency);
       const box = placeLabel(anchor, entry.size, width, forced ? 24 : 17);
-      text.style.transform = `translate(${box.x - anchor.x}px, ${box.y - anchor.y}px)`;
       // Leaflet stacks markers by screen height, plus the offset.
-      boxes.push({
-        hex, forced, order: anchor.y + marker.options.zIndexOffset, ...box,
-      });
+      const order = anchor.y + marker.options.zIndexOffset;
+      if (forced) {
+        writeLabel(text, anchor, box);
+        boxes.push({
+          hex, forced, order, ...box,
+        });
+      } else {
+        others.push({
+          hex, anchor, size: entry.size, clear: 17, home: box, order, text,
+        });
+      }
     }
   }
   const chosen = onlineMarkers.get(props.selected);
@@ -374,26 +392,51 @@ function placeLabels() {
       hex: props.selected, forced: true, order: Number.MAX_SAFE_INTEGER, ...box,
     });
   }
+  for (const { marker } of onlineMarkers.values()) {
+    taken.push(symbolBox(map.latLngToContainerPoint(marker.getLatLng()), 10));
+  }
+  if (receiver) taken.push(symbolBox(map.latLngToContainerPoint([receiver.lat, receiver.lon]), 9));
+  // Forced and gap labels first, then the own ones in the room they leave.
   boxes.sort((a, b) => a.order - b.order);
-  const shown = thinLabels([...placeGaps(), ...boxes]);
+  const first = [...placeGaps(), ...boxes];
+  const shown = thinLabels(first);
+  others.sort((a, b) => a.order - b.order);
+  const fitted = fitOwnLabels(others, {
+    width,
+    height: height - props.inset,
+    taken,
+    fixed: first.filter((box) => shown.has(box.hex)),
+  }, ownMemory, performance.now());
+  ownMemory = fitted.memory;
+  for (const {
+    hex, anchor, home, order, text,
+  } of others) {
+    const box = fitted.boxes.get(hex);
+    // A hidden one waits at home, for the pointer.
+    writeLabel(text, anchor, box ?? home);
+    if (!box) continue;
+    shown.add(hex);
+    boxes.push({ hex, order, ...box });
+  }
+  boxes.sort((a, b) => a.order - b.order);
   labelBoxes = boxes.filter((box) => shown.has(box.hex));
   for (const [key, { text }] of pairLayers) text.style.visibility = shown.has(key) ? '' : 'hidden';
   for (const [hex, entry] of markers) {
     entry.shown = shown.has(hex);
     showLabel(entry);
   }
-  placeOnlineLabels();
+  placeOnlineLabels(controls);
 }
 
 // In the room the own labels and all aircraft leave, nearest to the receiver first.
-function placeOnlineLabels() {
+function placeOnlineLabels(controls) {
   if (!onlineMarkers.size) {
     onlineBoxes = [];
     return;
   }
   const { x: width, y: height } = map.getSize();
   const { receiver } = props.view;
-  const taken = [...labelBoxes, ...controlRects(container.value)];
+  const taken = [...labelBoxes, ...controls];
   const at = (marker) => map.latLngToContainerPoint(marker.getLatLng());
   for (const { marker } of markers.values()) taken.push(symbolBox(at(marker), 13));
   if (receiver) taken.push(symbolBox(map.latLngToContainerPoint([receiver.lat, receiver.lon]), 9));

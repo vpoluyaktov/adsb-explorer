@@ -10,7 +10,7 @@ import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js
 
 import { EMERGENCY_COLOR, ONLINE_COLOR, colorOf } from '../colors.js';
 import { smoothed } from '../online.js';
-import { fitLabels, symbolBox } from '../labels.js';
+import { fitLabels, fitOwnLabels, symbolBox } from '../labels.js';
 import { controlRects, labelSizer } from '../labelRoom.js';
 import {
   distanceNm, fitRadiusNm, hasPosition, visibleTrails,
@@ -32,6 +32,10 @@ import { aircraftGeometry, outlineGeometry, rimGeometry } from './model.js';
 const AIRCRAFT_PX = 8.5;
 // The sky starts this far below the computed end of the ground, so that no edge shows.
 const HORIZON_DROP_PX = 5;
+// Where a curtain's foot may be, in shares of the map's height below the end of the drawn
+// ground: nowhere in the first, where the haze hides the ground, and fading in up to the second.
+const FOOT_GONE = 0.02;
+const FOOT_CLEAR = 0.1;
 const WALL_OPACITY = 0.25;
 // A single curtain may show more than many over each other.
 const ONLINE_WALL_OPACITY = { selected: 0.22, all: 0.09 };
@@ -113,17 +117,41 @@ export function createAircraftLayer({
     stem: new LineSegmentsGeometry().setPositions([0, 0, 0, 0, 0, 1]),
     mark: new CircleGeometry(0.28, 20),
     pulse: new RingGeometry(1.25, 1.5, 32),
-    markMaterial: new MeshBasicMaterial({
-      color: '#1c1a33', opacity: 0.45, transparent: true, side: DoubleSide, depthWrite: false,
-    }),
   };
   const lineMaterial = (options) => new LineMaterial({ transparent: true, ...options });
+  // Above which height a foot shows nothing and how far below that it shows fully, in screen
+  // units of -1 to 1; shared by all curtain materials.
+  const ground = { groundEnd: { value: 1 }, groundFade: { value: 0.05 } };
+  // A curtain whose foot is lost in the haze, or past the far plane that ends the ground,
+  // would hang in the sky. So it goes by its foot: foot is its position in the vertex shader.
+  function byFoot(material, foot) {
+    material.onBeforeCompile = (shader) => {
+      Object.assign(shader.uniforms, ground);
+      shader.vertexShader = `varying vec4 vFoot;\n${shader.vertexShader.replace(/}\s*$/,
+        `  vFoot = projectionMatrix * modelViewMatrix * vec4(${foot}, 0.0, 1.0);\n}`)}`;
+      shader.fragmentShader = `varying vec4 vFoot; uniform float groundEnd; uniform float groundFade;\n${
+        shader.fragmentShader.replace(/}\s*$/,
+          '  gl_FragColor.a *= 1.0 - smoothstep(groundEnd - groundFade, groundEnd, vFoot.y / vFoot.w);\n}')}`;
+    };
+    // Compiled apart from the same kind of material without this.
+    material.customProgramCacheKey = () => `foot ${foot}`;
+    return material;
+  }
+  const wallLook = (options) => byFoot(new MeshBasicMaterial({
+    transparent: true, side: DoubleSide, depthWrite: false, ...options,
+  }), 'position.xy');
+  // A fold is a vertical segment, so either end gives its foot.
+  const foldLook = (options) => byFoot(lineMaterial({ depthWrite: false, ...options }),
+    'instanceStart.xy');
+  // A plane's foot mark lies on the ground, so each of its points is its own foot.
+  shared.markMaterial = wallLook({ color: '#1c1a33', opacity: 0.45 });
   const lines = {
     trail: lineMaterial({ vertexColors: true, opacity: 0.8 }),
     edge: lineMaterial({ color: '#ffffff', opacity: 0.55, depthWrite: false }),
-    stem: lineMaterial({ color: '#6b6890', opacity: 0.75 }),
+    // A stem is one segment up from its foot, placed by the object's position.
+    stem: foldLook({ color: '#6b6890', opacity: 0.75, depthWrite: true }),
     onlineTrail: lineMaterial({ color: ONLINE_COLOR, opacity: 0.6, depthWrite: false }),
-    onlineFold: lineMaterial({ color: ONLINE_COLOR, depthWrite: false }),
+    onlineFold: foldLook({ color: ONLINE_COLOR }),
     // Drawn before the bodies and without depth: they cover it, leaving a rim around them.
     outline: lineMaterial({ color: '#ffffff', transparent: false, depthWrite: false }),
     pairEdge: lineMaterial({ color: '#2a1200', depthWrite: false }),
@@ -302,10 +330,7 @@ export function createAircraftLayer({
 
   // The trails, curtains and folds of all online aircraft: one object each.
   let onlinePaths = { key: [], objects: [] };
-  const onlineWall = new MeshBasicMaterial({
-    color: ONLINE_COLOR, transparent: true, side: DoubleSide,
-    depthWrite: false,
-  });
+  const onlineWall = wallLook({ color: ONLINE_COLOR });
 
   function removeOnlinePaths() {
     for (const object of onlinePaths.objects) {
@@ -374,6 +399,7 @@ export function createAircraftLayer({
   const sizeOfLabel = labelSizer();
   // Read from the page now and then only: the controls seldom move.
   let controls = { boxes: [], at: -Infinity };
+  let ownMemory = new Map();
   const dummy = new Object3D();
   dummy.rotation.order = 'ZXY';
   const tint = new Color();
@@ -488,6 +514,52 @@ export function createAircraftLayer({
     return wanted;
   }
 
+  // How much of the map's lower edge the sheet covers.
+  const bottomInset = () => parseFloat(labels.parentElement.style.getPropertyValue('--inset')) || 0;
+
+  function readControls() {
+    const now = performance.now();
+    if (now - controls.at > CONTROLS_MS) {
+      controls = { boxes: controlRects(labels, '.maplibregl-ctrl'), at: now };
+    }
+    return controls.boxes;
+  }
+
+  function receiverBoxes(width, height) {
+    const { receiver } = state.view;
+    if (!receiver) return [];
+    point.set(...frame.toLocal(receiver.lon, receiver.lat, 0)).applyMatrix4(view);
+    if (point.z >= 0) return [];
+    point.applyMatrix4(projection);
+    return [symbolBox({ x: ((point.x + 1) / 2) * width, y: ((1 - point.y) / 2) * height }, 10)];
+  }
+
+  // The own labels that are not forced, in the room the forced and gap labels leave. Adds
+  // those shown to shown, and their boxes to boxes.
+  function fitOwn(width, boxes, others, shown) {
+    const height = labels.clientHeight;
+    const taken = [...readControls(), ...receiverBoxes(width, height)];
+    for (const plane of planes.values()) {
+      if (plane.screen) taken.push(symbolBox(plane.screen, AIRCRAFT_PX * enlarged));
+    }
+    for (const at of online.screen) {
+      taken.push(symbolBox(at, AIRCRAFT_PX * enlarged * ONLINE_SHARE));
+    }
+    const fitted = fitOwnLabels(others, {
+      width,
+      height: height - bottomInset(),
+      taken,
+      fixed: boxes.filter((box) => shown.has(box.hex)),
+    }, ownMemory, performance.now());
+    ownMemory = fitted.memory;
+    for (const { hex, home } of others) {
+      const box = fitted.boxes.get(hex);
+      if (box) shown.add(hex);
+      // A hidden one waits at home, to be shown from there.
+      boxes.push({ hex, ...(box ?? home) });
+    }
+  }
+
   // The others in the room that is left, nearest to the receiver first.
   function onlineFitted(width, taken, forced) {
     if (!online.screen.length && !online.tags.size) {
@@ -497,10 +569,7 @@ export function createAircraftLayer({
     const height = labels.clientHeight;
     const { receiver } = state.view;
     const now = performance.now();
-    if (online.screen.length && now - controls.at > CONTROLS_MS) {
-      controls = { boxes: controlRects(labels, '.maplibregl-ctrl'), at: now };
-    }
-    const inset = parseFloat(labels.parentElement.style.getPropertyValue('--inset')) || 0;
+    const inset = bottomInset();
     const items = [];
     for (const { hex, item, ...anchor } of online.screen) {
       if (anchor.x < 0 || anchor.x > width || anchor.y < 0 || anchor.y > height) continue;
@@ -518,16 +587,7 @@ export function createAircraftLayer({
     for (const plane of planes.values()) {
       if (plane.screen) taken.push(symbolBox(plane.screen, AIRCRAFT_PX * enlarged));
     }
-    if (receiver) {
-      point.set(...frame.toLocal(receiver.lon, receiver.lat, 0)).applyMatrix4(view);
-      if (point.z < 0) {
-        point.applyMatrix4(projection);
-        taken.push(symbolBox({
-          x: ((point.x + 1) / 2) * width,
-          y: ((1 - point.y) / 2) * height,
-        }, 10));
-      }
-    }
+    taken.push(...receiverBoxes(width, height));
     const fitted = fitLabels(items, {
       width, height: height - inset, taken: [...taken, ...controls.boxes],
     }, online.memory, now);
@@ -702,6 +762,8 @@ export function createAircraftLayer({
   function placeSky(height) {
     const horizon = 1 - (2 * (api.horizon(height) + HORIZON_DROP_PX)) / height;
     skyMaterial.uniforms.horizon.value = horizon;
+    ground.groundEnd.value = 1 - (2 * api.horizon(height)) / height - 2 * FOOT_GONE;
+    ground.groundFade.value = 2 * (FOOT_CLEAR - FOOT_GONE);
     // In screen units of -1 to 1.
     skyMaterial.uniforms.blend.value = Math.max(0.03,
       Math.min(SKY_BLEND * 2, (1 - horizon) * SKY_BLEND_VISIBLE));
@@ -738,9 +800,7 @@ export function createAircraftLayer({
         heightMeters(feet[i], false, state.exaggeration));
       return p.estimated ? [...local, true] : local;
     });
-    const material = new MeshBasicMaterial({
-      color, opacity: WALL_OPACITY, transparent: true, side: DoubleSide, depthWrite: false,
-    });
+    const material = wallLook({ color, opacity: WALL_OPACITY });
     // The last stretch follows the aircraft as it is drawn, so it is a mesh of its own.
     const { wall, posts } = curtainGeometry(at.slice(0, -1), gap);
     const from = at[at.length - 2];
@@ -749,7 +809,7 @@ export function createAircraftLayer({
     if (wall.length) objects.push(wallMesh(wall, material));
     const fold = `fold-${hex}`;
     if (posts.length) {
-      lines[fold] = lineMaterial({ color, opacity: 0.45, depthWrite: false });
+      lines[fold] = foldLook({ color, opacity: 0.45 });
       objects.push(addLines(new LineSegmentsGeometry().setPositions(posts), lines[fold], -1));
     }
     return {
@@ -850,6 +910,7 @@ export function createAircraftLayer({
 
   function placeLabels(width) {
     const boxes = [];
+    const others = [];
     placeGaps(boxes, width);
     for (const [hex, plane] of planes) {
       if (!plane.screen) continue;
@@ -858,15 +919,20 @@ export function createAircraftLayer({
         plane.size = { width: plane.element.offsetWidth, height: plane.element.offsetHeight };
       }
       const clear = AIRCRAFT_PX * enlarged * (ringed(hex, plane) ? RING_SHARE + 0.1 : 1);
-      boxes.push({
-        hex,
-        ...placeLabel(plane.screen, plane.size, width, clear),
-        forced: hex === state.selected || Boolean(plane.item.emergency),
-      });
+      const home = placeLabel(plane.screen, plane.size, width, clear);
+      if (hex === state.selected || plane.item.emergency) boxes.push({ hex, ...home, forced: true });
+      else {
+        others.push({
+          hex, anchor: plane.screen, size: plane.size, clear, home,
+        });
+      }
     }
     const forced = onlineForced(width, boxes);
     const shown = thinLabels(boxes);
+    fitOwn(width, boxes, others, shown);
     // In the order of the elements, so a later one is on top.
+    const order = [...planes.keys()];
+    boxes.sort((a, b) => order.indexOf(a.hex) - order.indexOf(b.hex));
     labelBoxes = boxes.filter((box) => shown.has(box.hex)
       && (planes.has(box.hex) || forced.has(box.hex)));
     for (const [key, link] of links) {
