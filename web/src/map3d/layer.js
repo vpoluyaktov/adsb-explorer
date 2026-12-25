@@ -8,7 +8,8 @@ import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
 
-import { EMERGENCY_COLOR, colorOf } from '../colors.js';
+import { EMERGENCY_COLOR, ONLINE_COLOR, colorOf } from '../colors.js';
+import { smoothed } from '../online.js';
 import {
   fitRadiusNm, hasPosition, visibleTrails,
 } from '../lib.js';
@@ -30,6 +31,8 @@ const AIRCRAFT_PX = 8.5;
 // The sky starts this far below the computed end of the ground, so that no edge shows.
 const HORIZON_DROP_PX = 5;
 const WALL_OPACITY = 0.25;
+// A single curtain may show more than many over each other.
+const ONLINE_WALL_OPACITY = { selected: 0.16, all: 0.06 };
 // Folds of the curtain per fitted radius, and the radius without one.
 const FOLDS_PER_RADIUS = 30;
 const DEFAULT_RADIUS_NM = 25;
@@ -48,7 +51,7 @@ const SKY_BLEND = 0.3;
 const SKY_BLEND_VISIBLE = 0.7;
 // Line widths in CSS pixels.
 const WIDTHS = {
-  trail: 3.5, edge: 6, stem: 1.5, outline: 2, fold: 1, pairEdge: 5, pair: 2.5,
+  trail: 3.5, onlineTrail: 1.5, edge: 6, stem: 1.5, outline: 2, fold: 1, pairEdge: 5, pair: 2.5,
 };
 
 export function createAircraftLayer({
@@ -114,6 +117,8 @@ export function createAircraftLayer({
     trail: lineMaterial({ vertexColors: true, opacity: 0.8 }),
     edge: lineMaterial({ color: '#ffffff', opacity: 0.55, depthWrite: false }),
     stem: lineMaterial({ color: '#6b6890', opacity: 0.75 }),
+    onlineTrail: lineMaterial({ color: ONLINE_COLOR, opacity: 0.5, depthWrite: false }),
+    onlineFold: lineMaterial({ color: ONLINE_COLOR, opacity: 0.16, depthWrite: false }),
     // Drawn before the bodies and without depth: they cover it, leaving a rim around them.
     outline: lineMaterial({ color: '#ffffff', transparent: false, depthWrite: false }),
     pairEdge: lineMaterial({ color: '#2a1200', depthWrite: false }),
@@ -288,6 +293,67 @@ export function createAircraftLayer({
       link.element.style.transform = `translate(${box.x}px, ${box.y}px)`;
       boxes.push(box);
     }
+  }
+
+  // The trails, curtains and folds of all online aircraft: one object each.
+  let onlinePaths = { key: [], objects: [] };
+  const onlineWall = new MeshBasicMaterial({
+    color: ONLINE_COLOR, transparent: true, side: DoubleSide,
+    depthWrite: false,
+  });
+
+  function removeOnlinePaths() {
+    for (const object of onlinePaths.objects) {
+      root.remove(object);
+      object.geometry.dispose();
+    }
+    onlinePaths = { key: [], objects: [] };
+  }
+
+  function updateOnlinePaths() {
+    const items = (state.flight ? [] : state.online ?? []).filter((item) => item.trail?.length > 1);
+    const radius = fitRadiusNm(state.farthestNm) || DEFAULT_RADIUS_NM;
+    const gap = (radius * NM_TO_M) / FOLDS_PER_RADIUS;
+    const curtained = (item) => state.curtain === 'all'
+      || (state.curtain === 'selected' && item.hex === state.selected);
+    const key = [state.exaggeration, gap, state.curtain,
+      state.curtain === 'selected' ? state.selected : '', ...items.map((item) => item.trail)];
+    if (key.length === onlinePaths.key.length && key.every((part, i) => part === onlinePaths.key[i])) {
+      return;
+    }
+    removeOnlinePaths();
+    onlinePaths.key = key;
+    const segments = [];
+    const walls3d = [];
+    const folds = [];
+    for (const item of items) {
+      const points = smoothed(item.trail);
+      const feet = fillAltitudes(points);
+      const at = points.map((p, i) => {
+        const local = frame.toLocal(p.lon, p.lat, heightMeters(feet[i], false, state.exaggeration));
+        return p.estimated ? [...local, true] : local;
+      });
+      for (let i = 1; i < at.length; i += 1) {
+        for (const [x, y, z] of [at[i - 1], at[i]]) segments.push(x, y, z);
+      }
+      if (feet[0] === null || !curtained(item)) continue;
+      const { wall, posts } = curtainGeometry(at, gap);
+      for (const value of wall) walls3d.push(value);
+      for (const value of posts) folds.push(value);
+    }
+    const objects = [];
+    const lineObject = (positions, material, order) => objects.push(
+      addLines(new LineSegmentsGeometry().setPositions(positions), material, order),
+    );
+    if (segments.length) lineObject(segments, lines.onlineTrail, 0.5);
+    if (folds.length) lineObject(folds, lines.onlineFold, -2.6);
+    if (walls3d.length) {
+      onlineWall.opacity = ONLINE_WALL_OPACITY[state.curtain];
+      const mesh = wallMesh(walls3d, onlineWall);
+      mesh.renderOrder = -2.5;
+      objects.push(mesh);
+    }
+    onlinePaths.objects = objects;
   }
 
   // Two instanced meshes, a rim and the bodies, however many aircraft there are.
@@ -736,6 +802,8 @@ export function createAircraftLayer({
     for (const plane of planes.values()) removePlane(plane);
     planes.clear();
     removeOnlineMeshes();
+    removeOnlinePaths();
+    onlineWall.dispose();
     for (const { element } of online.tags.values()) element.remove();
     online.tags.clear();
     for (const hex of walls.keys()) removeWall(hex);
@@ -775,6 +843,7 @@ export function createAircraftLayer({
         dirty = false;
         updatePlanes(false);
         updateOnline();
+        updateOnlinePaths();
         updateLinks();
         updateTrails();
         updateWalls();
@@ -815,6 +884,7 @@ export function createAircraftLayer({
       if (renderer) {
         updatePlanes(rescaled);
         if (moved) updateOnline();
+        updateOnlinePaths();
         updateLinks();
         updateTrails();
         updateWalls();

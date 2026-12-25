@@ -134,6 +134,22 @@ function curve(a, b, d0, d1, seconds) {
   return spread(position, seconds).map((u) => [u, ...position(u)]);
 }
 
+// Curves already worked out, by the point they start at. Trails grow and are pruned but keep
+// their points, so that a gap is measured once rather than with every new point.
+const curves = new WeakMap();
+
+function cachedCurve(from, to, a, b, d0, d1) {
+  // The first point of a trail sets the plane, which moves when that point is pruned.
+  const key = [...d0 ?? [], ...d1 ?? [], b[0] - a[0], b[1] - a[1]];
+  const known = curves.get(from);
+  if (known?.to === to && known.key.length === key.length
+    && known.key.every((value, i) => Math.abs(value - key[i]) < 1e-3)) return known.added;
+  // Relative to the start, so that it holds wherever the plane is.
+  const added = curve([0, 0], [b[0] - a[0], b[1] - a[1]], d0, d1, to.t - from.t);
+  curves.set(from, { to, key, added });
+  return added;
+}
+
 // The points, {t, lat, lon, alt?, track?} in time order, with estimated ones added in the gaps.
 // Received points are returned as they are; added ones are marked estimated.
 export function smoothPath(points, gap = SMOOTH_GAP_S) {
@@ -149,9 +165,10 @@ export function smoothPath(points, gap = SMOOTH_GAP_S) {
     const seconds = to.t - from.t;
     if (seconds > gap) {
       // At the very start and end the neighbor is across the gap: straight in or out.
-      const added = curve(at[i - 1], at[i], heading(points, at, i - 1, -1, gap),
-        heading(points, at, i, 1, gap), seconds);
-      for (const [u, x, y] of added ?? []) {
+      const added = cachedCurve(from, to, at[i - 1], at[i], heading(points, at, i - 1, -1, gap),
+        heading(points, at, i, 1, gap));
+      for (const [u, dx, dy] of added ?? []) {
+        const [x, y] = [at[i - 1][0] + dx, at[i - 1][1] + dy];
         const point = {
           t: from.t + u * seconds,
           lat: lat0 + y / NM_PER_DEGREE,

@@ -1,8 +1,11 @@
 import {
   computed, onBeforeUnmount, onMounted, ref, shallowRef, watch,
 } from 'vue';
-import { fetchOnline } from '../api.js';
-import { onlineNote, received, refreshSeconds, stillFresh } from '../online.js';
+import { fetchOnline, fetchOnlineTrails } from '../api.js';
+import {
+  extendOnlineTrails, mergeOnlineTrails, onlineNote, received, refreshSeconds, stillFresh,
+  withTrails,
+} from '../online.js';
 
 // Asks for online aircraft while wanted() and the page is visible, one request at a time.
 export function useOnline(wanted) {
@@ -14,6 +17,26 @@ export function useOnline(wanted) {
   // Answers of an earlier round are dropped.
   let round = 0;
   let pending = false;
+  let trails = new Map();
+  // The server's clock at the last answer, and ours then.
+  let clock;
+
+  async function loadTrails() {
+    const mine = round;
+    try {
+      const response = await fetchOnlineTrails();
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const body = await response.json();
+      if (mine !== round) return;
+      const now = clock ? clock.server + (Date.now() - clock.local) / 1000
+        : Math.max(0, ...Object.values(body.trails ?? {}).map((points) => points.at(-1)?.t ?? 0));
+      trails = mergeOnlineTrails(body.trails, trails, now);
+      aircraft.value = withTrails(aircraft.value, trails);
+    } catch (err) {
+      // Trails then start with what comes in from now on.
+      console.warn('loading online trails failed:', err);
+    }
+  }
 
   const expire = () => {
     const fresh = stillFresh(aircraft.value, Date.now());
@@ -34,7 +57,15 @@ export function useOnline(wanted) {
       if (mine === round) {
         refresh = body.refresh;
         note.value = onlineNote(body);
-        aircraft.value = received(body.aircraft, Date.now());
+        const at = Date.now();
+        const time = Date.parse(body.time) / 1000;
+        clock = { server: Number.isFinite(time) ? time : at / 1000, local: at };
+        const items = received(body.aircraft, at, clock.server);
+        extendOnlineTrails(trails, items, clock.server);
+        const before = new Map(aircraft.value.map((item) => [item.hex, item.trail]));
+        aircraft.value = withTrails(
+          items.map((item) => ({ ...item, trail: before.get(item.hex) })), trails,
+        );
       }
     } catch (err) {
       console.warn('loading online aircraft failed:', err);
@@ -51,6 +82,7 @@ export function useOnline(wanted) {
     clearTimeout(timer);
     if (on) {
       expire();
+      loadTrails();
       ask();
     }
   }, { immediate: true });
@@ -66,6 +98,8 @@ export function useOnline(wanted) {
   function clear() {
     aircraft.value = [];
     note.value = '';
+    trails = new Map();
+    clock = undefined;
   }
 
   return { aircraft, note, clear };

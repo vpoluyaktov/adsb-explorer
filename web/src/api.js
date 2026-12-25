@@ -34,6 +34,7 @@ export const deleteUser = (username) => request(userURL(username), { method: 'DE
 export const fetchTrails = () => request('api/trails');
 export const fetchLookup = (url) => request(url);
 export const fetchOnline = () => request('api/online');
+export const fetchOnlineTrails = () => request('api/online/trails');
 export const fetchHistory = () => request('api/history');
 export const fetchFlights = (url) => request(url);
 export const fetchFlight = (id) => request(`api/flights/${encodeURIComponent(id)}`);

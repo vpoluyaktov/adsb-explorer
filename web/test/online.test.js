@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { smoothPath } from '../src/smooth.js';
 import { colorOf, EMERGENCY_COLOR, ONLINE_COLOR } from '../src/colors.js';
 import { defaultSort, nextSelection, sortAircraft } from '../src/lib.js';
 import {
-  onlineNote, received, refreshSeconds, splitOnline, stillFresh,
+  attachedTrail, extendOnlineTrails, mergeOnlineTrails, onlineNote, received, refreshSeconds,
+  smoothed, splitOnline, thinPath, stillFresh, withTrails,
 } from '../src/online.js';
 
 const at = (hex, lat = 10, more = {}) => ({
@@ -76,4 +78,75 @@ test('online aircraft have no color of their own, but an emergency is red', () =
   assert.equal(colorOf(new Map(), { hex: 'a', online: true }), ONLINE_COLOR);
   assert.equal(colorOf(new Map(), { hex: 'a', online: true, emergency: 'general' }),
     EMERGENCY_COLOR);
+});
+
+const answer = (time, items) => received(items, 0, time);
+const stored = (store, hex = 'a') => store.get(hex).map((p) => [p.t, p.lat]);
+
+test('online trails get a point for each new position, and keep ten minutes', () => {
+  const store = new Map();
+  extendOnlineTrails(store, answer(1000, [at('a', 10, { seen_pos: 2, track: 90, altitude: 500 })]), 1000);
+  extendOnlineTrails(store, answer(1010, [at('a', 10, { seen_pos: 12 })]), 1010);
+  extendOnlineTrails(store, answer(1020, [at('a', 10.1, { seen_pos: 1 })]), 1020);
+  assert.deepEqual(store.get('a')[0], {
+    t: 998, lat: 10, lon: 20, alt: 500, track: 90,
+  });
+  assert.deepEqual(stored(store), [[998, 10], [1019, 10.1]]);
+  extendOnlineTrails(store, [], 1619);
+  assert.deepEqual(stored(store), [[1019, 10.1]]);
+});
+
+test('a late trails answer neither repeats nor goes back', () => {
+  const store = new Map();
+  extendOnlineTrails(store, answer(1010, [at('a', 10.1)]), 1010);
+  extendOnlineTrails(store, answer(1020, [at('a', 10.2)]), 1020);
+  const loaded = { a: [{ t: 990, lat: 9.9, lon: 20 }, { t: 1000, lat: 10, lon: 20 }, { t: 1010, lat: 10.1, lon: 20 }], b: [{ t: 1000, lat: 1, lon: 2 }] };
+  const merged = mergeOnlineTrails(loaded, store, 1020);
+  assert.deepEqual(stored(merged), [[990, 9.9], [1000, 10], [1010, 10.1], [1020, 10.2]]);
+  assert.ok(merged.has('b'));
+  assert.deepEqual(stored(mergeOnlineTrails(undefined, store, 1020)), [[1010, 10.1], [1020, 10.2]]);
+});
+
+test('a trail ends where the aircraft is drawn', () => {
+  const points = [{ t: 990, lat: 9.9, lon: 20 }, { t: 1000, lat: 10, lon: 20 }, { t: 1010, lat: 10.1, lon: 20 }];
+  // The server's trails can be ahead of the list.
+  const behind = answer(1000, [at('a', 10)])[0];
+  assert.deepEqual(attachedTrail(points, behind).map((p) => p.t), [990, 1000]);
+  const ahead = answer(1020, [at('a', 10.2, { altitude: 900, track: 0 })])[0];
+  assert.deepEqual(attachedTrail(points, ahead).at(-1), {
+    t: 1020, lat: 10.2, lon: 20, alt: 900, track: 0,
+  });
+  assert.deepEqual(attachedTrail(undefined, ahead), []);
+});
+
+test('an unchanged trail is not worked out again', () => {
+  const store = new Map([['a', [{ t: 990, lat: 9.9, lon: 20 }, { t: 1000, lat: 10, lon: 20 }]]]);
+  const [first] = withTrails(answer(1000, [at('a', 10)]), store);
+  const [again] = withTrails([first], store);
+  assert.equal(again.trail, first.trail);
+  assert.equal(smoothed(again.trail), smoothed(first.trail));
+  assert.ok(smoothed(first.trail).length > 2 || first.trail.length === 2);
+  assert.deepEqual(withTrails(answer(1000, [at('z')]), store)[0].trail, []);
+});
+
+test('a thin trail keeps what was received and the bends', () => {
+  const at = (lat, lon, estimated) => ({ lat, lon, ...(estimated ? { estimated } : {}) });
+  const straight = [at(0, 0), at(1, 0, true), at(2, 0, true), at(3, 0)];
+  assert.deepEqual(thinPath(straight), [straight[0], straight[3]]);
+  const bent = [at(0, 0), at(1, 0, true), at(2, 0, true), at(2, 1, true), at(2, 2)];
+  assert.deepEqual(thinPath(bent), [bent[0], bent[2], bent[4]]);
+  assert.deepEqual(thinPath(straight.slice(0, 2)), straight.slice(0, 2));
+});
+
+test('a remembered curve is the one that would be worked out', () => {
+  const points = Array.from({ length: 12 }, (_, i) => ({
+    t: i * 10, lat: 10 + 0.05 * Math.sin(i / 4), lon: 20 + 0.05 * Math.cos(i / 4),
+  }));
+  for (let n = 3; n <= points.length; n += 1) {
+    const grown = smoothPath(points.slice(0, n));
+    const fresh = smoothPath(points.slice(0, n).map((p) => ({ ...p })));
+    assert.equal(grown.length, fresh.length, String(n));
+    grown.forEach((p, i) => assert.ok(Math.abs(p.lat - fresh[i].lat) < 1e-4
+      && Math.abs(p.lon - fresh[i].lon) < 1e-4, `${n}:${i}`));
+  }
 });

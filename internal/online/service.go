@@ -15,6 +15,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"adsb-explorer/internal/feed"
 )
 
 // States of a Response.
@@ -103,6 +105,7 @@ type Service struct {
 	count    record // requests used
 	recorded record // as last written
 	list     []Aircraft
+	trails   map[string][]feed.Point
 	listAt   time.Time
 	asked    time.Time // start of the last request
 	retry    time.Time // no request before
@@ -122,7 +125,7 @@ func New(opts Options) *Service {
 	if opts.Logger == nil {
 		opts.Logger = slog.Default()
 	}
-	s := &Service{opts: opts, path: filepath.Join(opts.DataDir, FileName), state: StateOK, firstWait: firstWait, freshWait: freshWait}
+	s := &Service{opts: opts, path: filepath.Join(opts.DataDir, FileName), state: StateOK, trails: map[string][]feed.Point{}, firstWait: firstWait, freshWait: freshWait}
 	s.ctx, s.cancel = context.WithCancel(context.Background())
 	count, err := loadRecord(s.path, opts.Clock(), opts.DailyLimit)
 	if err != nil {
@@ -223,6 +226,7 @@ func (s *Service) fetch() {
 	now := s.opts.Clock()
 	if err == nil {
 		s.list, s.listAt = s.nearby(list), now
+		s.extendTrails(now)
 		s.failures, s.retry, s.limited = 0, time.Time{}, false
 		s.enter(StateOK, nil)
 		return

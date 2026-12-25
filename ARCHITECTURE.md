@@ -654,7 +654,7 @@ An optional layer with aircraft that the own antenna does not hear, from adsb.lo
 
 ### Rules
 
-- Own reception always comes first and is never changed by online data. Online aircraft never enter the snapshot, trails, history, statistics, farthest contact, auto zoom, automatic selection, proximity warnings, the Raw screen or the emergency banner. They are kept in memory only.
+- Own reception always comes first and is never changed by online data. Online aircraft never enter the snapshot, the own trails, history, statistics, farthest contact, auto zoom, automatic selection, proximity warnings, the Raw screen or the emergency banner. They are kept in memory only.
 - One entry per hex. When the own receiver has a position for it, the online one is not shown. Received without a position: the online position may be drawn as an online marker, but the list shows only the own entry.
 - The service is asked only while a page with the switch on is visible.
 
@@ -689,10 +689,13 @@ Without a location the feature is not available.
 - `state`: `ok`; `limit` with `"resumes": "<time>"` (quota used up); `unavailable` (service fails); `off` (disabled or no location). `aircraft` is always an array, sorted by hex, and includes aircraft that the own receiver hears too: the UI removes those against each live snapshot, so nothing disappears between two answers. The last list is served until it is 60 s old, then it is empty. `refresh` is how many seconds later the page should ask again. `seen` and `seen_pos` count up to the moment of the answer.
 - `GET /api/me` gets `"online": true` when the feature is available, so the UI knows whether to offer the switch.
 
+`GET /api/online/trails` returns the trails of the aircraft in the last list, in the shape of `/api/trails`. The server adds a point per successful request when the position changed: `t` is the time of the position, `alt` as reported, `track` the reported direction. Points older than 10 minutes are dropped, also while nobody watches. Memory only, never stored; it never causes a request to the service. The page loads them when it starts asking (switched on, visible again, after a pause) and extends them from the answers by the same rules.
+
 ### UI
 
 - The switch is in the phone's Settings panel (2D, 3D, Radar) and beside the map controls on desktop. Below it one small line when needed: "Paused until 4:00 PM: daily limit reached", "adsb.lol does not answer".
-- Online aircraft look clearly different everywhere: pale and smaller than own ones, no color of their own, no trail and no curtain, label only when selected or pointed at. In 3D a small, pale model at its height. On Radar dim targets with a short dim data block only when selected. A 7500, 7600 or 7700 squawk is red.
+- Online aircraft look clearly different everywhere: pale and smaller than own ones, no color of their own, label only when selected or pointed at. In 3D a small, pale model at its height. On Radar dim targets with a short dim data block only when selected. A 7500, 7600 or 7700 squawk is red.
+- **Trails and curtains** (owner request, 2026-12-25): in 2D and 3D a thin gray trail, drawn by the same rules as own trails (10 minutes, joined gaps, smoothing, hidden when the aircraft is gone). In 3D the Curtain setting applies to them too: Selected for the selected one, All for every one, gray and clearly fainter than own curtains. No trail on Radar. When an aircraft changes between own and online, it shows the trail of the source it is drawn from, never both.
 - They stand where they were last reported and move with each update; no invented positions. Older than 60 s: gone.
 - List and table: own aircraft first as before, then a heading "Online (83)" with the others in the same sort order, each marked "online". The count in the top bar stays the own count, with "+83" beside it where there is room. Search and sort apply to both.
 - Selecting one shows the usual details with "From adsb.lol, not received by your antenna" and without signal and messages. When the own antenna starts to hear it, it becomes a normal aircraft and stays selected, and the other way round.

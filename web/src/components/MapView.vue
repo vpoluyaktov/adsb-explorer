@@ -1,7 +1,7 @@
 <script setup>
 import L from 'leaflet';
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import { colorOf } from '../colors.js';
+import { colorOf, ONLINE_COLOR } from '../colors.js';
 import { gridColors } from '../grid.js';
 import {
   flipsLeft, LABEL_MARGIN_PX, labelText, pickLabel, placeLabel, thinLabels,
@@ -10,7 +10,7 @@ import { pickNearest } from '../map3d/math.js';
 import {
   circleBounds, fitRadiusNm, hasPosition, visibleTrails,
 } from '../lib.js';
-import { ONLINE_CREDIT } from '../online.js';
+import { ONLINE_CREDIT, smoothed } from '../online.js';
 import {
   forgetView, loadView, onLeave, saveView,
 } from '../prefs.js';
@@ -51,6 +51,11 @@ const DOT_PATH = 'M0-6A6 6 0 1 1 0 6A6 6 0 1 1 0-6Z';
 const container = ref();
 const markers = new Map();
 const onlineMarkers = new Map();
+// All online trails as one line, and one casing on a dark ground, in a canvas of their own
+// below the own trails.
+let onlineTrail;
+let onlineTrailKey = [];
+let onlineRenderer;
 // An own aircraft this close to a tap wins over an online one.
 const OWN_FIRST_PX = 24;
 // Tooltips stick after a tap, so only pointers that hover reveal thinned-out labels.
@@ -234,6 +239,33 @@ function renderOnline() {
       onlineMarkers.delete(hex);
     }
   }
+}
+
+function removeOnlineTrail() {
+  onlineTrail?.remove();
+  onlineTrail = undefined;
+}
+
+function renderOnlineTrails() {
+  const trails = props.online.map((item) => item.trail).filter((trail) => trail?.length > 1);
+  const key = [darkQuery.matches, ...trails];
+  if (key.length === onlineTrailKey.length && key.every((part, i) => part === onlineTrailKey[i])) {
+    return;
+  }
+  onlineTrailKey = key;
+  removeOnlineTrail();
+  if (!trails.length) return;
+  if (!onlineRenderer) {
+    map.createPane('onlineTrails').style.zIndex = 390;
+    onlineRenderer = L.canvas({ padding: 0.5, pane: 'onlineTrails' });
+  }
+  const latlngs = trails.map((trail) => smoothed(trail).map((p) => [p.lat, p.lon]));
+  const line = (color, weight, opacity) => L.polyline(latlngs, {
+    color, weight, opacity, renderer: onlineRenderer, interactive: false,
+  });
+  onlineTrail = L.layerGroup(darkQuery.matches
+    ? [line('#ffffff', 3, 0.12), line(ONLINE_COLOR, 1.5, 0.75)] : [line(ONLINE_COLOR, 1.5, 0.55)])
+    .addTo(map);
 }
 
 function applyCredit() {
@@ -582,6 +614,7 @@ function render() {
   renderTrails();
   renderMarkers();
   renderOnline();
+  renderOnlineTrails();
   renderPairs();
   centerMap();
   placeLabels();
@@ -622,6 +655,7 @@ function createGrid() {
 function redrawGrid() {
   grid.redraw();
   renderFlight();
+  renderOnlineTrails();
 }
 
 // Back to the initial view, with auto zoom on again.
@@ -712,6 +746,7 @@ watch(() => [props.view, props.selected, props.pairs], render);
 // New online data redraws only its own markers.
 watch(() => props.online, () => {
   renderOnline();
+  renderOnlineTrails();
   if (onlineMarkers.get(props.selected)) placeLabels();
 });
 watch(() => props.credit, applyCredit);

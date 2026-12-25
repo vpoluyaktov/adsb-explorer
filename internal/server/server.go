@@ -128,6 +128,7 @@ func New(opts Options) (*Server, error) {
 	mux.HandleFunc("GET /api/flights", s.requireAuth(s.handleFlights))
 	mux.HandleFunc("GET /api/flights/{id}", s.requireAuth(s.handleFlight))
 	mux.HandleFunc("GET /api/online", s.requireAuth(s.handleOnline))
+	mux.HandleFunc("GET /api/online/trails", s.requireAuth(s.handleOnlineTrails))
 	mux.HandleFunc("GET /api/airspace", s.requireAuth(s.handleAirspace))
 	mux.HandleFunc("GET /ws/raw", s.requireAuth(s.handleRawSocket))
 	mux.HandleFunc("GET /ws", s.requireAuth(s.handleWebSocket))
