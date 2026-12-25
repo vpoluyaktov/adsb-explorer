@@ -375,15 +375,8 @@ export function createScene({
       const rescaled = state && next.exaggeration !== state.exaggeration;
       state = next;
       apply();
-      // New heights need new framing, even after the user has moved the camera.
-      if (rescaled && styled) {
-        frameView(true);
-        // The previous camera is gone, so the new one replaces it.
-        if (userMoved) {
-          unsaved = !onFlight();
-          remember();
-        }
-      }
+      // Automatic framing follows the new height; a camera the user moved stays as it is.
+      if (rescaled && styled && !userMoved) frameView(true);
     },
     reset() {
       // On a past flight this is about its framing; the saved live view stays.

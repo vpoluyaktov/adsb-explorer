@@ -531,6 +531,7 @@ Opening or reloading the page shows each map as it was left, on phone and deskto
 - Saved only when the user moved the view, once a movement has ended, and also when the page is hidden or left. Automatic framing is never saved.
 - A saved view counts as moved: automatic zoom stays off, and Back to center (phone) or Reset view (desktop) is offered at once. Either one returns to the normal view and deletes the saved view of that map only.
 - The page opens directly in the saved view, without first showing or loading the normal one.
+- Changing the 3D height keeps the camera as it is (center, zoom, tilt, rotation) once the user has moved it, also on a past flight (owner request, 2026-12-25). Aircraft may then leave the picture at the top; Back to center frames them again. While the view was not moved, automatic framing follows the new height as before.
 - Looking at a past flight never changes or deletes the saved live view, also when the page is closed meanwhile.
 - A missing, damaged or out-of-range value is ignored and the normal view is used. Without storage everything works as before.
 - Selection, search and open panels are not remembered.
