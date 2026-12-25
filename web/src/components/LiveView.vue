@@ -364,7 +364,7 @@ onBeforeUnmount(() => {
         <RadarView v-if="mode === 'radar'" ref="radar" :view="mapView" :selected="marked"
           :flight="flights.drawing" :covered="isPhone ? sheetPeek : 0"
           :inset="isPhone ? sheetHeight : 0" :layers="layers" :filter="bounds" :line="line"
-          :range="range" :phone="isPhone" :pairs="pairs" :online="online.drawn" :credit="showsOnline" :compact="compact" :shown-range="shownRange"
+          :range="range" :phone="isPhone" :pairs="pairs" :online="online.drawn" :online-available="onlineAvailable" :credit="showsOnline" :compact="compact" :shown-range="shownRange"
           @moved="setMoved('radar', $event)" @update:range="setRange" @shown="shownRange = $event" @select="select"
           @signed-out="emit('signed-out')" />
         <ProximityNotice v-show="mode !== 'raw'" :pairs="pairs" :class="`in-${mode}`" @choose="showPair" />

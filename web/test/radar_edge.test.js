@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { compass, historyDots, passesFilter } from '../src/radar/features.js';
-import { crosses, LEADER_GAP, placeBlocks, SYMBOL_HALF } from '../src/radar/placement.js';
+import {
+  crosses, fitBlocks, LEADER_GAP, placeBlocks, SYMBOL_HALF,
+} from '../src/radar/placement.js';
 import { panBy, viewAround } from '../src/radar/projection.js';
 import {
   altitudeField, emergencyCode, speedField, tagLines, targetSymbol,
@@ -110,4 +112,53 @@ test('an unforced block covers nothing and its leader crosses nothing', () => {
       }
     }
   }
+});
+
+const bounds = {
+  left: 0, top: 0, right: 400, bottom: 400,
+};
+const at = (hex, x, y) => ({
+  hex, x, y, width: 50, height: 28,
+});
+
+test('online blocks take only free room', () => {
+  const own = at('a', 100, 100);
+  const first = placeBlocks([own], bounds, new Map(), 22);
+  const targets = [at('b', 100, 100), at('c', 250, 250)];
+  const { blocks } = fitBlocks(targets, {
+    ...bounds, symbols: [own, ...targets], taken: [...first.blocks.values()],
+  }, new Map(), 22);
+  const all = [...first.blocks.values(), ...blocks.values()].map((b) => b.box);
+  assert.ok(blocks.has('c'));
+  all.forEach((a, i) => all.slice(i + 1).forEach((b) => assert.ok(
+    a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y,
+  )));
+  assert.equal(fitBlocks([at('d', 10, 10)], {
+    ...bounds, symbols: [], obstacles: [{ x: 0, y: 0, width: 400, height: 400 }],
+  }, new Map(), 22).blocks.size, 0);
+});
+
+test('an online block keeps its place, and one already shown is not displaced', () => {
+  const b = at('b', 200, 200);
+  const first = fitBlocks([b], { ...bounds, symbols: [b] }, new Map(), 22);
+  const a = at('a', 215, 195);
+  const next = fitBlocks([a, b], { ...bounds, symbols: [a, b] }, first.places, 22);
+  const again = fitBlocks([a, b], { ...bounds, symbols: [a, b] }, next.places, 22);
+  assert.ok(next.blocks.has('b'));
+  assert.deepEqual(again.places, next.places);
+});
+
+test('an online block that lost its place stays away for a while', () => {
+  const b = at('b', 200, 200);
+  const free = { ...bounds, symbols: [b] };
+  const full = { ...free, obstacles: [{ x: 0, y: 0, width: 400, height: 400 }] };
+  let { places } = fitBlocks([b], free, new Map(), 22);
+  ({ places } = fitBlocks([b], full, places, 22));
+  let calls = 0;
+  let blocks;
+  do {
+    ({ blocks, places } = fitBlocks([b], free, places, 22));
+    calls += 1;
+  } while (!blocks.size && calls < 20);
+  assert.equal(calls, 6);
 });

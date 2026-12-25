@@ -121,3 +121,76 @@ export function placeBlocks(targets, bounds, previous, leader) {
   }
   return { blocks, places };
 }
+
+const grow = (box, by) => ({
+  x: box.x - by, y: box.y - by, width: box.width + 2 * by, height: box.height + 2 * by,
+});
+// Room a block that was not there a moment ago must have around it, so that one on the edge
+// of fitting does not come and go.
+const ENTRY_MARGIN = 2;
+// A block that lost its place stays away for this many placements, about as many seconds.
+const AWAY = 5;
+
+// Blocks for targets that only take the room others leave: each gets a wholly free place or
+// none, and keeps the one it had for as long as that stays free. Those shown last time are
+// placed first. bounds: as for placeBlocks, and taken, the blocks already placed.
+export function fitBlocks(targets, bounds, previous, leader) {
+  const symbols = bounds.symbols.map((t) => ({
+    hex: t.hex, x: t.x - SYMBOL_HALF, y: t.y - SYMBOL_HALF, width: 2 * SYMBOL_HALF, height: 2 * SYMBOL_HALF,
+  }));
+  const taken = [...bounds.taken || []].map(({
+    box, end, x, y,
+  }) => ({ box, end, start: leaderStart({ x, y }, end) }));
+  const blocks = new Map();
+  const places = new Map();
+  const shown = (t) => (previous.get(t.hex)?.shown ? 0 : 1);
+  const order = [...targets].sort((a, b) => shown(a) - shown(b) || a.hex.localeCompare(b.hex));
+  // Only what a block of this target could reach at all: there can be hundreds of targets,
+  // each with many places to try.
+  let around = symbols;
+  let beside = taken;
+  const lookAround = (target) => {
+    const far = leader * Math.max(...LENGTHS) + target.width + target.height;
+    const area = grow({
+      x: target.x, y: target.y, width: 0, height: 0,
+    }, far);
+    around = symbols.filter((s) => s.hex !== target.hex && overlap(area, s));
+    beside = taken.filter((t) => overlap(area, t.box) || crosses(t.start, t.end, area));
+  };
+  const fit = (target, direction, length, margin) => {
+    const { box, end } = blockAt(target, target, direction, length * leader);
+    const wide = grow(box, margin);
+    if (box.x < bounds.left || box.y < bounds.top || box.x + box.width > bounds.right
+      || box.y + box.height > bounds.bottom) return undefined;
+    if ((bounds.obstacles || []).some((obstacle) => overlap(wide, obstacle))) return undefined;
+    const start = leaderStart(target, end);
+    if (around.some((s) => overlap(wide, s) || crosses(start, end, s))) return undefined;
+    if (beside.some((t) => overlap(wide, t.box) || crosses(start, end, t.box)
+      || crosses(t.start, t.end, box))) return undefined;
+    return {
+      box, end, start, direction, length,
+    };
+  };
+  for (const target of order) {
+    const last = previous.get(target.hex);
+    if (last?.wait) {
+      places.set(target.hex, { ...last, wait: last.wait - 1 });
+      continue;
+    }
+    lookAround(target);
+    let found = last && fit(target, last.direction, last.length, last.shown ? 0 : ENTRY_MARGIN);
+    for (let i = 0; !found && i < LENGTHS.length * DIRECTIONS.length; i += 1) {
+      found = fit(target, i % DIRECTIONS.length, LENGTHS[Math.floor(i / DIRECTIONS.length)], ENTRY_MARGIN);
+    }
+    if (!found) {
+      if (last) places.set(target.hex, { ...last, shown: false, wait: last.shown ? AWAY : 0 });
+      continue;
+    }
+    places.set(target.hex, { direction: found.direction, length: found.length, shown: true });
+    taken.push(found);
+    blocks.set(target.hex, {
+      box: found.box, end: found.end, x: target.x, y: target.y,
+    });
+  }
+  return { blocks, places };
+}

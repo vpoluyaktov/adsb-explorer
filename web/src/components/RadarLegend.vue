@@ -14,6 +14,7 @@ import LegendSample from './LegendSample.vue';
 defineProps({
   // The phone layout, where Settings holds what the desktop has as buttons.
   compact: { type: Boolean, default: false },
+  online: { type: Boolean, default: false },
 });
 const emit = defineEmits(['closed']);
 const dialog = ref();
@@ -95,6 +96,10 @@ defineExpose({ open });
                 :draw="drawSmall({ item: SAMPLE, selected: true, color: COLORS.selected })" />
               <span>White: the one you selected.</span>
             </li>
+            <li v-if="online">
+              <LegendSample class="sample-small" :draw="drawSmall({ item: SAMPLE, color: COLORS.online })" />
+              <span>Online: from adsb.lol, not received by your antenna.</span>
+            </li>
             <li v-for="item in EMERGENCIES" :key="item.emergency">
               <LegendSample class="sample-small"
                 :draw="drawSmall({ item: emergencyItem(item), emergency: true, color: COLORS.emergency })" />
@@ -157,7 +162,7 @@ defineExpose({ open });
 
         <section>
           <h3>What you do not see</h3>
-          <p>Only airplanes your antenna receives are here. Those without a working transponder, or
+          <p>{{ online ? 'Apart from the online ones, only' : 'Only' }} airplanes your antenna receives are here. Those without a working transponder, or
             out of reach, are missing. This is not for navigation.</p>
         </section>
       </div>

@@ -12,7 +12,7 @@ import {
 import {
   directionOffset, filterActive, filterText, historyDots, mapAgeDays, passesFilter, STALE_MAP_DAYS,
 } from '../radar/features.js';
-import { placeBlocks } from '../radar/placement.js';
+import { fitBlocks, placeBlocks } from '../radar/placement.js';
 import {
   panBy, projection, RANGE, screenOf, viewAround, zoomAt,
 } from '../radar/projection.js';
@@ -48,6 +48,8 @@ const props = defineProps({
   // Dim targets, with a data block only when selected.
   online: { type: Array, default: () => [] },
   credit: { type: Boolean, default: false },
+  // Whether online aircraft can be switched on, for the legend.
+  onlineAvailable: { type: Boolean, default: false },
 });
 // update:range is the live range, to remember; shown is what is on screen now.
 const emit = defineEmits(['select', 'update:range', 'shown', 'signed-out', 'moved']);
@@ -85,6 +87,7 @@ let safe = { top: 0, left: 0, right: 0 };
 let places = new Map();
 let picks = [];
 let onlinePicks = [];
+let onlinePlaces = new Map();
 let prepared = emptyMap();
 let preparedFor = '';
 let frame = 0;
@@ -187,7 +190,7 @@ const blinkStep = (now) => (blinkQuery.matches ? 0 : Math.floor(now / BLINK_MS) 
 
 // The alternating field: the placed blocks keep their size, only their text changes.
 function retag(phase) {
-  for (const target of placement.targets) {
+  for (const target of [...placement.targets, ...placement.online]) {
     target.lines = tagLines(target.item, { ...target.options, phase });
   }
 }
@@ -196,14 +199,14 @@ function retag(phase) {
 function paintTraffic(context) {
   const soft = blinkStep(Date.now()) ? 0.75 : 1;
   const {
-    targets, onlineMarks, blocks, gaps, fontSize, lineHeight, flight,
+    targets, online, blocks, gaps, fontSize, lineHeight, flight,
   } = placement;
-  for (const target of targets) {
+  for (const target of [...targets, ...online]) {
     target.soft = soft;
     target.blink = target.emergency ? soft : 1;
   }
   drawTraffic(context, {
-    ...size, targets, onlineMarks, blocks, labels, fontSize, lineHeight,
+    ...size, targets, online, blocks, labels, fontSize, lineHeight,
   });
   for (const gap of gaps) drawPairLine(context, ...gap.ends);
   for (const gap of gaps.filter((g) => g.written)) drawGap(context, gap.text, gap.box);
@@ -253,36 +256,39 @@ function place(context, screen, project) {
       ahead: offset && screen.at([position[0] + offset[0], position[1] + offset[1]]),
     });
   }
-  const onlineMarks = [];
+  // Online ones are full targets in one muted color. Selected and emergency ones are placed
+  // with the own, the others afterwards in the room that is left.
+  const online = [];
   for (const item of props.online) {
     if (!passesFilter(item, props.filter, props.selected)) continue;
-    const at = screen.at(project(item.lat, item.lon));
+    const position = project(item.lat, item.lon);
+    const at = screen.at(position);
     if (at.x < -40 || at.y < -40 || at.x > size.width + 40 || at.y > size.height + 40) continue;
     const selected = item.hex === props.selected;
     const emergency = Boolean(emergencyCode(item));
-    let color = selected ? COLORS.selected : COLORS.online;
-    if (emergency) color = COLORS.emergency;
-    const mark = {
-      hex: item.hex, ...at, color, symbol: selected ? 'square' : 'dot',
-    };
-    if (!selected) {
-      onlineMarks.push(mark);
-      continue;
-    }
     const options = { selected, type: item.type, phase };
     const lines = tagLines(item, options);
-    targets.push({
-      ...mark,
-      // Its symbol stays dim, its block readable.
-      dim: false,
+    const offset = directionOffset(item, props.line);
+    let color = selected ? COLORS.selected : COLORS.online;
+    if (emergency) color = COLORS.emergency;
+    (selected || emergency ? targets : online).push({
+      hex: item.hex,
+      ...at,
+      color,
+      past: COLORS.online,
+      aheadColor: color,
       emergency,
+      // Never dimmed: a position from the service is always some seconds old.
+      dim: false,
+      symbol: targetSymbol(item, selected),
       lines,
       item,
       options,
-      forced: true,
+      forced: selected || emergency,
       width: Math.ceil(tagColumns(item, options) * charWidth) + 2,
       height: lines.length * lineHeight,
-      dots: [],
+      dots: historyDots(item.trail).map((p) => screen.at(project(p.lat, p.lon))),
+      ahead: offset && screen.at([position[0] + offset[0], position[1] + offset[1]]),
     });
   }
   const area = rect();
@@ -303,16 +309,27 @@ function place(context, screen, project) {
   // Blocks of targets off the scope would only be dragged to its edge.
   const inside = targets.filter((t) => t.x >= area.left && t.x <= area.right
     && t.y >= area.top && t.y <= size.height - props.inset);
-  const placed = placeBlocks(inside, {
-    ...area, bottom: Math.max(area.bottom, size.height - props.inset - 4), obstacles: [...controlBoxes(), ...gaps.filter((gap) => gap.written).map((gap) => gap.box)], symbols: targets,
-  }, places, props.phone ? 22 : 26);
+  const room = {
+    ...area, bottom: Math.max(area.bottom, size.height - props.inset - 4), obstacles: [...controlBoxes(), ...gaps.filter((gap) => gap.written).map((gap) => gap.box)],
+  };
+  const leader = props.phone ? 22 : 26;
+  const placed = placeBlocks(inside, { ...room, symbols: targets }, places, leader);
   places = placed.places;
-  picks = targets.map((t) => ({ hex: t.hex, x: t.x, y: t.y, box: placed.blocks.get(t.hex)?.box }));
-  onlinePicks = onlineMarks;
+  const rest = fitBlocks(online.filter((t) => t.x >= area.left && t.x <= area.right
+    && t.y >= area.top && t.y <= size.height - props.inset), {
+    ...room, symbols: [...targets, ...online], taken: [...placed.blocks.values()],
+  }, onlinePlaces, leader);
+  onlinePlaces = rest.places;
+  const blocks = new Map([...placed.blocks, ...rest.blocks]);
+  const pickable = (t) => ({
+    hex: t.hex, x: t.x, y: t.y, box: blocks.get(t.hex)?.box,
+  });
+  picks = targets.map(pickable);
+  onlinePicks = online.map(pickable);
   placement = {
     targets,
-    onlineMarks,
-    blocks: placed.blocks,
+    online,
+    blocks,
     gaps,
     fontSize,
     lineHeight,
@@ -396,6 +413,7 @@ function frameAircraft(hexes) {
   setView(viewAround(points));
   remember();
   places = new Map();
+  onlinePlaces = new Map();
   redraw(true);
 }
 
@@ -465,12 +483,12 @@ function move(event) {
 }
 
 function pick(at) {
-  const inBox = ({ box }) => box && at.x >= box.x - 6 && at.x <= box.x + box.width + 6
-    && at.y >= box.y - 6 && at.y <= box.y + box.height + 6;
-  const hit = picks.findLast(inBox);
-  if (hit) return hit.hex;
-  // An own aircraft wins over an online one.
-  return pickNearest(picks, at, PICK_PX) ?? pickNearest(onlinePicks, at, PICK_PX);
+  const inBox = (slop) => ({ box }) => box && at.x >= box.x - slop && at.x <= box.x + box.width + slop
+    && at.y >= box.y - slop && at.y <= box.y + box.height + slop;
+  // An own aircraft wins over an online one, except right on the latter's block.
+  return (picks.findLast(inBox(6)) ?? onlinePicks.findLast(inBox(0)))?.hex
+    ?? pickNearest(picks, at, PICK_PX)
+    ?? onlinePicks.findLast(inBox(6))?.hex ?? pickNearest(onlinePicks, at, PICK_PX);
 }
 
 function up(event) {
@@ -506,7 +524,8 @@ function tick() {
   if (document.hidden || !placement) return;
   const now = Date.now();
   const phase = alternatePhase(now);
-  const blinks = props.pairs.length > 0 || props.view.aircraft.some((item) => item.emergency);
+  const blinks = props.pairs.length > 0
+    || [...props.view.aircraft, ...props.online].some((item) => item.emergency);
   const step = blinks ? blinkStep(now) : 0;
   if (phase === clock.phase && step === clock.step) return;
   if (phase !== clock.phase) retag(phase);
@@ -547,6 +566,7 @@ watch(() => [props.flight?.id, props.flight?.points.length], () => {
   else if (props.flight.points.length) frameFlight();
   else past = undefined;
   places = new Map();
+  onlinePlaces = new Map();
   redraw(true);
 });
 
@@ -577,7 +597,7 @@ defineExpose({
       <p v-else-if="error">{{ error }}</p>
       <p v-else-if="data && !hasMap">No airspace map data.<br>Run <span>adsb-explorer -fetch-maps</span></p>
     </div>
-    <RadarLegend ref="legend" :compact="compact" @closed="legendClosed" />
+    <RadarLegend ref="legend" :compact="compact" :online="onlineAvailable" @closed="legendClosed" />
     <p v-if="!credit" class="radar-note">
       NOT FOR NAVIGATION<span v-if="hasMap" :class="{ old: age > STALE_MAP_DAYS }">
         · FAA AIS · map {{ age }} d old</span>
