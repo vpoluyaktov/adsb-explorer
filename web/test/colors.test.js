@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import {
-  EMERGENCY_COLOR, PALETTE, assignColors, colorOf, hashHex,
+  EMERGENCY_COLOR, ONLINE_COLOR, PALETTE, assignColors, colorOf, hashHex,
 } from '../src/colors.js';
 import { gridColors } from '../src/grid.js';
 
@@ -115,5 +115,14 @@ test('no yellows, grays or anything near the emergency red', () => {
     assert.ok(h < 75 || h > 160 || l < 0.5, `${color} is a pale green`);
     assert.ok(s >= 0.3, `${color} is gray`);
     assert.ok(Math.min(Math.abs(h - red), 360 - Math.abs(h - red)) >= 30, `${color} is near red`);
+  }
+});
+
+test('the online magenta is like no own color and not like the emergency red', () => {
+  const apart = (a, b) => Math.min(Math.abs(hsl(a).h - hsl(b).h), 360 - Math.abs(hsl(a).h - hsl(b).h));
+  for (const color of PALETTE) assert.ok(apart(color, ONLINE_COLOR) >= 40, color);
+  assert.ok(apart(EMERGENCY_COLOR, ONLINE_COLOR) >= 30);
+  for (const ground of ['#f2efe9', gridColors(false).background, '#aad3df']) {
+    assert.ok(contrast(ONLINE_COLOR, ground) >= 3, ground);
   }
 });

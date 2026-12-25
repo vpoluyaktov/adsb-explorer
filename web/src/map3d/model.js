@@ -56,3 +56,21 @@ export function outlineGeometry() {
   const segments = OUTLINE.flatMap((point, i) => [...point, ...OUTLINE[(i + 1) % OUTLINE.length]]);
   return new LineSegmentsGeometry().setPositions(segments);
 }
+
+// The outline as a flat band reaching half to each side, for the instanced meshes, which
+// cannot carry wide lines. Drawn under a body, its outer half shows as an even rim. A body
+// scaled up in its place shows as a second aircraft beside it.
+export function rimGeometry(half) {
+  const corners = OUTLINE.flatMap((a, i) => {
+    const b = OUTLINE[(i + 1) % OUTLINE.length];
+    const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    // Along and across the edge; reaching past its ends closes the corners.
+    const [u, v] = [((b[0] - a[0]) / length) * half, ((b[1] - a[1]) / length) * half];
+    const at = (p, along, across) => [p[0] + u * along - v * across, p[1] + v * along + u * across, 0];
+    const [p, q, r, s] = [at(a, -1, 1), at(a, -1, -1), at(b, 1, -1), at(b, 1, 1)];
+    return [p, q, r, p, r, s];
+  });
+  const geometry = new BufferGeometry();
+  geometry.setAttribute('position', new Float32BufferAttribute(corners.flat(), 3));
+  return geometry;
+}

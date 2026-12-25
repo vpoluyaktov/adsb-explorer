@@ -4,8 +4,10 @@ import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { colorOf, ONLINE_COLOR } from '../colors.js';
 import { gridColors } from '../grid.js';
 import {
-  flipsLeft, LABEL_MARGIN_PX, labelText, pickLabel, placeLabel, thinLabels,
+  fitLabels, flipsLeft, LABEL_MARGIN_PX, labelText, pickLabel, placeLabel, symbolBox,
+  thinLabels,
 } from '../labels.js';
+import { controlRects, labelSizer } from '../labelRoom.js';
 import { pickNearest } from '../map3d/math.js';
 import {
   circleBounds, fitRadiusNm, hasPosition, visibleTrails,
@@ -62,6 +64,9 @@ const OWN_FIRST_PX = 24;
 const hovering = window.matchMedia('(hover: hover)').matches;
 // Where the shown labels are, in the order they are stacked.
 let labelBoxes = [];
+let onlineBoxes = [];
+let onlineMemory = new Map();
+const sizeOfLabel = labelSizer();
 const trailLayers = new Map();
 const pairLayers = new Map();
 let flightLayer;
@@ -123,7 +128,9 @@ function choose(event, hex) {
   // A label wins over an aircraft behind it.
   const nearOwn = () => pickNearest(Array.from(markers, ([own, { marker }]) => (
     { hex: own, ...map.latLngToContainerPoint(marker.getLatLng()) })), point, OWN_FIRST_PX);
+  // The margin of an online label does not take a click on an own aircraft.
   emit('select', pickLabel(labelBoxes, point, LABEL_MARGIN_PX)
+    ?? pickLabel(onlineBoxes, point, onlineMarkers.has(hex) ? LABEL_MARGIN_PX : 0)
     ?? (onlineMarkers.has(hex) ? nearOwn() : undefined) ?? hex);
 }
 
@@ -171,7 +178,7 @@ function createOnline(item) {
   svg.setAttribute('viewBox', '-13 -13 26 26');
   svg.append(document.createElementNS(SVG_NS, 'path'));
   const text = document.createElement('span');
-  text.className = 'plane-label';
+  text.className = 'plane-label online';
   body.append(svg, text);
   const marker = L.marker([item.lat, item.lon], {
     icon: L.divIcon({ html: body, className: 'plane online', iconSize: [32, 32] }),
@@ -198,7 +205,7 @@ function tagOnline(entry, item, selected) {
   }
   if (!entry.tag) {
     entry.label = document.createElement('span');
-    entry.label.className = 'plane-label selected';
+    entry.label.className = 'plane-label online selected';
     entry.tag = L.marker([item.lat, item.lon], {
       icon: L.divIcon({ html: entry.label, className: 'label-anchor', iconSize: [0, 0] }),
       pane: 'labels', keyboard: false, autoPanOnFocus: false,
@@ -263,9 +270,10 @@ function renderOnlineTrails() {
   const line = (color, weight, opacity) => L.polyline(latlngs, {
     color, weight, opacity, renderer: onlineRenderer, interactive: false,
   });
-  onlineTrail = L.layerGroup(darkQuery.matches
-    ? [line('#ffffff', 3, 0.12), line(ONLINE_COLOR, 1.5, 0.75)] : [line(ONLINE_COLOR, 1.5, 0.55)])
-    .addTo(map);
+  // A thin white casing lifts the color off the busy light map.
+  onlineTrail = L.layerGroup([
+    line('#ffffff', 3, darkQuery.matches ? 0.2 : 0.6), line(ONLINE_COLOR, 1.5, 0.6),
+  ]).addTo(map);
 }
 
 function applyCredit() {
@@ -373,6 +381,52 @@ function placeLabels() {
   for (const [hex, entry] of markers) {
     entry.shown = shown.has(hex);
     showLabel(entry);
+  }
+  placeOnlineLabels();
+}
+
+// In the room the own labels and all aircraft leave, nearest to the receiver first.
+function placeOnlineLabels() {
+  if (!onlineMarkers.size) {
+    onlineBoxes = [];
+    return;
+  }
+  const { x: width, y: height } = map.getSize();
+  const { receiver } = props.view;
+  const taken = [...labelBoxes, ...controlRects(container.value)];
+  const at = (marker) => map.latLngToContainerPoint(marker.getLatLng());
+  for (const { marker } of markers.values()) taken.push(symbolBox(at(marker), 13));
+  if (receiver) taken.push(symbolBox(map.latLngToContainerPoint([receiver.lat, receiver.lon]), 9));
+  const items = [];
+  for (const item of props.online) {
+    const entry = onlineMarkers.get(item.hex);
+    if (!entry) continue;
+    const anchor = at(entry.marker);
+    if (anchor.x < 0 || anchor.x > width || anchor.y < 0 || anchor.y > height) continue;
+    taken.push(symbolBox(anchor, 10));
+    if (item.hex === props.selected) continue;
+    items.push({
+      hex: item.hex,
+      anchor,
+      size: sizeOfLabel(labelText(item)),
+      clear: 13,
+      rank: item.emergency ? -1
+        : (receiver ? map.distance([receiver.lat, receiver.lon], [item.lat, item.lon]) : 0),
+    });
+  }
+  const fitted = fitLabels(items, { width, height: height - props.inset, taken },
+    onlineMemory, performance.now());
+  onlineMemory = fitted.memory;
+  onlineBoxes = Array.from(fitted.boxes, ([hex, box]) => ({ hex, ...box }));
+  const anchors = new Map(items.map((item) => [item.hex, item.anchor]));
+  for (const [hex, { text }] of onlineMarkers) {
+    const box = fitted.boxes.get(hex);
+    // The icon is 32 px with the aircraft in its middle.
+    const transform = box
+      ? `translate(${Math.round(box.x - anchors.get(hex).x + 16)}px, ${Math.round(box.y - anchors.get(hex).y + 16)}px)`
+      : '';
+    text.classList.toggle('placed', Boolean(box));
+    if (text.style.transform !== transform) text.style.transform = transform;
   }
 }
 
@@ -747,7 +801,7 @@ watch(() => [props.view, props.selected, props.pairs], render);
 watch(() => props.online, () => {
   renderOnline();
   renderOnlineTrails();
-  if (onlineMarkers.get(props.selected)) placeLabels();
+  placeLabels();
 });
 watch(() => props.credit, applyCredit);
 watch(() => [props.farthestNm, props.covered], centerMap);

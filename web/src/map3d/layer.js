@@ -10,8 +10,10 @@ import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js
 
 import { EMERGENCY_COLOR, ONLINE_COLOR, colorOf } from '../colors.js';
 import { smoothed } from '../online.js';
+import { fitLabels, symbolBox } from '../labels.js';
+import { controlRects, labelSizer } from '../labelRoom.js';
 import {
-  fitRadiusNm, hasPosition, visibleTrails,
+  distanceNm, fitRadiusNm, hasPosition, visibleTrails,
 } from '../lib.js';
 import {
   flipsLeft, LABEL_MARGIN_PX, labelText, placeLabel,
@@ -24,7 +26,7 @@ import {
   NM_TO_M, aircraftScale, climbPitch, curtainGeometry, fillAltitudes, heightMeters, horizonY, isMoving,
   modelScale, nextMotion, pickLabel, pickNearest, positionAt, thinLabels, wallQuad,
 } from './math.js';
-import { aircraftGeometry, outlineGeometry } from './model.js';
+import { aircraftGeometry, outlineGeometry, rimGeometry } from './model.js';
 
 // Half the length of an aircraft in CSS pixels.
 const AIRCRAFT_PX = 8.5;
@@ -32,15 +34,17 @@ const AIRCRAFT_PX = 8.5;
 const HORIZON_DROP_PX = 5;
 const WALL_OPACITY = 0.25;
 // A single curtain may show more than many over each other.
-const ONLINE_WALL_OPACITY = { selected: 0.16, all: 0.06 };
+const ONLINE_WALL_OPACITY = { selected: 0.22, all: 0.09 };
+const ONLINE_FOLD_OPACITY = { selected: 0.4, all: 0.22 };
 // Folds of the curtain per fitted radius, and the radius without one.
 const FOLDS_PER_RADIUS = 30;
 const DEFAULT_RADIUS_NM = 25;
 const PICK_RADIUS_PX = 30;
 // Online aircraft are smaller, paler and have neither stem nor shadow.
-const ONLINE_SHARE = 0.65;
-const ONLINE_OPACITY = 0.7;
-const RIM_SHARE = 1.3;
+const ONLINE_SHARE = 0.9;
+// Half the width of the online rim, in the model's units.
+const RIM_HALF = 0.17;
+const CONTROLS_MS = 500;
 // Radius of the ring around the selected aircraft, as a share of the aircraft's size.
 const RING_SHARE = 1.3;
 // How far the haze reaches below the horizon and fades into the sky above it, as shares
@@ -105,6 +109,7 @@ export function createAircraftLayer({
   const shared = {
     body: aircraftGeometry(),
     outline: outlineGeometry(),
+    rim: rimGeometry(RIM_HALF),
     stem: new LineSegmentsGeometry().setPositions([0, 0, 0, 0, 0, 1]),
     mark: new CircleGeometry(0.28, 20),
     pulse: new RingGeometry(1.25, 1.5, 32),
@@ -117,8 +122,8 @@ export function createAircraftLayer({
     trail: lineMaterial({ vertexColors: true, opacity: 0.8 }),
     edge: lineMaterial({ color: '#ffffff', opacity: 0.55, depthWrite: false }),
     stem: lineMaterial({ color: '#6b6890', opacity: 0.75 }),
-    onlineTrail: lineMaterial({ color: ONLINE_COLOR, opacity: 0.5, depthWrite: false }),
-    onlineFold: lineMaterial({ color: ONLINE_COLOR, opacity: 0.16, depthWrite: false }),
+    onlineTrail: lineMaterial({ color: ONLINE_COLOR, opacity: 0.6, depthWrite: false }),
+    onlineFold: lineMaterial({ color: ONLINE_COLOR, depthWrite: false }),
     // Drawn before the bodies and without depth: they cover it, leaving a rim around them.
     outline: lineMaterial({ color: '#ffffff', transparent: false, depthWrite: false }),
     pairEdge: lineMaterial({ color: '#2a1200', depthWrite: false }),
@@ -307,6 +312,7 @@ export function createAircraftLayer({
       root.remove(object);
       object.geometry.dispose();
     }
+
     onlinePaths = { key: [], objects: [] };
   }
 
@@ -345,8 +351,12 @@ export function createAircraftLayer({
     const lineObject = (positions, material, order) => objects.push(
       addLines(new LineSegmentsGeometry().setPositions(positions), material, order),
     );
-    if (segments.length) lineObject(segments, lines.onlineTrail, 0.5);
-    if (folds.length) lineObject(folds, lines.onlineFold, -2.6);
+    // Before the aircraft, so that a trail never covers the one it ends at.
+    if (segments.length) lineObject(segments, lines.onlineTrail, -2.1);
+    if (folds.length) {
+      lines.onlineFold.opacity = ONLINE_FOLD_OPACITY[state.curtain];
+      lineObject(folds, lines.onlineFold, -2.6);
+    }
     if (walls3d.length) {
       onlineWall.opacity = ONLINE_WALL_OPACITY[state.curtain];
       const mesh = wallMesh(walls3d, onlineWall);
@@ -359,7 +369,11 @@ export function createAircraftLayer({
   // Two instanced meshes, a rim and the bodies, however many aircraft there are.
   const online = {
     items: [], meshes: undefined, capacity: 0, screen: [], tags: new Map(), hovered: undefined,
+    boxes: [], memory: new Map(),
   };
+  const sizeOfLabel = labelSizer();
+  // Read from the page now and then only: the controls seldom move.
+  let controls = { boxes: [], at: -Infinity };
   const dummy = new Object3D();
   dummy.rotation.order = 'ZXY';
   const tint = new Color();
@@ -379,10 +393,10 @@ export function createAircraftLayer({
     online.capacity = capacity;
     const options = { side: DoubleSide, transparent: true, depthWrite: false };
     online.meshes = [
-      new MeshBasicMaterial({ ...options, color: '#ffffff', opacity: ONLINE_OPACITY }),
-      new MeshBasicMaterial({ ...options, vertexColors: true, opacity: 0.9 }),
+      new MeshBasicMaterial({ ...options, color: '#ffffff' }),
+      new MeshBasicMaterial({ ...options, vertexColors: true }),
     ].map((material, i) => {
-      const mesh = new InstancedMesh(shared.body, material, capacity);
+      const mesh = new InstancedMesh(i ? shared.body : shared.rim, material, capacity);
       mesh.frustumCulled = false;
       // Before everything else that is transparent, so that own aircraft stay on top.
       mesh.renderOrder = -1.5 + i * 0.1;
@@ -420,11 +434,9 @@ export function createAircraftLayer({
         focal, viewport.height, unitLength) : 0;
       dummy.position.set(...local);
       dummy.rotation.set(0, 0, (-(item.track ?? 0) * Math.PI) / 180);
-      online.meshes.forEach((mesh, layer) => {
-        dummy.scale.setScalar(layer ? size : size * RIM_SHARE);
-        dummy.updateMatrix();
-        mesh.setMatrixAt(i, dummy.matrix);
-      });
+      dummy.scale.setScalar(size);
+      dummy.updateMatrix();
+      for (const mesh of online.meshes) mesh.setMatrixAt(i, dummy.matrix);
       if (depth <= 0) return;
       point.applyMatrix4(projection);
       online.screen.push({
@@ -437,32 +449,108 @@ export function createAircraftLayer({
     for (const mesh of online.meshes) mesh.instanceMatrix.needsUpdate = true;
   }
 
-  // Labels for the selected and the pointed at only.
-  function onlineLabels(width, boxes) {
-    const wanted = new Set([state.selected, online.hovered]);
-    const shown = online.screen.filter(({ hex }) => wanted.has(hex));
+  function onlineTag(hex, item) {
+    if (!online.tags.has(hex)) {
+      const element = document.createElement('div');
+      element.className = 'plane-label online';
+      labels.append(element);
+      online.tags.set(hex, { element, words: '', transform: '' });
+    }
+    const tag = online.tags.get(hex);
+    const words = labelText(item);
+    if (tag.words !== words) {
+      tag.words = words;
+      tag.element.textContent = words;
+    }
+    tag.element.classList.toggle('selected', hex === state.selected);
+    tag.element.classList.toggle('emergency', Boolean(item.emergency));
+    return tag;
+  }
+
+  function showTag(tag, box) {
+    const transform = `translate(${Math.round(box.x)}px, ${Math.round(box.y)}px)`;
+    if (tag.transform !== transform) {
+      tag.transform = transform;
+      tag.element.style.transform = transform;
+      tag.element.style.visibility = 'visible';
+    }
+  }
+
+  // The selected one, and one pointed at that has no label, go with the own labels.
+  function onlineForced(width, boxes) {
+    const wanted = new Set([state.selected]);
+    if (!online.memory.get(online.hovered)?.shown) wanted.add(online.hovered);
+    for (const { hex, item, ...at } of online.screen.filter((entry) => wanted.has(entry.hex))) {
+      const box = placeLabel(at, sizeOfLabel(labelText(item)), width, AIRCRAFT_PX * enlarged);
+      showTag(onlineTag(hex, item), box);
+      boxes.push({ hex, ...box, forced: true });
+    }
+    return wanted;
+  }
+
+  // The others in the room that is left, nearest to the receiver first.
+  function onlineFitted(width, taken, forced) {
+    if (!online.screen.length && !online.tags.size) {
+      online.boxes = [];
+      return;
+    }
+    const height = labels.clientHeight;
+    const { receiver } = state.view;
+    const now = performance.now();
+    if (online.screen.length && now - controls.at > CONTROLS_MS) {
+      controls = { boxes: controlRects(labels, '.maplibregl-ctrl'), at: now };
+    }
+    const inset = parseFloat(labels.parentElement.style.getPropertyValue('--inset')) || 0;
+    const items = [];
+    for (const { hex, item, ...anchor } of online.screen) {
+      if (anchor.x < 0 || anchor.x > width || anchor.y < 0 || anchor.y > height) continue;
+      taken.push(symbolBox(anchor, AIRCRAFT_PX * enlarged * ONLINE_SHARE));
+      if (forced.has(hex)) continue;
+      items.push({
+        hex,
+        item,
+        anchor,
+        size: sizeOfLabel(labelText(item)),
+        clear: AIRCRAFT_PX * enlarged * ONLINE_SHARE + 3,
+        rank: item.emergency ? -1 : (receiver ? distanceNm(receiver, item) : 0),
+      });
+    }
+    for (const plane of planes.values()) {
+      if (plane.screen) taken.push(symbolBox(plane.screen, AIRCRAFT_PX * enlarged));
+    }
+    if (receiver) {
+      point.set(...frame.toLocal(receiver.lon, receiver.lat, 0)).applyMatrix4(view);
+      if (point.z < 0) {
+        point.applyMatrix4(projection);
+        taken.push(symbolBox({
+          x: ((point.x + 1) / 2) * width,
+          y: ((1 - point.y) / 2) * height,
+        }, 10));
+      }
+    }
+    const fitted = fitLabels(items, {
+      width, height: height - inset, taken: [...taken, ...controls.boxes],
+    }, online.memory, now);
+    online.memory = fitted.memory;
+    online.boxes = [];
+    for (const { hex, item } of items) {
+      const box = fitted.boxes.get(hex);
+      if (!box) continue;
+      showTag(onlineTag(hex, item), box);
+      online.boxes.push({ hex, ...box });
+    }
     for (const [hex, tag] of online.tags) {
-      if (!shown.some((entry) => entry.hex === hex)) {
+      if (!forced.has(hex) && !fitted.boxes.has(hex)) {
         tag.element.remove();
         online.tags.delete(hex);
       }
     }
-    for (const { hex, item, ...at } of shown) {
-      if (!online.tags.has(hex)) {
-        const element = document.createElement('div');
-        element.className = 'plane-label';
-        labels.append(element);
-        online.tags.set(hex, { element });
+    // A selected or pointed at one that has left the picture.
+    for (const [hex, tag] of online.tags) {
+      if (forced.has(hex) && !online.screen.some((entry) => entry.hex === hex)) {
+        tag.element.remove();
+        online.tags.delete(hex);
       }
-      const { element } = online.tags.get(hex);
-      element.textContent = labelText(item);
-      element.classList.toggle('selected', hex === state.selected);
-      element.classList.toggle('emergency', Boolean(item.emergency));
-      const size = { width: element.offsetWidth, height: element.offsetHeight };
-      const box = placeLabel(at, size, width, AIRCRAFT_PX * enlarged);
-      element.style.transform = `translate(${box.x}px, ${box.y}px)`;
-      element.style.visibility = 'visible';
-      boxes.push({ hex, ...box, forced: true });
     }
   }
 
@@ -776,11 +864,11 @@ export function createAircraftLayer({
         forced: hex === state.selected || Boolean(plane.item.emergency),
       });
     }
-    onlineLabels(width, boxes);
+    const forced = onlineForced(width, boxes);
     const shown = thinLabels(boxes);
     // In the order of the elements, so a later one is on top.
     labelBoxes = boxes.filter((box) => shown.has(box.hex)
-      && (planes.has(box.hex) || online.tags.has(box.hex)));
+      && (planes.has(box.hex) || forced.has(box.hex)));
     for (const [key, link] of links) {
       if (link.shown && !shown.has(key)) link.element.style.visibility = 'hidden';
     }
@@ -790,6 +878,8 @@ export function createAircraftLayer({
       const box = places.get(hex);
       if (box) plane.element.style.transform = `translate(${box.x}px, ${box.y}px)`;
     }
+    // Gap labels and own labels that are shown.
+    onlineFitted(width, boxes.filter((box) => shown.has(box.hex)), forced);
   }
 
   function dispose() {
@@ -897,7 +987,9 @@ export function createAircraftLayer({
 
     // A label wins over an aircraft behind it, and an own aircraft over an online one.
     pick: (at) => pickLabel(labelBoxes, at, LABEL_MARGIN_PX)
+      ?? pickLabel(online.boxes, at, 0)
       ?? pickNearest(screen, at, PICK_RADIUS_PX * enlarged)
+      ?? pickLabel(online.boxes, at, LABEL_MARGIN_PX)
       ?? pickNearest(online.screen, at, PICK_RADIUS_PX * enlarged),
     hover(hex) {
       const next = online.items.some(({ item }) => item.hex === hex) ? hex : undefined;

@@ -5,7 +5,7 @@ import { test } from 'node:test';
 
 import * as math from '../src/map3d/math.js';
 import {
-  LABEL_MARGIN_PX, labelText, pickLabel, placeLabel, thinLabels,
+  fitLabels, LABEL_AWAY_MS, LABEL_MARGIN_PX, labelText, pickLabel, placeLabel, thinLabels,
 } from '../src/labels.js';
 
 const size = { width: 80, height: 20 };
@@ -33,4 +33,41 @@ test('it flips to the left where the right side has no room', () => {
 
 test('on a map too narrow for either side it stays inside the left edge', () => {
   assert.equal(placeLabel({ x: 50, y: 50 }, size, 100, 10).x, 4);
+});
+
+const item = (hex, x, y, rank = 0) => ({
+  hex, anchor: { x, y }, size, clear: 10, rank,
+});
+const room = { width: 400, height: 400, taken: [] };
+const apart = (a, b) => a.x + a.width <= b.x || b.x + b.width <= a.x
+  || a.y + a.height <= b.y || b.y + b.height <= a.y;
+
+test('online labels cover nothing and each other not, the nearest first', () => {
+  const taken = [{ x: 0, y: 0, width: 400, height: 90 }];
+  const items = Array.from({ length: 30 }, (_, i) => item(`a${i}`, 100 + (i % 3) * 5, 200, 30 - i));
+  const { boxes } = fitLabels(items, { ...room, taken }, new Map(), 0);
+  assert.ok(boxes.has('a29'));
+  const all = [...boxes.values()];
+  assert.ok(all.length > 0 && all.length < 30);
+  all.forEach((a, i) => {
+    assert.ok(apart(a, taken[0]));
+    all.slice(i + 1).forEach((b) => assert.ok(apart(a, b)));
+  });
+});
+
+test('a shown online label keeps its side and is not displaced by a nearer newcomer', () => {
+  const b = item('b', 200, 200, 5);
+  const first = fitLabels([b], room, new Map(), 0);
+  const next = fitLabels([item('a', 200, 200, 1), b], room, first.memory, 1000);
+  assert.deepEqual(next.boxes.get('b'), first.boxes.get('b'));
+});
+
+test('an online label that lost its place returns only after a while', () => {
+  const b = item('b', 200, 200);
+  const full = { ...room, taken: [{ x: 0, y: 0, width: 400, height: 400 }] };
+  let { memory } = fitLabels([b], room, new Map(), 0);
+  ({ memory } = fitLabels([b], full, memory, 1000));
+  const soon = fitLabels([b], room, memory, 1000 + LABEL_AWAY_MS - 1);
+  assert.equal(soon.boxes.size, 0);
+  assert.equal(fitLabels([b], room, soon.memory, 1000 + LABEL_AWAY_MS + 1).boxes.size, 1);
 });

@@ -2,12 +2,12 @@
 // red. Each has a contrast of at least 3:1 against the light grounds; on dark ones the
 // white outlines and casings carry it.
 export const PALETTE = [
-  '#006cfc', '#2a9000', '#d800e4', '#663606', '#00849c',
-  '#8a24fc', '#004272', '#780c60', '#00601e', '#0000ea', '#c24e00',
+  '#006cfc', '#2a9000', '#303c9c', '#663606', '#00849c',
+  '#8a24fc', '#004272', '#005448', '#00601e', '#0000ea', '#c24e00',
 ];
 export const EMERGENCY_COLOR = '#e5132d';
-// Online aircraft have no color of their own: a slate that reads on light and dark grounds.
-export const ONLINE_COLOR = '#737c90';
+// Online aircraft have no color of their own: one magenta for all, which no own aircraft gets.
+export const ONLINE_COLOR = '#c5169a';
 
 export function hashHex(hex) {
   let hash = 0x811c9dc5;

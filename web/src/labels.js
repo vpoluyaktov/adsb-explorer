@@ -44,3 +44,96 @@ export function pickLabel(boxes, point, margin) {
   return (boxes.findLast((box) => within(box, 0))
     ?? boxes.findLast((box) => within(box, margin)))?.hex;
 }
+
+// Room a label that was not shown a moment ago must have around it, and how long one that
+// lost its place stays away: so that one on the edge of fitting does not come and go.
+const ENTRY_MARGIN_PX = 3;
+export const LABEL_AWAY_MS = 3000;
+const CELL_PX = 64;
+
+// Boxes by the cells they touch, so that hundreds of them need not all be compared.
+function boxGrid() {
+  const cells = new Map();
+  const each = (box, visit) => {
+    for (let i = Math.floor(box.x / CELL_PX); i <= (box.x + box.width) / CELL_PX; i += 1) {
+      for (let j = Math.floor(box.y / CELL_PX); j <= (box.y + box.height) / CELL_PX; j += 1) {
+        if (visit(`${i},${j}`)) return true;
+      }
+    }
+    return false;
+  };
+  return {
+    add(box) {
+      each(box, (key) => {
+        if (!cells.has(key)) cells.set(key, []);
+        cells.get(key).push(box);
+        return false;
+      });
+    },
+    hits: (box) => each(box, (key) => (cells.get(key) ?? []).some((other) => (
+      box.x < other.x + other.width && other.x < box.x + box.width
+      && box.y < other.y + other.height && other.y < box.y + box.height))),
+  };
+}
+
+// Right or left of the aircraft, above or below it; failing those, centred over or under it.
+const SIDES = [0, 1, 2, 3, 4, 5];
+function sideBox({ anchor, size, clear }, side) {
+  if (side > 3) {
+    return {
+      x: anchor.x - size.width / 2,
+      y: side === 4 ? anchor.y - clear - size.height : anchor.y + clear,
+      ...size,
+    };
+  }
+  return {
+    x: side % 2 ? anchor.x - clear - size.width : anchor.x + clear,
+    y: side < 2 ? anchor.y - size.height : anchor.y,
+    ...size,
+  };
+}
+
+// Labels that only take the room others leave: each gets a wholly free place or none, and
+// keeps the one it had for as long as that stays free. Those shown last time come first,
+// then by rank, the lowest first. items: [{hex, anchor, size, clear, rank}], taken: boxes
+// that no label may cover, memory: what the last call returned as such.
+// Returns {boxes: Map of hex to box, memory}.
+export function fitLabels(items, { width, height, taken }, memory, now) {
+  const grid = boxGrid();
+  taken.forEach(grid.add);
+  const boxes = new Map();
+  const next = new Map();
+  const was = (item) => (memory.get(item.hex)?.shown ? 0 : 1);
+  const order = [...items].sort((a, b) => was(a) - was(b) || a.rank - b.rank
+    || a.hex.localeCompare(b.hex));
+  const free = (box, margin) => box.x >= 4 && box.x + box.width <= width - 4 && box.y >= 4
+    && box.y + box.height <= height && !grid.hits({
+    x: box.x - margin, y: box.y - margin, width: box.width + 2 * margin, height: box.height + 2 * margin,
+  });
+  for (const item of order) {
+    const last = memory.get(item.hex);
+    if (last && !last.shown && last.until > now) {
+      next.set(item.hex, last);
+      continue;
+    }
+    const sides = last ? [last.side, ...SIDES.filter((side) => side !== last.side)] : SIDES;
+    const side = sides.find((candidate) => free(sideBox(item, candidate),
+      last?.shown && candidate === last.side ? 0 : ENTRY_MARGIN_PX));
+    if (side === undefined) {
+      next.set(item.hex, {
+        side: last?.side ?? 0, shown: false, until: last?.shown ? now + LABEL_AWAY_MS : 0,
+      });
+      continue;
+    }
+    const box = sideBox(item, side);
+    grid.add(box);
+    boxes.set(item.hex, box);
+    next.set(item.hex, { side, shown: true });
+  }
+  return { boxes, memory: next };
+}
+
+// The square an aircraft symbol takes, half its size to each side.
+export const symbolBox = (at, half) => ({
+  x: at.x - half, y: at.y - half, width: 2 * half, height: 2 * half,
+});
