@@ -36,6 +36,7 @@ func TestMain(m *testing.M) {
 		if mapService == "" {
 			mapService = "http://127.0.0.1:1"
 		}
+		onlineService = "http://127.0.0.1:1"
 		main()
 		os.Exit(0)
 	}

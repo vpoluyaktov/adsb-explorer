@@ -1,12 +1,12 @@
 <script setup>
-import { ref } from 'vue';
+import { computed, ref } from 'vue';
 import { colorOf } from '../colors.js';
 import { useKeepFocus } from '../composables/useKeepFocus.js';
 import {
   climb, distanceNm, formatAltitude, formatDistance, formatSeen, formatSpeed, formatText, label,
 } from '../lib.js';
 
-defineProps({
+const props = defineProps({
   colors: { type: Map, required: true },
   aircraft: { type: Array, required: true },
   receiver: { type: Object, default: undefined },
@@ -14,8 +14,15 @@ defineProps({
   selected: { type: String, default: undefined },
   // Distance to the closest paired aircraft, by hex.
   near: { type: Map, required: true },
+  // Those only known online, sorted likewise.
+  online: { type: Array, default: () => [] },
 });
 defineEmits(['select', 'sort']);
+
+// Own aircraft first, then the others under a heading of their own.
+const entries = computed(() => (props.online.length
+  ? [...props.aircraft, { heading: `Online (${props.online.length})` }, ...props.online]
+  : props.aircraft));
 
 const CHIPS = [
   ['distance', 'Distance'], ['altitude', 'Altitude'], ['speed', 'Speed'],
@@ -38,12 +45,14 @@ useKeepFocus(list);
       </button>
     </div>
     <ul ref="list" class="cards">
-      <li v-for="item in aircraft" :key="item.hex">
-        <button type="button" class="card" :data-hex="item.hex"
-          :class="{ emergency: item.emergency }" :aria-pressed="item.hex === selected"
+      <li v-for="item in entries" :key="item.hex || 'online'">
+        <h3 v-if="item.heading" class="list-heading">{{ item.heading }}</h3>
+        <button v-else type="button" class="card" :data-hex="item.hex"
+          :class="{ emergency: item.emergency, online: item.online }" :aria-pressed="item.hex === selected"
           :style="{ '--c': colorOf(colors, item) }" @click="$emit('select', item.hex)">
           <span class="card-head">
             <span class="card-title">{{ label(item) }}</span>
+            <span v-if="item.online" class="online-mark">online</span>
             <span v-if="near.has(item.hex)" class="near-mark">close {{ formatDistance(near.get(item.hex)) }}</span>
           </span>
           <span class="card-distance">{{ formatDistance(distanceNm(receiver, item)) }}</span>

@@ -15,6 +15,29 @@ func validAddress(address string) bool {
 	return err == nil && perr == nil && host != "" && n > 0 && n <= 65535
 }
 
+const (
+	minRadius, maxRadius = 10, 200
+
+	dailyLimit        = 500
+	dailyLimitWithKey = 1000
+)
+
+// DailyLimit is the number of requests to adsb.lol a day.
+func (c Config) DailyLimit() int {
+	switch {
+	case c.OnlineDailyLimit > 0:
+		return c.OnlineDailyLimit
+	case c.OnlineAPIKey != "":
+		return dailyLimitWithKey
+	}
+	return dailyLimit
+}
+
+// validKey keeps a key usable as a header value.
+func validKey(key string) bool {
+	return !strings.ContainsFunc(key, func(r rune) bool { return r <= ' ' || r > '~' })
+}
+
 func validDecoderMode(mode string) bool { return mode == DecoderSystemd || mode == DecoderProcess }
 
 // ApplyEnv overrides the configuration with environment variables. An empty
@@ -104,6 +127,34 @@ func (c *Config) ApplyEnv(getenv func(string) string) error {
 			return invalid("LOOKUPS", "true or false")
 		}
 		c.Lookups = v == "true"
+	}
+
+	if v := get("ONLINE"); v != "" {
+		if v != "true" && v != "false" {
+			return invalid("ONLINE", "true or false")
+		}
+		c.Online = v == "true"
+	}
+	if v := get("ONLINE_API_KEY"); v != "" {
+		if !validKey(v) {
+			// The value is left out: it is secret.
+			return errors.New("environment variable ONLINE_API_KEY: not a key; it has spaces or unusual characters")
+		}
+		c.OnlineAPIKey = v
+	}
+	if v := get("ONLINE_DAILY_LIMIT"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n <= 0 {
+			return invalid("ONLINE_DAILY_LIMIT", "a whole number above 0")
+		}
+		c.OnlineDailyLimit = n
+	}
+	if v := get("ONLINE_RADIUS_NM"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < minRadius || n > maxRadius {
+			return invalid("ONLINE_RADIUS_NM", "a whole number from 10 to 200")
+		}
+		c.OnlineRadiusNM = n
 	}
 
 	// Go falls back to UTC silently, which would shift the daily statistics.

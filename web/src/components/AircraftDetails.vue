@@ -30,14 +30,17 @@ const fields = computed(() => [
   ['Track', formatDegrees(props.item.track)],
   ['Bearing', formatDegrees(bearingDeg(props.receiver, props.item))],
   ['Position', formatPosition(props.item)],
-  ['Signal', formatSignal(props.item.rssi)],
-  ['Messages', formatText(props.item.messages)],
+  // Neither is known of an aircraft that the antenna does not hear.
+  ...(props.item.online ? [] : [
+    ['Signal', formatSignal(props.item.rssi)],
+    ['Messages', formatText(props.item.messages)],
+  ]),
   ['Last seen', formatSeen(props.item.seen)],
 ]);
 </script>
 
 <template>
-  <section class="details" :class="{ emergency: item.emergency }"
+  <section class="details" :class="{ emergency: item.emergency, online: item.online }"
     :style="{ '--c': colorOf(colors, item) }" :aria-label="`Details of ${label(item)}`">
     <div class="details-head">
       <h2>{{ label(item) }}</h2>
@@ -47,8 +50,9 @@ const fields = computed(() => [
       Squawk {{ formatText(item.squawk) }}: {{ emergencyMeaning(item) || item.emergency }}
     </p>
     <p v-if="status" class="details-status" role="status">{{ status }}</p>
+    <p v-if="item.online" class="details-source">From adsb.lol, not received by your antenna</p>
     <div class="details-body">
-      <AircraftLookup :item="item" />
+      <AircraftLookup :item="item" :stored="item.online ? item : undefined" />
       <div>
         <dl class="tiles">
           <div v-for="[name, value] in tiles" :key="name">

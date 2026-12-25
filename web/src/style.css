@@ -3450,3 +3450,128 @@ button.record {
   margin: 0 0 0.4rem;
   font-size: 0.75rem;
 }
+
+/* Online aircraft: pale, small and with no color of their own. */
+.plane.online svg {
+  width: 20px;
+  height: 20px;
+  opacity: 0.85;
+  filter: none;
+}
+
+.plane.online .plane-label {
+  top: 50%;
+  left: calc(50% + 12px);
+  width: max-content;
+  line-height: 1.5;
+  transform: translateY(-100%);
+}
+
+.plane.online .plane-label.flip {
+  left: auto;
+  right: calc(50% + 12px);
+}
+
+.plane.online:hover .plane-label {
+  visibility: visible;
+}
+
+/* The chosen one has its label among those of the own aircraft. */
+.plane.online .selected .plane-label {
+  display: none;
+}
+
+.details-source {
+  margin: 0;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.online-mark {
+  margin-left: 0.4rem;
+  padding: 0 0.3rem;
+  font-size: 0.68rem;
+  font-weight: 600;
+  color: var(--muted);
+  border: 1px solid currentcolor;
+  border-radius: 0.6rem;
+}
+
+.card.online:not(.emergency) {
+  opacity: 0.8;
+}
+
+.card.emergency .online-mark,
+tr.emergency .online-mark {
+  color: inherit;
+}
+
+tr.online:not(.emergency) td {
+  color: var(--muted);
+}
+
+.list-heading {
+  margin: 0.6rem 0 0.2rem;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+tr.list-heading th {
+  padding: 0.6rem 0.4rem 0.2rem;
+  text-align: left;
+}
+
+.online-row small {
+  display: block;
+  font-size: 0.72rem;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.online-note {
+  align-self: flex-end;
+  padding: 0.1rem 0.5rem;
+  font-size: 0.75rem;
+  color: var(--muted);
+  background: var(--surface);
+  border-radius: 0.5rem;
+}
+
+.radar-note.stacked {
+  right: auto;
+  left: 6px;
+  margin: 0;
+  padding: 0;
+  text-align: left;
+}
+
+.radar-note.stacked > span {
+  display: block;
+  width: fit-content;
+  background: rgb(0 0 0 / 75%);
+}
+
+.radar-note.stacked .sep {
+  display: none;
+}
+
+/* With a larger target than the small text. */
+.radar-note a {
+  padding: 8px 2px;
+  margin: 0 -2px;
+  color: inherit;
+  pointer-events: auto;
+}
+
+.count-online {
+  margin-left: 0.25rem;
+  opacity: 0.75;
+}
+
+/* Below this the top bar of an admin has no room for it. */
+@media (max-width: 429.98px) {
+  .count-online {
+    display: none;
+  }
+}

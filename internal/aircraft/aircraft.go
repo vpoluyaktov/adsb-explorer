@@ -112,6 +112,11 @@ func Parse(data []byte) (Frame, error) {
 	return frame, nil
 }
 
+// ParseEntry decodes one aircraft of an aircraft.json document or of a service
+// with the same fields. keep is false for entries that are valid but stale or
+// without an address.
+func ParseEntry(entry []byte) (a Aircraft, keep bool, err error) { return parseAircraft(entry) }
+
 // parseAircraft decodes one entry. keep is false for entries that are valid
 // but must be dropped.
 func parseAircraft(entry json.RawMessage) (a Aircraft, keep bool, err error) {

@@ -8,6 +8,7 @@ import { useFeed } from '../composables/useFeed.js';
 import { useFlights } from '../composables/useFlights.js';
 import { useProximity } from '../composables/useProximity.js';
 import { useMediaQuery } from '../composables/useMediaQuery.js';
+import { useOnline } from '../composables/useOnline.js';
 import { decoderNotice } from '../decoder.js';
 import {
   defaultSort,
@@ -21,6 +22,7 @@ import {
 import {
   load, loadView, parseCurtain, parseExaggeration, parseMode, parseTiles, save,
 } from '../prefs.js';
+import { splitOnline } from '../online.js';
 import { nearestByHex } from '../proximity.js';
 import { parseBound, parseLayers, parseLine } from '../radar/features.js';
 import { RANGE } from '../radar/projection.js';
@@ -94,6 +96,11 @@ const sheetShown = computed(() => isPhone.value && !(mode.value === 'raw' && isS
 // The desktop pane starts open only where it leaves room for the other two.
 const historyExpanded = ref(window.innerHeight >= 900);
 
+// The switch is this device's; the server says whether there is anything to switch.
+const onlineChosen = ref(load('online') === 'on');
+const onlineAvailable = computed(() => Boolean(me.value?.online));
+const onlineOn = computed(() => onlineAvailable.value && onlineChosen.value);
+
 const flights = useFlights({
   onUnauthorized: () => emit('signed-out'),
   colors: () => view.value.colors,
@@ -115,12 +122,22 @@ const page = computed(() => (flights.past ? `past-${flights.past.id}` : selected
 const pairs = useProximity(view, () => Boolean(flights.past));
 const near = computed(() => nearestByHex(pairs.value));
 
+// Raw messages and past flights have none. Kept apart from view, so that trails, proximity,
+// zoom, automatic selection, the banner and the saved view never see them.
+const showsOnline = computed(() => onlineOn.value && mode.value !== 'raw' && !flights.past);
+const feed = useOnline(() => showsOnline.value);
+const online = computed(() => splitOnline(view.value.aircraft,
+  showsOnline.value ? feed.aircraft.value : []));
+
 const sort = computed(() => userSort.value || defaultSort(view.value.receiver));
+const onlineSorted = computed(() => sortAircraft(online.value.listed, sort.value,
+  view.value.receiver));
 const sorted = computed(() => sortAircraft(view.value.aircraft, sort.value, view.value.receiver));
 const notice = computed(() => decoderNotice(view.value.decoder, admin.value));
 const live = computed(() => view.value.connection === 'live');
 const emergencies = computed(() => view.value.aircraft.filter((item) => item.emergency));
-const current = computed(() => view.value.aircraft.find((item) => item.hex === selectedHex.value));
+const current = computed(() => view.value.aircraft.find((item) => item.hex === selectedHex.value)
+  ?? online.value.listed.find((item) => item.hex === selectedHex.value));
 // Whether an aircraft missing from the list has really gone.
 const fresh = computed(() => live.value && Boolean(view.value.decoder?.ok));
 const selected = computed(() => {
@@ -141,7 +158,8 @@ let automatic = false;
 // Keeps the latest values, to show if the aircraft stops being reported.
 function show(hex) {
   selectedHex.value = hex;
-  const item = view.value.aircraft.find((other) => other.hex === hex);
+  const item = view.value.aircraft.find((other) => other.hex === hex)
+    ?? online.value.listed.find((other) => other.hex === hex);
   if (item || selectedLast.value?.hex !== hex) selectedLast.value = item;
 }
 
@@ -154,6 +172,11 @@ function select(hex, { raise = true } = {}) {
 
 // Leaves the map, the sheet and the focus where they are.
 function autoSelect() {
+  // A chosen online aircraft stays; one is never chosen here.
+  if (online.value.listed.some((item) => item.hex === selectedHex.value)) {
+    show(selectedHex.value);
+    return;
+  }
   const next = nextSelection(selectedHex.value, sorted.value,
     { phone: isPhone.value, fresh: fresh.value });
   if (next !== selectedHex.value) automatic = true;
@@ -161,6 +184,9 @@ function autoSelect() {
 }
 
 watch(view, autoSelect, { immediate: true });
+watch(online, () => {
+  if (selectedHex.value) show(selectedHex.value);
+});
 watch(isPhone, (phone) => {
   // The phone shows the list until the user picks an aircraft.
   if (phone && automatic) select(undefined);
@@ -190,6 +216,20 @@ function setExaggeration(next) {
 function setCurtain(next) {
   curtain.value = next;
   save('curtain', next);
+}
+
+function setOnline(next) {
+  onlineChosen.value = next;
+  save('online', next ? 'on' : 'off');
+  if (next) return;
+  // An online aircraft that was chosen goes with the layer.
+  const gone = online.value.listed.some((item) => item.hex === selectedHex.value);
+  feed.clear();
+  if (gone) {
+    selectedHex.value = undefined;
+    selectedLast.value = undefined;
+    autoSelect();
+  }
 }
 
 function setTiles(next) {
@@ -271,7 +311,7 @@ onBeforeUnmount(() => {
         <span class="dot" aria-hidden="true"></span>{{ connectionText }}
       </span>
       <button type="button" class="count" :aria-haspopup="isPhone ? 'dialog' : undefined"
-        :aria-label="`${live ? view.aircraft.length : 'Unknown number of'} aircraft. Open history`"
+        :aria-label="`${live ? view.aircraft.length : 'Unknown number of'} aircraft${live && online.listed.length ? `, ${online.listed.length} more online` : ''}. Open history`"
         @click="showHistory">
         <span class="count-number">
           <strong>{{ live ? view.aircraft.length : '–' }}</strong>
@@ -279,7 +319,8 @@ onBeforeUnmount(() => {
             <path fill="currentColor" d="M0 6h3v6H0zM4.5 0h3v12h-3zM9 3h3v9H9z" />
           </svg>
         </span>
-        <span>aircraft</span>
+        <span>aircraft<span v-if="live && online.listed.length" class="count-online">
+          +{{ online.listed.length }}</span></span>
       </button>
       <div class="actions">
         <DecoderControl v-if="admin" :decoder="view.decoder" @failed="controlError = $event"
@@ -307,6 +348,7 @@ onBeforeUnmount(() => {
       <div class="map-area">
         <div class="map2d" :class="{ 'map-hidden': mode !== '2d' }">
           <MapView ref="map2d" :view="mapView" :selected="marked" :flight="flights.drawing" :tiles="tiles" :pairs="pairs"
+            :online="online.drawn" :credit="showsOnline"
             :inset="isPhone ? sheetHeight : 0"
             :farthest-nm="farthestNm" :covered="isPhone ? sheetPeek : 0" @select="select"
             @moved="setMoved('2d', $event)" />
@@ -314,7 +356,7 @@ onBeforeUnmount(() => {
         <Map3D v-if="mode === '3d'" ref="map3d" :view="mapView" :selected="marked" :flight="flights.drawing"
           :farthest-nm="farthestNm" :covered="isPhone ? sheetPeek : 0"
           :inset="isPhone ? sheetHeight : 0" :exaggeration="exaggeration" :tiles="tiles"
-          :curtain="curtain" :pairs="pairs"
+          :curtain="curtain" :pairs="pairs" :online="online.drawn" :credit="showsOnline"
           @select="select" @failed="failed3d" @moved="setMoved('3d', $event)" />
         <RawView v-if="mode === 'raw'" :view="view" :selected="selectedHex" :can-control="admin"
           :inset="(sheetShown ? sheetHeight : 0) + (compact ? COMPACT_PX : SWITCH_PX)" @select="select($event, { raise: false })"
@@ -322,7 +364,7 @@ onBeforeUnmount(() => {
         <RadarView v-if="mode === 'radar'" ref="radar" :view="mapView" :selected="marked"
           :flight="flights.drawing" :covered="isPhone ? sheetPeek : 0"
           :inset="isPhone ? sheetHeight : 0" :layers="layers" :filter="bounds" :line="line"
-          :range="range" :phone="isPhone" :pairs="pairs" :compact="compact" :shown-range="shownRange"
+          :range="range" :phone="isPhone" :pairs="pairs" :online="online.drawn" :credit="showsOnline" :compact="compact" :shown-range="shownRange"
           @moved="setMoved('radar', $event)" @update:range="setRange" @shown="shownRange = $event" @select="select"
           @signed-out="emit('signed-out')" />
         <ProximityNotice v-show="mode !== 'raw'" :pairs="pairs" :class="`in-${mode}`" @choose="showPair" />
@@ -333,7 +375,8 @@ onBeforeUnmount(() => {
         <PhoneControls v-if="compact" :mode="mode" :inset="sheetShown ? sheetHeight : 0"
           :sheet="sheetStop" :moved="Boolean(moved[mode])" :tiles="tiles" :curtain="curtain"
           :exaggeration="exaggeration" :range="shownRange" :layers="layers" :filter="bounds"
-          :line="line" @reset="resetView" @legend="radar?.openLegend($event)"
+          :line="line" :online="onlineAvailable ? onlineOn : undefined" :online-note="feed.note.value"
+          @update:online="setOnline" @reset="resetView" @legend="radar?.openLegend($event)"
           @zoom="radar?.zoom($event)" @update:mode="setMode" @update:tiles="setTiles"
           @update:curtain="setCurtain" @update:exaggeration="setExaggeration"
           @update:layers="setLayers" @update:filter="setBounds" @update:line="setLine" />
@@ -342,7 +385,8 @@ onBeforeUnmount(() => {
           :compact="isPhone && sheetStop !== 'peek'" :phone="isPhone"
           :inset="sheetShown ? sheetHeight : 0" @update:mode="setMode"
           @update:exaggeration="setExaggeration" :tiles="tiles" @update:tiles="setTiles"
-          @reset="resetView" />
+          :online="onlineAvailable ? onlineOn : undefined" :online-note="feed.note.value"
+          @update:online="setOnline" @reset="resetView" />
       </div>
 
       <BottomSheet v-if="sheetShown" v-model:stop="sheetStop" :page="page" @resize="sheetHeight = $event"
@@ -351,14 +395,14 @@ onBeforeUnmount(() => {
         <AircraftDetails :colors="view.colors" v-else-if="selected" :item="selected" :receiver="view.receiver"
           :status="lost" closable @close="close" />
         <AircraftCards :colors="view.colors" :near="mode === 'raw' ? NONE : near" v-show="!selected && !flights.past" :aircraft="sorted" :receiver="view.receiver"
-          :sort="sort" :selected="selectedHex" @select="select" @sort="changeSort" />
+          :online="onlineSorted" :sort="sort" :selected="selectedHex" @select="select" @sort="changeSort" />
       </BottomSheet>
       <SidePanel v-else-if="!isPhone" v-model:history-open="historyExpanded" :selected="page"
         :browsing="flights.tab === 'flights'" :past="Boolean(flights.past)"
         @signed-out="emit('signed-out')">
         <template #list>
           <AircraftTable :colors="view.colors" :near="mode === 'raw' ? NONE : near" :aircraft="sorted" :receiver="view.receiver" :sort="sort"
-            :selected="marked" @select="select" @sort="changeSort" />
+            :online="onlineSorted" :selected="marked" @select="select" @sort="changeSort" />
         </template>
         <template v-if="flights.past || selected" #details>
           <FlightDetails v-if="flights.past" :past="flights.past" />

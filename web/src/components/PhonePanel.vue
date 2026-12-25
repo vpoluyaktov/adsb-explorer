@@ -1,5 +1,6 @@
 <script setup>
 import { computed, ref } from 'vue';
+import OnlineSwitch from './OnlineSwitch.vue';
 import { SETTINGS_ROWS } from '../phone.js';
 import { CURTAINS, EXAGGERATION } from '../prefs.js';
 import { filterActive, filterText, LINE_MINUTES } from '../radar/features.js';
@@ -19,9 +20,12 @@ const props = defineProps({
   layers: { type: Object, required: true },
   filter: { type: Object, required: true },
   line: { type: Number, required: true },
+  // Undefined where there is no online source.
+  online: { type: Boolean, default: undefined },
+  onlineNote: { type: String, default: '' },
 });
 defineEmits(['page', 'legend', 'zoom', 'update:tiles', 'update:curtain',
-  'update:exaggeration', 'update:layers', 'update:filter', 'update:line']);
+  'update:exaggeration', 'update:layers', 'update:filter', 'update:line', 'update:online']);
 
 const TITLES = { layers: 'Layers', filter: 'Altitude filter' };
 const rows = computed(() => SETTINGS_ROWS[props.mode]);
@@ -42,6 +46,8 @@ const sliding = ref(false);
         @update:filter="$emit('update:filter', $event)" @done="$emit('page', '')" />
     </template>
     <template v-else>
+      <OnlineSwitch v-if="online !== undefined" :on="online" :note="onlineNote"
+        @change="$emit('update:online', $event)" />
       <template v-for="row in rows" :key="row">
         <label v-if="row === 'street'" class="panel-row">
           <span>Street map</span>

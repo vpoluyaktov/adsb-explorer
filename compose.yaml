@@ -19,6 +19,10 @@ services:
       HISTORY_DAYS: "${HISTORY_DAYS:-30}"
       STATS_DAYS: "${STATS_DAYS:-365}"
       LOOKUPS: "${LOOKUPS:-true}"
+      ONLINE: "${ONLINE:-true}"
+      ONLINE_API_KEY: "${ONLINE_API_KEY:-}"
+      ONLINE_DAILY_LIMIT: "${ONLINE_DAILY_LIMIT:-}"
+      ONLINE_RADIUS_NM: "${ONLINE_RADIUS_NM:-100}"
     volumes:
       - "${DATA_DIR:-./data}:/data"
       # The whole bus, not one device: the path changes when the dongle is replugged.

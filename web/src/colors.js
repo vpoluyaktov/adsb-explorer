@@ -6,6 +6,8 @@ export const PALETTE = [
   '#8a24fc', '#004272', '#780c60', '#00601e', '#0000ea', '#c24e00',
 ];
 export const EMERGENCY_COLOR = '#e5132d';
+// Online aircraft have no color of their own: a slate that reads on light and dark grounds.
+export const ONLINE_COLOR = '#737c90';
 
 export function hashHex(hex) {
   let hash = 0x811c9dc5;
@@ -47,6 +49,7 @@ export function assignColors(previous, present, kept) {
 }
 
 // The color to draw an aircraft in, everywhere.
-export const colorOf = (colors, item) => (
-  item.emergency ? EMERGENCY_COLOR : colors?.get(item.hex) ?? preferred(item.hex)
-);
+export function colorOf(colors, item) {
+  if (item.emergency) return EMERGENCY_COLOR;
+  return item.online ? ONLINE_COLOR : colors?.get(item.hex) ?? preferred(item.hex);
+}

@@ -28,6 +28,8 @@ func TestDefaults(t *testing.T) {
 		HistoryDays:    30,
 		StatsDays:      365,
 		DecoderMode:    "systemd",
+		Online:         true,
+		OnlineRadiusNM: 100,
 	}
 	missing := filepath.Join(t.TempDir(), "config.json")
 	got, err := config.Load(missing, false)

@@ -63,6 +63,8 @@ type Options struct {
 	Flights FlightHistory
 	// Airspace is optional; without it there is no map.
 	Airspace AirspaceProvider
+	// Online is optional; without it the feature is off.
+	Online OnlineAircraft
 	// Raw is optional; without it there is no raw data.
 	Raw RawFeed
 	// TimeZone defines the days of date filters; nil means local time.
@@ -125,6 +127,7 @@ func New(opts Options) (*Server, error) {
 	mux.HandleFunc("GET /api/history", s.requireAuth(s.handleHistory))
 	mux.HandleFunc("GET /api/flights", s.requireAuth(s.handleFlights))
 	mux.HandleFunc("GET /api/flights/{id}", s.requireAuth(s.handleFlight))
+	mux.HandleFunc("GET /api/online", s.requireAuth(s.handleOnline))
 	mux.HandleFunc("GET /api/airspace", s.requireAuth(s.handleAirspace))
 	mux.HandleFunc("GET /ws/raw", s.requireAuth(s.handleRawSocket))
 	mux.HandleFunc("GET /ws", s.requireAuth(s.handleWebSocket))
@@ -321,10 +324,12 @@ type userResponse struct {
 	Username           string `json:"username"`
 	Role               string `json:"role"`
 	MustChangePassword bool   `json:"must_change_password"`
+	// Online is set when online aircraft are available.
+	Online bool `json:"online,omitempty"`
 }
 
-func describeSession(sess auth.Session) userResponse {
-	return userResponse{Username: sess.Username, Role: sess.Role, MustChangePassword: sess.MustChangePassword}
+func (s *Server) describeSession(sess auth.Session) userResponse {
+	return userResponse{Online: s.opts.Online != nil, Username: sess.Username, Role: sess.Role, MustChangePassword: sess.MustChangePassword}
 }
 
 func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
@@ -348,7 +353,7 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		s.writeError(w, http.StatusInternalServerError, "internal error")
 	default:
 		http.SetCookie(w, sessionCookie(r, token, int(auth.SessionTTL.Seconds())))
-		s.writeJSON(w, http.StatusOK, describeSession(sess))
+		s.writeJSON(w, http.StatusOK, s.describeSession(sess))
 	}
 }
 
@@ -377,7 +382,7 @@ func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request, token stri
 }
 
 func (s *Server) handleMe(w http.ResponseWriter, _ *http.Request, _ string, sess auth.Session) {
-	s.writeJSON(w, http.StatusOK, describeSession(sess))
+	s.writeJSON(w, http.StatusOK, s.describeSession(sess))
 }
 
 func (s *Server) handleSnapshot(w http.ResponseWriter, _ *http.Request, _ string, _ auth.Session) {

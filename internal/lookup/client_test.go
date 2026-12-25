@@ -43,7 +43,7 @@ func TestClientDecodesAircraftAndRoute(t *testing.T) {
 	var paths []string
 	c := serve(t, func(w http.ResponseWriter, r *http.Request) {
 		paths = append(paths, r.Method+" "+r.URL.Path)
-		if got := r.Header.Get("User-Agent"); got != "adsb-explorer" {
+		if got := r.Header.Get("User-Agent"); got != "flight-map/1.0" {
 			t.Errorf("User-Agent = %q", got)
 		}
 		if strings.Contains(r.URL.Path, "/aircraft/") {

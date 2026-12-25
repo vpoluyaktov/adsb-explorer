@@ -21,7 +21,7 @@ const (
 	// MaxResponseSize bounds one upstream response.
 	MaxResponseSize = 64 << 10
 
-	userAgent = "adsb-explorer"
+	userAgent = "flight-map/1.0"
 )
 
 // ErrNotFound means the provider does not know the key.

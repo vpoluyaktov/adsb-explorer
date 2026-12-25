@@ -20,6 +20,7 @@ import {
   alternatePhase, emergencyCode, isDimmed, tagColumns, tagLines, targetSymbol,
 } from '../radar/tags.js';
 import { gapAnchor, gapText, keepWithin } from '../proximity.js';
+import { pickNearest } from '../map3d/math.js';
 import { EMERGENCY_COLOR } from '../colors.js';
 import { smoothPath } from '../smooth.js';
 import {
@@ -44,6 +45,9 @@ const props = defineProps({
   // The phone layout: no controls on the scope, so the range is written there.
   compact: { type: Boolean, default: false },
   shownRange: { type: Number, default: 0 },
+  // Dim targets, with a data block only when selected.
+  online: { type: Array, default: () => [] },
+  credit: { type: Boolean, default: false },
 });
 // update:range is the live range, to remember; shown is what is on screen now.
 const emit = defineEmits(['select', 'update:range', 'shown', 'signed-out', 'moved']);
@@ -80,6 +84,7 @@ let movedNow;
 let safe = { top: 0, left: 0, right: 0 };
 let places = new Map();
 let picks = [];
+let onlinePicks = [];
 let prepared = emptyMap();
 let preparedFor = '';
 let frame = 0;
@@ -166,7 +171,7 @@ function flightShapes(screen, project) {
 
 // Where the controls lie over the scope, for the data blocks to avoid.
 function controlBoxes(selector = '.radar-bar, .map-controls .button-row, .near-notice, '
-  + '.phone-buttons, .recenter, .radar-status p') {
+  + '.phone-buttons, .recenter, .radar-status p, .radar-note.stacked') {
   const origin = root.value.getBoundingClientRect();
   return [...root.value.parentElement.querySelectorAll(selector)]
     .map((element) => {
@@ -191,14 +196,14 @@ function retag(phase) {
 function paintTraffic(context) {
   const soft = blinkStep(Date.now()) ? 0.75 : 1;
   const {
-    targets, blocks, gaps, fontSize, lineHeight, flight,
+    targets, onlineMarks, blocks, gaps, fontSize, lineHeight, flight,
   } = placement;
   for (const target of targets) {
     target.soft = soft;
     target.blink = target.emergency ? soft : 1;
   }
   drawTraffic(context, {
-    ...size, targets, blocks, labels, fontSize, lineHeight,
+    ...size, targets, onlineMarks, blocks, labels, fontSize, lineHeight,
   });
   for (const gap of gaps) drawPairLine(context, ...gap.ends);
   for (const gap of gaps.filter((g) => g.written)) drawGap(context, gap.text, gap.box);
@@ -248,6 +253,38 @@ function place(context, screen, project) {
       ahead: offset && screen.at([position[0] + offset[0], position[1] + offset[1]]),
     });
   }
+  const onlineMarks = [];
+  for (const item of props.online) {
+    if (!passesFilter(item, props.filter, props.selected)) continue;
+    const at = screen.at(project(item.lat, item.lon));
+    if (at.x < -40 || at.y < -40 || at.x > size.width + 40 || at.y > size.height + 40) continue;
+    const selected = item.hex === props.selected;
+    const emergency = Boolean(emergencyCode(item));
+    let color = selected ? COLORS.selected : COLORS.online;
+    if (emergency) color = COLORS.emergency;
+    const mark = {
+      hex: item.hex, ...at, color, symbol: selected ? 'square' : 'dot',
+    };
+    if (!selected) {
+      onlineMarks.push(mark);
+      continue;
+    }
+    const options = { selected, type: item.type, phase };
+    const lines = tagLines(item, options);
+    targets.push({
+      ...mark,
+      // Its symbol stays dim, its block readable.
+      dim: false,
+      emergency,
+      lines,
+      item,
+      options,
+      forced: true,
+      width: Math.ceil(tagColumns(item, options) * charWidth) + 2,
+      height: lines.length * lineHeight,
+      dots: [],
+    });
+  }
   const area = rect();
   const byHex = new Map(targets.map((t) => [t.hex, t]));
   const gaps = props.pairs.flatMap((pair) => {
@@ -271,8 +308,10 @@ function place(context, screen, project) {
   }, places, props.phone ? 22 : 26);
   places = placed.places;
   picks = targets.map((t) => ({ hex: t.hex, x: t.x, y: t.y, box: placed.blocks.get(t.hex)?.box }));
+  onlinePicks = onlineMarks;
   placement = {
     targets,
+    onlineMarks,
     blocks: placed.blocks,
     gaps,
     fontSize,
@@ -312,7 +351,7 @@ function paint() {
       receiver: receiver.value,
       magVar: data.value?.mag_var,
       // Compass numbers under the two buttons are left out.
-      covered: controlBoxes('.phone-buttons'),
+      covered: controlBoxes('.phone-buttons, .radar-note.stacked'),
     });
     // For checking that traffic updates leave the map alone.
     root.value.dataset.mapDraws = Number(root.value.dataset.mapDraws || 0) + 1;
@@ -430,9 +469,8 @@ function pick(at) {
     && at.y >= box.y - 6 && at.y <= box.y + box.height + 6;
   const hit = picks.findLast(inBox);
   if (hit) return hit.hex;
-  const nearest = picks.map((p) => ({ hex: p.hex, d: Math.hypot(p.x - at.x, p.y - at.y) }))
-    .sort((a, b) => a.d - b.d)[0];
-  return nearest && nearest.d <= PICK_PX ? nearest.hex : undefined;
+  // An own aircraft wins over an online one.
+  return pickNearest(picks, at, PICK_PX) ?? pickNearest(onlinePicks, at, PICK_PX);
 }
 
 function up(event) {
@@ -498,10 +536,12 @@ onBeforeUnmount(() => {
   document.removeEventListener('visibilitychange', visible);
 });
 
-watch(() => [props.view, props.selected, props.filter, props.line, props.pairs], () => redraw());
+watch(() => [props.view, props.selected, props.filter, props.line, props.pairs, props.online],
+  () => redraw());
 // A new receiver position moves the map too.
 watch(() => `${receiver.value?.lat},${receiver.value?.lon}`, () => redraw(true));
-watch(() => [props.layers, props.covered, props.inset, props.phone, data.value], () => redraw(true));
+watch(() => [props.layers, props.covered, props.inset, props.phone, props.credit, data.value],
+  () => redraw(true));
 watch(() => [props.flight?.id, props.flight?.points.length], () => {
   if (!props.flight) past = undefined;
   else if (props.flight.points.length) frameFlight();
@@ -538,9 +578,15 @@ defineExpose({
       <p v-else-if="data && !hasMap">No airspace map data.<br>Run <span>adsb-explorer -fetch-maps</span></p>
     </div>
     <RadarLegend ref="legend" :compact="compact" @closed="legendClosed" />
-    <p class="radar-note">
+    <p v-if="!credit" class="radar-note">
       NOT FOR NAVIGATION<span v-if="hasMap" :class="{ old: age > STALE_MAP_DAYS }">
         · FAA AIS · map {{ age }} d old</span>
+    </p>
+    <!-- With the online credit, the phone stacks the parts left of its two buttons. -->
+    <p v-else class="radar-note credit" :class="{ stacked: compact }">
+      <span>NOT FOR NAVIGATION</span><span class="sep"> · </span><span><a href="https://adsb.lol"
+        target="_blank" rel="noopener">adsb.lol</a> (ODbL)</span><template v-if="hasMap"><span
+        class="sep"> · </span><span :class="{ old: age > STALE_MAP_DAYS }">FAA AIS · map {{ age }} d old</span></template>
     </p>
   </div>
 </template>

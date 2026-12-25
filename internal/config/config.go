@@ -62,6 +62,14 @@ type Config struct {
 	// RawAddress is host:port of a Beast output for the raw data screen, outside
 	// process mode, which has its own.
 	RawAddress string `json:"raw_address"`
+	// Online offers aircraft from adsb.lol that the antenna does not hear.
+	Online bool `json:"online"`
+	// OnlineAPIKey is secret: never logged or served.
+	OnlineAPIKey string `json:"online_api_key"`
+	// OnlineDailyLimit is the requests a day; 0 means the default.
+	OnlineDailyLimit int `json:"online_daily_limit"`
+	// OnlineRadiusNM is the radius around the receiver, 10 to 200.
+	OnlineRadiusNM int `json:"online_radius_nm"`
 	// SDRDevice is the serial number of the dongle in process mode; empty takes
 	// the first one. Only the SDR_DEVICE environment variable sets it.
 	SDRDevice string `json:"-"`
@@ -75,6 +83,8 @@ func Default() Config {
 		DataDir:        "data",
 		AllowedOrigins: []string{},
 		Lookups:        true,
+		Online:         true,
+		OnlineRadiusNM: 100,
 		HistoryDays:    30,
 		StatsDays:      365,
 		DecoderMode:    DecoderSystemd,
@@ -125,6 +135,15 @@ func (c Config) validate() error {
 	}
 	if c.RawAddress != "" && !validAddress(c.RawAddress) {
 		return fmt.Errorf("raw_address %q is not host:port", c.RawAddress)
+	}
+	if !validKey(c.OnlineAPIKey) {
+		return errors.New("online_api_key must be printable characters without spaces")
+	}
+	if c.OnlineDailyLimit < 0 {
+		return errors.New("online_daily_limit must not be negative")
+	}
+	if c.OnlineRadiusNM < minRadius || c.OnlineRadiusNM > maxRadius {
+		return fmt.Errorf("online_radius_nm must be %d to %d", minRadius, maxRadius)
 	}
 	if !validDecoderMode(c.DecoderMode) {
 		return fmt.Errorf("decoder_mode %q is not %q or %q", c.DecoderMode, DecoderSystemd, DecoderProcess)

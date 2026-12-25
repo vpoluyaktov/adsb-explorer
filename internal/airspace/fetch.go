@@ -21,7 +21,7 @@ import (
 const BaseURL = "https://services6.arcgis.com/ssFJjBXIUyZDrSYZ/arcgis/rest/services"
 
 const (
-	userAgent      = "adsb-explorer"
+	userAgent      = "flight-map/1.0"
 	requestTimeout = 2 * time.Minute
 	attempts       = 4
 	maxResponse    = 256 << 20

@@ -6,9 +6,11 @@ import { gridColors } from '../grid.js';
 import {
   flipsLeft, LABEL_MARGIN_PX, labelText, pickLabel, placeLabel, thinLabels,
 } from '../labels.js';
+import { pickNearest } from '../map3d/math.js';
 import {
   circleBounds, fitRadiusNm, hasPosition, visibleTrails,
 } from '../lib.js';
+import { ONLINE_CREDIT } from '../online.js';
 import {
   forgetView, loadView, onLeave, saveView,
 } from '../prefs.js';
@@ -32,6 +34,10 @@ const props = defineProps({
   flight: { type: Object, default: undefined },
   // Aircraft close to each other, closest first.
   pairs: { type: Array, required: true },
+  // Aircraft only known online, drawn apart: no trail, pair or part in the framing.
+  online: { type: Array, default: () => [] },
+  // Whether the map credit names the online source.
+  credit: { type: Boolean, default: false },
 });
 const emit = defineEmits(['select', 'moved']);
 
@@ -44,6 +50,9 @@ const DOT_PATH = 'M0-6A6 6 0 1 1 0 6A6 6 0 1 1 0-6Z';
 
 const container = ref();
 const markers = new Map();
+const onlineMarkers = new Map();
+// An own aircraft this close to a tap wins over an online one.
+const OWN_FIRST_PX = 24;
 // Tooltips stick after a tap, so only pointers that hover reveal thinned-out labels.
 const hovering = window.matchMedia('(hover: hover)').matches;
 // Where the shown labels are, in the order they are stacked.
@@ -107,7 +116,10 @@ function showLabel({ text, hovered, shown }) {
 function choose(event, hex) {
   const point = map.mouseEventToContainerPoint(event.originalEvent);
   // A label wins over an aircraft behind it.
-  emit('select', pickLabel(labelBoxes, point, LABEL_MARGIN_PX) ?? hex);
+  const nearOwn = () => pickNearest(Array.from(markers, ([own, { marker }]) => (
+    { hex: own, ...map.latLngToContainerPoint(marker.getLatLng()) })), point, OWN_FIRST_PX);
+  emit('select', pickLabel(labelBoxes, point, LABEL_MARGIN_PX)
+    ?? (onlineMarkers.has(hex) ? nearOwn() : undefined) ?? hex);
 }
 
 function createMarker(item) {
@@ -145,6 +157,87 @@ function removeMarker({ marker, tag, timer }) {
   clearTimeout(timer);
   marker.remove();
   tag.remove();
+}
+
+// One marker each, its label a child that shows on hover.
+function createOnline(item) {
+  const body = document.createElement('div');
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('viewBox', '-13 -13 26 26');
+  svg.append(document.createElementNS(SVG_NS, 'path'));
+  const text = document.createElement('span');
+  text.className = 'plane-label';
+  body.append(svg, text);
+  const marker = L.marker([item.lat, item.lon], {
+    icon: L.divIcon({ html: body, className: 'plane online', iconSize: [32, 32] }),
+    autoPanOnFocus: false,
+  }).on('click', (event) => choose(event, item.hex))
+    .on('mouseover', () => text.classList.toggle('flip', flipsLeft(
+      map.latLngToContainerPoint(marker.getLatLng()),
+      { width: text.offsetWidth, height: text.offsetHeight }, map.getSize().x, 14)))
+    .addTo(map);
+  return { marker, body, svg, text };
+}
+
+function removeOnline({ marker, tag }) {
+  marker.remove();
+  tag?.remove();
+}
+
+// The label of the chosen one is placed with those of the own aircraft, which make way.
+function tagOnline(entry, item, selected) {
+  if (!selected) {
+    entry.tag?.remove();
+    entry.tag = undefined;
+    return;
+  }
+  if (!entry.tag) {
+    entry.label = document.createElement('span');
+    entry.label.className = 'plane-label selected';
+    entry.tag = L.marker([item.lat, item.lon], {
+      icon: L.divIcon({ html: entry.label, className: 'label-anchor', iconSize: [0, 0] }),
+      pane: 'labels', keyboard: false, autoPanOnFocus: false,
+    }).on('click', (event) => choose(event, item.hex)).addTo(map);
+  }
+  entry.tag.setLatLng([item.lat, item.lon]);
+  entry.label.textContent = labelText(item);
+  entry.label.classList.toggle('emergency', Boolean(item.emergency));
+}
+
+// Touches a marker only when its data or its selection changed.
+function renderOnline() {
+  const present = new Set();
+  for (const item of props.online) {
+    present.add(item.hex);
+    if (!onlineMarkers.has(item.hex)) onlineMarkers.set(item.hex, createOnline(item));
+    const entry = onlineMarkers.get(item.hex);
+    const selected = item.hex === props.selected;
+    if (entry.item === item && entry.selected === selected) continue;
+    entry.item = item;
+    entry.selected = selected;
+    const { marker, body, svg, text } = entry;
+    marker.setLatLng([item.lat, item.lon]);
+    // Under every own aircraft.
+    marker.setZIndexOffset(selected ? 500 : -10000);
+    const hasTrack = item.track !== undefined;
+    svg.firstChild.setAttribute('d', hasTrack ? PLANE_PATH : DOT_PATH);
+    svg.style.transform = hasTrack ? `rotate(${item.track}deg)` : '';
+    body.style.setProperty('--c', colorOf(undefined, item));
+    body.classList.toggle('selected', selected);
+    text.textContent = labelText(item);
+    text.classList.toggle('emergency', Boolean(item.emergency));
+    tagOnline(entry, item, selected);
+  }
+  for (const [hex, entry] of onlineMarkers) {
+    if (!present.has(hex)) {
+      removeOnline(entry);
+      onlineMarkers.delete(hex);
+    }
+  }
+}
+
+function applyCredit() {
+  map.attributionControl[props.credit ? 'addAttribution' : 'removeAttribution'](ONLINE_CREDIT);
 }
 
 function placeEndLabels() {
@@ -229,6 +322,17 @@ function placeLabels() {
         hex, forced, order: anchor.y + marker.options.zIndexOffset, ...box,
       });
     }
+  }
+  const chosen = onlineMarkers.get(props.selected);
+  if (chosen?.tag) {
+    const anchor = map.latLngToContainerPoint(chosen.marker.getLatLng());
+    const box = placeLabel(anchor,
+      { width: chosen.label.offsetWidth, height: chosen.label.offsetHeight }, width, 17);
+    chosen.label.style.transform = `translate(${box.x - anchor.x}px, ${box.y - anchor.y}px)`;
+    chosen.label.style.visibility = 'visible';
+    boxes.push({
+      hex: props.selected, forced: true, order: Number.MAX_SAFE_INTEGER, ...box,
+    });
   }
   boxes.sort((a, b) => a.order - b.order);
   const shown = thinLabels([...placeGaps(), ...boxes]);
@@ -477,6 +581,7 @@ function render() {
   renderRings();
   renderTrails();
   renderMarkers();
+  renderOnline();
   renderPairs();
   centerMap();
   placeLabels();
@@ -589,6 +694,7 @@ onMounted(() => {
   observer.observe(container.value);
   applyInset();
   render();
+  applyCredit();
   if (props.flight) changeFlight(props.flight);
 });
 onBeforeUnmount(() => {
@@ -598,10 +704,17 @@ onBeforeUnmount(() => {
   observer.disconnect();
   markers.forEach(removeMarker);
   markers.clear();
+  onlineMarkers.clear();
   pairLayers.clear();
   map.remove();
 });
 watch(() => [props.view, props.selected, props.pairs], render);
+// New online data redraws only its own markers.
+watch(() => props.online, () => {
+  renderOnline();
+  if (onlineMarkers.get(props.selected)) placeLabels();
+});
+watch(() => props.credit, applyCredit);
 watch(() => [props.farthestNm, props.covered], centerMap);
 watch(() => props.inset, applyInset);
 watch(() => props.tiles, applyGround);

@@ -1,10 +1,13 @@
 // The MapLibre map of the 3D view. Loaded only when 3D is first opened.
-import { Map as MapLibreMap, Marker, setWorkerUrl } from 'maplibre-gl';
+import {
+  AttributionControl, Map as MapLibreMap, Marker, setWorkerUrl,
+} from 'maplibre-gl';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import 'maplibre-gl/dist/maplibre-gl.css';
 
 import { gridColors, gridLines } from '../grid.js';
 import { fitRadiusNm, hasPosition } from '../lib.js';
+import { ONLINE_CREDIT } from '../online.js';
 import {
   forgetView, loadView, onLeave, saveView,
 } from '../prefs.js';
@@ -81,9 +84,24 @@ export function createScene({
     zoom: 1,
     pitch: PITCH,
     maxPitch: 75,
-    attributionControl: { compact: false },
+    // Added below, so that its credits can change.
+    attributionControl: false,
     canvasContextAttributes: { antialias: true },
   });
+
+  let attribution = new AttributionControl({ compact: false });
+  map.addControl(attribution);
+  let credited = false;
+  // The control takes extra credits only when it is made.
+  function applyCredit() {
+    if (Boolean(state.credit) === credited) return;
+    credited = Boolean(state.credit);
+    map.removeControl(attribution);
+    attribution = new AttributionControl({
+      compact: false, customAttribution: credited ? ONLINE_CREDIT : undefined,
+    });
+    map.addControl(attribution);
+  }
 
   let state;
   let layer;
@@ -306,6 +324,7 @@ export function createScene({
     updateRings();
     frameView();
     applyGround();
+    applyCredit();
     if (!layer) {
       // The local origin waits until there is something nearby to put it at.
       const origin = state.view.receiver || state.view.aircraft.find(hasPosition)
@@ -345,7 +364,9 @@ export function createScene({
     if (hex) onSelect(hex);
   });
   map.on('mousemove', (event) => {
-    map.getCanvas().style.cursor = layer?.pick(event.point) ? 'pointer' : '';
+    const hex = layer?.pick(event.point);
+    map.getCanvas().style.cursor = hex ? 'pointer' : '';
+    layer?.hover(hex);
   });
   map.on('error', (event) => console.warn('3D map:', event.error));
   map.on('webglcontextlost', () => { if (!destroyed) onFail('The 3D view lost its graphics context.'); });

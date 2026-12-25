@@ -1,0 +1,37 @@
+package config
+
+import (
+	"strings"
+	"testing"
+)
+
+func TestOnlineSettings(t *testing.T) {
+	c := Default()
+	if !c.Online || c.OnlineRadiusNM != 100 || c.DailyLimit() != 500 {
+		t.Errorf("defaults %+v", c)
+	}
+	env := map[string]string{"ONLINE_API_KEY": "abc", "ONLINE_RADIUS_NM": "200", "ONLINE": "false"}
+	if err := c.ApplyEnv(func(n string) string { return env[n] }); err != nil {
+		t.Fatal(err)
+	}
+	if c.Online || c.OnlineRadiusNM != 200 || c.DailyLimit() != 1000 {
+		t.Errorf("%+v", c)
+	}
+	env = map[string]string{"ONLINE_DAILY_LIMIT": "50"}
+	if err := c.ApplyEnv(func(n string) string { return env[n] }); err != nil || c.DailyLimit() != 50 {
+		t.Errorf("%v %d", err, c.DailyLimit())
+	}
+	for name, value := range map[string]string{"ONLINE": "yes", "ONLINE_API_KEY": "top secret",
+		"ONLINE_DAILY_LIMIT": "0", "ONLINE_RADIUS_NM": "201"} {
+		c := Default()
+		err := c.ApplyEnv(func(n string) string {
+			if n == name {
+				return value
+			}
+			return ""
+		})
+		if err == nil || !strings.Contains(err.Error(), name) || strings.Contains(err.Error(), "secret") {
+			t.Errorf("%s=%s: %v", name, value, err)
+		}
+	}
+}

@@ -13,6 +13,7 @@ export const COLORS = {
   tag: 'rgb(0 255 0)',
   selected: '#ffffff',
   emergency: 'rgb(255 0 0)',
+  online: 'rgb(130 150 185)',
   line: '#ffffff',
   history: ['rgb(30 80 200)', 'rgb(70 70 170)', 'rgb(50 50 130)', 'rgb(40 40 110)', 'rgb(30 30 90)'],
 };
@@ -227,6 +228,12 @@ function drawSymbol(context, symbol, x, y, color) {
   context.strokeStyle = color;
   context.fillStyle = color;
   context.lineWidth = 1.5;
+  if (symbol === 'dot') {
+    context.beginPath();
+    context.arc(x, y, 3, 0, 2 * Math.PI);
+    context.fill();
+    return;
+  }
   if (symbol === 'square') {
     context.strokeRect(x - 5, y - 5, 10, 10);
     context.fillRect(x - 1.5, y - 1.5, 3, 3);
@@ -250,7 +257,7 @@ function drawSymbol(context, symbol, x, y, color) {
 
 // targets carry their screen position, colors and lines; blocks come from placeBlocks.
 export function drawTraffic(context, {
-  width, height, targets, blocks, labels, fontSize, lineHeight,
+  width, height, targets, onlineMarks = [], blocks, labels, fontSize, lineHeight,
 }) {
   context.clearRect(0, 0, width, height);
   context.textBaseline = 'middle';
@@ -264,6 +271,9 @@ export function drawTraffic(context, {
     context.fillStyle = label.color;
     context.fillText(label.text, label.x, label.y);
   }
+  // Under everything of the own receiver.
+  context.globalAlpha = 0.7;
+  for (const { x, y, color } of onlineMarks) drawSymbol(context, 'dot', x, y, color);
   for (const target of targets) {
     context.globalAlpha = target.dim ? 0.45 : 1;
     target.dots.forEach((dot, i) => {

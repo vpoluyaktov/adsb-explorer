@@ -278,7 +278,7 @@ The owner can stop the decoder so other programs can use the dongle; the web app
 ### adsbdb (server side)
 
 - `GET https://api.adsbdb.com/v0/aircraft/{hex}` and `/v0/callsign/{callsign}`; response shapes `{"response":{"aircraft":{...}}}` / `{"response":{"flightroute":{...}}}`, not found is `404 {"response":"unknown ..."}`. Client behind an interface; base URL injectable.
-- Only on demand (user opens details). At most 1 upstream request per second, 5 s timeout, concurrent requests for the same key share one call, response size limited, `User-Agent: adsb-explorer` (no personal data). On 429 or errors back off; never retry in a loop.
+- Only on demand (user opens details). At most 1 upstream request per second, 5 s timeout, concurrent requests for the same key share one call, response size limited, `User-Agent: flight-map/1.0` (generic: no project, owner or personal data, as on every outgoing request). On 429 or errors back off; never retry in a loop.
 - Cache: aircraft in SQLite for 30 days (unknown: 24 h). **Routes in memory only** (1 h; unknown 1 h): the data's terms forbid copying it into other databases. Errors are not cached beyond the backoff.
 - Config `"lookups": true` (default). `false` disables adsbdb.
 - `hex` must be 6 hex digits (`~` addresses are not looked up), callsign `[A-Z0-9]{2,8}`.
@@ -648,6 +648,57 @@ All need a session; those marked admin answer `403 {"error":"forbidden"}` to vie
 - Users screen: list with role, status and last sign-in; add a user; per user change role, disable or enable, new password, delete (asks for confirmation, naming the user). A one-time password is shown once with a Copy button and a note that it cannot be shown again.
 - After a sign-in with a one-time password only the change-password form is shown. Fields use `autocomplete` `username`, `current-password` and `new-password`; usernames without autocapitalization or autocorrection.
 
+## Online aircraft (owner request, 2026-12-25)
+
+An optional layer with aircraft that the own antenna does not hear, from adsb.lol (data under ODbL 1.0). A switch **Online aircraft**, off by default, remembered per device, for every user.
+
+### Rules
+
+- Own reception always comes first and is never changed by online data. Online aircraft never enter the snapshot, trails, history, statistics, farthest contact, auto zoom, automatic selection, proximity warnings, the Raw screen or the emergency banner. They are kept in memory only.
+- One entry per hex. When the own receiver has a position for it, the online one is not shown. Received without a position: the online position may be drawn as an online marker, but the list shows only the own entry.
+- The service is asked only while a page with the switch on is visible.
+
+### Source (server side)
+
+- `GET https://api.adsb.lol/v2/point/{lat}/{lon}/{radius}`, radius a whole number of nautical miles, at most 250. Client behind an interface, base URL injectable, 10 s timeout, response at most 8 MB, no redirects to other hosts. Tests never call the real service.
+- **The exact receiver location is never sent**: the point is rounded to 0.5 degrees in both directions and the radius enlarged so that the wanted circle is covered. The server then drops everything outside the wanted radius around the real location. The User-Agent and other headers carry no owner, host or location details.
+- Same fields and units as readsb (see Ingest): `alt_baro`, `gs`, `baro_rate`, `track`, `seen`, `seen_pos`, plus `r` (registration) and `t` (type). Dropped: no position or `seen_pos` > 60 s, on the ground, `~` addresses, impossible values, single entries that cannot be decoded.
+- Quota: 500 requests a day without a key, more with one; the day is a fixed 24-hour block of the Unix epoch. At most one request at a time and one per interval for all users together: 10 s, 20 s once half of the day's quota is used, 60 s from 80 %. When it is used up: paused until the next block. The count survives a restart. `429` obeys `Retry-After`; other failures back off up to 5 minutes. State changes are logged once, never with the key or the request URL.
+
+### Settings
+
+| `.env` / `config.json` | Default | Meaning |
+|---|---|---|
+| `ONLINE` / `online` | `true` | `false` removes the feature and its switch |
+| `ONLINE_API_KEY` / `online_api_key` | empty | sent as `x-api-key`; never logged or served |
+| `ONLINE_DAILY_LIMIT` / `online_daily_limit` | 500, with a key 1000 | requests a day |
+| `ONLINE_RADIUS_NM` / `online_radius_nm` | 100 | 10 to 200 |
+
+Without a location the feature is not available.
+
+### API (auth, all roles)
+
+`GET /api/online` answers from memory and starts a request to the service when the last one is older than the interval; that is what keeps it to visible pages. It waits for the first result at most 10 s, and for a request that is due or running at most 3 s, so that pages do not always show the list before the latest.
+
+```json
+{"state": "ok", "time": "2026-01-01T12:00:00Z", "refresh": 10, "source": "adsb.lol",
+ "aircraft": [{"hex": "abc124", "flight": "TEST124", "registration": "N00001", "type": "B738", "squawk": "1200",
+   "lat": 10.7, "lon": 20.7, "altitude": 12000, "speed": 320, "track": 90, "vert_rate": 0, "seen": 1.2, "seen_pos": 2.0}]}
+```
+
+- `state`: `ok`; `limit` with `"resumes": "<time>"` (quota used up); `unavailable` (service fails); `off` (disabled or no location). `aircraft` is always an array, sorted by hex, and includes aircraft that the own receiver hears too: the UI removes those against each live snapshot, so nothing disappears between two answers. The last list is served until it is 60 s old, then it is empty. `refresh` is how many seconds later the page should ask again. `seen` and `seen_pos` count up to the moment of the answer.
+- `GET /api/me` gets `"online": true` when the feature is available, so the UI knows whether to offer the switch.
+
+### UI
+
+- The switch is in the phone's Settings panel (2D, 3D, Radar) and beside the map controls on desktop. Below it one small line when needed: "Paused until 4:00 PM: daily limit reached", "adsb.lol does not answer".
+- Online aircraft look clearly different everywhere: pale and smaller than own ones, no color of their own, no trail and no curtain, label only when selected or pointed at. In 3D a small, pale model at its height. On Radar dim targets with a short dim data block only when selected. A 7500, 7600 or 7700 squawk is red.
+- They stand where they were last reported and move with each update; no invented positions. Older than 60 s: gone.
+- List and table: own aircraft first as before, then a heading "Online (83)" with the others in the same sort order, each marked "online". The count in the top bar stays the own count, with "+83" beside it where there is room. Search and sort apply to both.
+- Selecting one shows the usual details with "From adsb.lol, not received by your antenna" and without signal and messages. When the own antenna starts to hear it, it becomes a normal aircraft and stays selected, and the other way round.
+- While the switch is on and in every view that shows them, the map credit adds "adsb.lol (ODbL)" with a link.
+- The page asks only while it is visible and the view shows aircraft, never on Raw or for a past flight. Errors never disturb live data. 200 online aircraft must stay smooth on an iPhone in 2D, 3D and Radar: share geometry, update only on new data.
+
 ## Privacy
 
-Recorded test fixtures have positions shifted by a constant offset that is not recorded anywhere. Synthetic fixtures (emergency squawks, readsb dialect) are named `synthetic_*`. The running app shows only received data.
+Recorded test fixtures have positions shifted by a constant offset that is not recorded anywhere. Synthetic fixtures (emergency squawks, readsb dialect) are named `synthetic_*`. The running app shows only received data, plus online aircraft marked as such when a user switches them on; nothing is ever made up.

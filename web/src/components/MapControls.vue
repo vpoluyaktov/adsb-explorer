@@ -17,8 +17,12 @@ defineProps({
   // Narrow screens have the curtain switch above the slider rather than in the button row.
   phone: { type: Boolean, default: false },
   tiles: { type: Boolean, required: true },
+  // Undefined where there is no online source.
+  online: { type: Boolean, default: undefined },
+  onlineNote: { type: String, default: '' },
 });
-defineEmits(['update:mode', 'update:exaggeration', 'update:tiles', 'update:curtain', 'reset']);
+defineEmits(['update:mode', 'update:exaggeration', 'update:tiles', 'update:curtain',
+  'update:online', 'reset']);
 const proximity = ref(false);
 </script>
 
@@ -48,6 +52,9 @@ const proximity = ref(false);
           {{ name[0].toUpperCase() + name.slice(1) }}
         </button>
       </div>
+      <p v-if="online && onlineNote && mode !== 'raw'" class="online-note" role="status">
+        {{ onlineNote }}
+      </p>
       <div class="button-row">
         <button v-if="mode !== 'raw'" type="button" class="map-button" @click="$emit('reset')">
           Reset view
@@ -55,6 +62,10 @@ const proximity = ref(false);
         <button v-if="mode === '2d' || mode === '3d'" type="button" class="map-button" :aria-pressed="tiles" aria-label="Street map"
           @click="$emit('update:tiles', !tiles)">
           Map
+        </button>
+        <button v-if="online !== undefined && mode !== 'raw'" type="button" class="map-button wide"
+          :aria-pressed="online" aria-label="Online aircraft" @click="$emit('update:online', !online)">
+          Online
         </button>
         <button v-if="mode !== 'raw'" type="button" class="map-button wide" aria-haspopup="dialog"
           @click="proximity = true">

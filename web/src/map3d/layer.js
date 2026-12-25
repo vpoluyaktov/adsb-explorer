@@ -1,8 +1,8 @@
 // The three.js custom layer: aircraft, their vertical lines and trails.
 import {
   BufferGeometry, Camera, CircleGeometry, Color, DoubleSide, Float32BufferAttribute, Group,
-  Matrix4, Mesh, MeshBasicMaterial, PlaneGeometry, RingGeometry, Scene, ShaderMaterial, Vector3,
-  WebGLRenderer,
+  InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, Object3D, PlaneGeometry, RingGeometry, Scene,
+  ShaderMaterial, Vector3, WebGLRenderer,
 } from 'three';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
@@ -34,6 +34,10 @@ const WALL_OPACITY = 0.25;
 const FOLDS_PER_RADIUS = 30;
 const DEFAULT_RADIUS_NM = 25;
 const PICK_RADIUS_PX = 30;
+// Online aircraft are smaller, paler and have neither stem nor shadow.
+const ONLINE_SHARE = 0.65;
+const ONLINE_OPACITY = 0.7;
+const RIM_SHARE = 1.3;
 // Radius of the ring around the selected aircraft, as a share of the aircraft's size.
 const RING_SHARE = 1.3;
 // How far the haze reaches below the horizon and fades into the sky above it, as shares
@@ -283,6 +287,116 @@ export function createAircraftLayer({
       box.height = link.size.height;
       link.element.style.transform = `translate(${box.x}px, ${box.y}px)`;
       boxes.push(box);
+    }
+  }
+
+  // Two instanced meshes, a rim and the bodies, however many aircraft there are.
+  const online = {
+    items: [], meshes: undefined, capacity: 0, screen: [], tags: new Map(), hovered: undefined,
+  };
+  const dummy = new Object3D();
+  dummy.rotation.order = 'ZXY';
+  const tint = new Color();
+
+  function removeOnlineMeshes() {
+    for (const mesh of online.meshes ?? []) {
+      root.remove(mesh);
+      mesh.material.dispose();
+      mesh.dispose();
+    }
+    online.meshes = undefined;
+    online.capacity = 0;
+  }
+
+  function createOnlineMeshes(capacity) {
+    removeOnlineMeshes();
+    online.capacity = capacity;
+    const options = { side: DoubleSide, transparent: true, depthWrite: false };
+    online.meshes = [
+      new MeshBasicMaterial({ ...options, color: '#ffffff', opacity: ONLINE_OPACITY }),
+      new MeshBasicMaterial({ ...options, vertexColors: true, opacity: 0.9 }),
+    ].map((material, i) => {
+      const mesh = new InstancedMesh(shared.body, material, capacity);
+      mesh.frustumCulled = false;
+      // Before everything else that is transparent, so that own aircraft stay on top.
+      mesh.renderOrder = -1.5 + i * 0.1;
+      root.add(mesh);
+      return mesh;
+    });
+    // The rim is white, whatever the geometry's shading.
+    online.meshes[0].material.vertexColors = false;
+  }
+
+  function updateOnline() {
+    const items = state.flight ? [] : state.online ?? [];
+    online.items = items.map((item) => ({
+      item,
+      local: frame.toLocal(item.lon, item.lat,
+        heightMeters(item.altitude, item.on_ground, state.exaggeration)),
+    }));
+    if (items.length > online.capacity) createOnlineMeshes(Math.max(64, items.length * 2));
+    if (!online.meshes) return;
+    const [rims, bodies] = online.meshes;
+    rims.count = items.length;
+    bodies.count = items.length;
+    items.forEach((item, i) => bodies.setColorAt(i, tint.set(colorOf(undefined, item))));
+    if (bodies.instanceColor) bodies.instanceColor.needsUpdate = true;
+  }
+
+  // Their size on screen depends on the camera; where they are only on the data.
+  function placeOnline(viewport, ratio, focal, unitLength) {
+    online.screen = [];
+    if (!online.meshes) return;
+    online.items.forEach(({ item, local }, i) => {
+      point.set(...local).applyMatrix4(view);
+      const depth = -point.z;
+      const size = depth > 0 ? modelScale(AIRCRAFT_PX * ONLINE_SHARE * enlarged * ratio, depth,
+        focal, viewport.height, unitLength) : 0;
+      dummy.position.set(...local);
+      dummy.rotation.set(0, 0, (-(item.track ?? 0) * Math.PI) / 180);
+      online.meshes.forEach((mesh, layer) => {
+        dummy.scale.setScalar(layer ? size : size * RIM_SHARE);
+        dummy.updateMatrix();
+        mesh.setMatrixAt(i, dummy.matrix);
+      });
+      if (depth <= 0) return;
+      point.applyMatrix4(projection);
+      online.screen.push({
+        hex: item.hex,
+        item,
+        x: ((point.x + 1) / 2) * (viewport.width / ratio),
+        y: ((1 - point.y) / 2) * (viewport.height / ratio),
+      });
+    });
+    for (const mesh of online.meshes) mesh.instanceMatrix.needsUpdate = true;
+  }
+
+  // Labels for the selected and the pointed at only.
+  function onlineLabels(width, boxes) {
+    const wanted = new Set([state.selected, online.hovered]);
+    const shown = online.screen.filter(({ hex }) => wanted.has(hex));
+    for (const [hex, tag] of online.tags) {
+      if (!shown.some((entry) => entry.hex === hex)) {
+        tag.element.remove();
+        online.tags.delete(hex);
+      }
+    }
+    for (const { hex, item, ...at } of shown) {
+      if (!online.tags.has(hex)) {
+        const element = document.createElement('div');
+        element.className = 'plane-label';
+        labels.append(element);
+        online.tags.set(hex, { element });
+      }
+      const { element } = online.tags.get(hex);
+      element.textContent = labelText(item);
+      element.classList.toggle('selected', hex === state.selected);
+      element.classList.toggle('emergency', Boolean(item.emergency));
+      const size = { width: element.offsetWidth, height: element.offsetHeight };
+      const box = placeLabel(at, size, width, AIRCRAFT_PX * enlarged);
+      element.style.transform = `translate(${box.x}px, ${box.y}px)`;
+      element.style.visibility = 'visible';
+      boxes.push({ hex, ...box, forced: true });
     }
   }
 
@@ -559,6 +673,7 @@ export function createAircraftLayer({
       } : undefined;
       if (plane.screen) screen.push({ hex, ...plane.screen });
     }
+    placeOnline(viewport, ratio, focal, unitLength);
     return animating;
   }
 
@@ -567,14 +682,16 @@ export function createAircraftLayer({
 
   function placeRing() {
     const plane = planes.get(state.selected);
-    const shown = Boolean(plane?.screen) && ringed(state.selected, plane);
+    const other = plane ? undefined : online.screen.find(({ hex }) => hex === state.selected);
+    const at = plane ? plane.screen : other;
+    const shown = Boolean(at) && (other ? !other.item.emergency : ringed(state.selected, plane));
     ring.style.visibility = shown ? 'visible' : 'hidden';
     if (!shown) return;
-    const radius = RING_SHARE * AIRCRAFT_PX * enlarged;
+    const radius = RING_SHARE * AIRCRAFT_PX * enlarged * (other ? ONLINE_SHARE + 0.15 : 1);
     ring.style.width = `${2 * radius}px`;
     ring.style.height = `${2 * radius}px`;
-    ring.style.color = colorOf(state.view.colors, plane.item);
-    ring.style.transform = `translate(${plane.screen.x - radius}px, ${plane.screen.y - radius}px)`;
+    ring.style.color = colorOf(state.view.colors, plane ? plane.item : other.item);
+    ring.style.transform = `translate(${at.x - radius}px, ${at.y - radius}px)`;
   }
 
   function placeLabels(width) {
@@ -593,9 +710,11 @@ export function createAircraftLayer({
         forced: hex === state.selected || Boolean(plane.item.emergency),
       });
     }
+    onlineLabels(width, boxes);
     const shown = thinLabels(boxes);
     // In the order of the elements, so a later one is on top.
-    labelBoxes = boxes.filter((box) => shown.has(box.hex) && planes.has(box.hex));
+    labelBoxes = boxes.filter((box) => shown.has(box.hex)
+      && (planes.has(box.hex) || online.tags.has(box.hex)));
     for (const [key, link] of links) {
       if (link.shown && !shown.has(key)) link.element.style.visibility = 'hidden';
     }
@@ -616,6 +735,9 @@ export function createAircraftLayer({
     skyMaterial.dispose();
     for (const plane of planes.values()) removePlane(plane);
     planes.clear();
+    removeOnlineMeshes();
+    for (const { element } of online.tags.values()) element.remove();
+    online.tags.clear();
     for (const hex of walls.keys()) removeWall(hex);
     for (const trail of trails.values()) removeTrail(trail);
     trails.clear();
@@ -652,6 +774,7 @@ export function createAircraftLayer({
       if (dirty) {
         dirty = false;
         updatePlanes(false);
+        updateOnline();
         updateLinks();
         updateTrails();
         updateWalls();
@@ -687,9 +810,11 @@ export function createAircraftLayer({
     // New data is applied at the next frame, when the layer is certainly ready.
     update(next) {
       const rescaled = next.exaggeration !== state.exaggeration;
+      const moved = rescaled || next.online !== state.online || next.flight !== state.flight;
       state = next;
       if (renderer) {
         updatePlanes(rescaled);
+        if (moved) updateOnline();
         updateLinks();
         updateTrails();
         updateWalls();
@@ -700,9 +825,16 @@ export function createAircraftLayer({
       }
     },
 
-    // A label wins over an aircraft behind it.
+    // A label wins over an aircraft behind it, and an own aircraft over an online one.
     pick: (at) => pickLabel(labelBoxes, at, LABEL_MARGIN_PX)
-      ?? pickNearest(screen, at, PICK_RADIUS_PX * enlarged),
+      ?? pickNearest(screen, at, PICK_RADIUS_PX * enlarged)
+      ?? pickNearest(online.screen, at, PICK_RADIUS_PX * enlarged),
+    hover(hex) {
+      const next = online.items.some(({ item }) => item.hex === hex) ? hex : undefined;
+      if (next === online.hovered) return;
+      online.hovered = next;
+      map?.triggerRepaint();
+    },
     dispose,
   };
   return api;

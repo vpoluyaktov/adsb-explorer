@@ -28,6 +28,7 @@ import (
 	"adsb-explorer/internal/history"
 	"adsb-explorer/internal/lookup"
 	"adsb-explorer/internal/modes"
+	"adsb-explorer/internal/online"
 	"adsb-explorer/internal/rawfeed"
 	"adsb-explorer/internal/server"
 	"adsb-explorer/web"
@@ -40,6 +41,7 @@ const shutdownTimeout = 5 * time.Second
 var (
 	decoderExecutable = decoder.DefaultExecutable
 	mapService        = airspace.BaseURL
+	onlineService     = online.BaseURL
 )
 
 func main() {
@@ -201,6 +203,18 @@ func run() error {
 	}
 	options.Lookup = lookup.NewService(lookups)
 
+	// Asked around the receiver, so it needs the location.
+	stopOnline := func() {}
+	if l := cfg.Location; l != nil && cfg.Online {
+		service := online.New(online.Options{
+			Source: online.NewClient(onlineService, cfg.OnlineAPIKey),
+			Lat:    l.Lat, Lon: l.Lon, Radius: cfg.OnlineRadiusNM,
+			DailyLimit: cfg.DailyLimit(), DataDir: cfg.DataDir,
+		})
+		options.Online, stopOnline = service, service.Close
+		defer service.Close()
+	}
+
 	rawData := newRawData(cfg, aircraftFeed, monitor)
 	options.Raw = rawData
 
@@ -251,6 +265,8 @@ func run() error {
 		}
 	}()
 	flushHistory()
+	// Ends a running request, so that no page waits for it.
+	stopOnline()
 	<-decoderStopped
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
 	defer cancel()
@@ -334,7 +350,7 @@ func checkDataDir(cfg config.Config) error {
 	if err := errors.Join(probe.Close(), os.Remove(probe.Name())); err != nil {
 		return fmt.Errorf("data folder: %w", err)
 	}
-	for _, name := range []string{auth.CredentialsFile, auth.UsersFile, auth.SessionsFile, history.FileName} {
+	for _, name := range []string{auth.CredentialsFile, auth.UsersFile, auth.SessionsFile, history.FileName, online.FileName} {
 		f, err := os.OpenFile(filepath.Join(cfg.DataDir, name), os.O_RDWR, 0)
 		if err == nil {
 			err = f.Close()
