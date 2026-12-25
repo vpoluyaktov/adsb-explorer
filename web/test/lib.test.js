@@ -161,3 +161,17 @@ test('merging does not backtrack when the position age is over a second', () => 
   const merged = lib.mergeTrails(loaded, local, 101);
   assert.deepEqual(merged.get('a1').map((p) => p.lat), [1, 2]);
 });
+
+test('climb rounds to 50 and calls less than 100 ft/min level', () => {
+  const text = (rate, more) => lib.climb({ vert_rate: rate, ...more })?.text;
+  assert.equal(text(1216), '↑ 1200 fpm');
+  assert.equal(text(-832), '↓ 850 fpm');
+  assert.equal(text(2850), '↑ 2850 fpm');
+  for (const rate of [0, 64, -64, 99, -99]) assert.equal(text(rate), 'level', String(rate));
+  assert.equal(text(100), '↑ 100 fpm');
+  assert.equal(text(-100), '↓ 100 fpm');
+  for (const rate of [undefined, null, NaN]) assert.equal(text(rate), undefined);
+  assert.equal(text(640, { on_ground: true }), undefined);
+  assert.equal(lib.climb({ vert_rate: 1200 }).spoken, 'climbing 1200 feet per minute');
+  assert.equal(lib.climb({ vert_rate: -850 }).spoken, 'descending 850 feet per minute');
+});

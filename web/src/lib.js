@@ -49,6 +49,18 @@ export function formatAltitude(item) {
 export const formatSpeed = (v) => format(v, (n) => `${Math.round(n)} kt`);
 export const formatDegrees = (v) => format(v, (n) => `${Math.round(n) % 360}°`);
 export const formatVertRate = (v) => format(v, (n) => `${n > 0 ? '+' : ''}${n} ft/min`);
+// Vertical speed for the cards, to the nearest 50 ft/min, with the words read out for it.
+// Undefined on the ground or when unknown.
+export function climb({ vert_rate: rate, on_ground: onGround }) {
+  if (onGround || !Number.isFinite(rate)) return undefined;
+  if (Math.abs(rate) < 100) return { text: 'level', spoken: 'level' };
+  const feet = Math.round(Math.abs(rate) / 50) * 50;
+  const up = rate > 0;
+  return {
+    text: `${up ? '↑' : '↓'} ${feet} fpm`,
+    spoken: `${up ? 'climbing' : 'descending'} ${feet} feet per minute`,
+  };
+}
 export const formatDistance = (v) => format(v, (n) => `${n.toFixed(1)} nm`);
 export const formatSignal = (v) => format(v, (n) => `${n.toFixed(1)} dBFS`);
 export const formatSeen = (v) => format(v, (n) => `${Math.round(n)} s ago`);

@@ -3,7 +3,7 @@ import { ref } from 'vue';
 import { colorOf } from '../colors.js';
 import { useKeepFocus } from '../composables/useKeepFocus.js';
 import {
-  distanceNm, formatAltitude, formatDistance, formatSeen, formatSpeed, formatText, label,
+  climb, distanceNm, formatAltitude, formatDistance, formatSeen, formatSpeed, formatText, label,
 } from '../lib.js';
 
 defineProps({
@@ -42,14 +42,20 @@ useKeepFocus(list);
         <button type="button" class="card" :data-hex="item.hex"
           :class="{ emergency: item.emergency }" :aria-pressed="item.hex === selected"
           :style="{ '--c': colorOf(colors, item) }" @click="$emit('select', item.hex)">
-          <span class="card-title">{{ label(item) }}</span>
+          <span class="card-head">
+            <span class="card-title">{{ label(item) }}</span>
+            <span v-if="near.has(item.hex)" class="near-mark">close {{ formatDistance(near.get(item.hex)) }}</span>
+          </span>
           <span class="card-distance">{{ formatDistance(distanceNm(receiver, item)) }}</span>
-          <span class="card-facts">
+          <span class="card-facts one-line">
             <span class="badge">{{ formatAltitude(item) }}</span>
+            <span v-if="climb(item)" class="card-climb">
+              <span aria-hidden="true">{{ climb(item).text }}</span>
+              <span class="visually-hidden">{{ climb(item).spoken }}</span>
+            </span>
             <span>{{ formatSpeed(item.speed) }}</span>
             <span>sq {{ formatText(item.squawk) }}</span>
-            <span>{{ formatSeen(item.seen) }}</span>
-            <span v-if="near.has(item.hex)" class="near-mark">close {{ formatDistance(near.get(item.hex)) }}</span>
+            <span class="card-seen">{{ formatSeen(item.seen) }}</span>
           </span>
         </button>
       </li>

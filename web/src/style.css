@@ -617,6 +617,47 @@ tbody tr.emergency[aria-selected="true"] {
   font-size: 0.8rem;
 }
 
+/* One line: what does not fit wraps out of sight, and "seen" is last in line to fit. */
+.card-facts.one-line {
+  align-content: flex-start;
+  gap: 1rem 0.55rem;
+  height: 1.5rem;
+  overflow: hidden;
+  font-variant-numeric: tabular-nums;
+}
+
+.card-facts.one-line > span {
+  line-height: 1.5rem;
+  white-space: nowrap;
+}
+
+.card-facts.one-line .card-seen {
+  order: 1;
+}
+
+.card-head {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.card-facts.one-line .badge {
+  padding-inline: 0.4rem;
+  line-height: 1.4rem;
+}
+
+@media (max-width: 429.98px) {
+  .card-facts.one-line {
+    column-gap: 0.4rem;
+  }
+}
+
+@media (max-width: 359.98px) {
+  .card-facts.one-line {
+    column-gap: 0.35rem;
+  }
+}
+
 .badge {
   padding: 0.05rem 0.5rem;
   color: #fff;
