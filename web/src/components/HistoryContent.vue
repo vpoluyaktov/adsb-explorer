@@ -3,9 +3,11 @@ import {
   computed, inject, onBeforeUnmount, onMounted, ref,
 } from 'vue';
 import { fetchHistory } from '../api.js';
+import { learnZone, receiverZone } from '../composables/receiverZone.js';
 import { barHeights, formatDay } from '../history.js';
 import { formatAltitude, formatDistance, label } from '../lib.js';
 import FlightList from './FlightList.vue';
+import ZoneNote from './ZoneNote.vue';
 
 const props = defineProps({
   // How often to reload while shown; 0 loads once.
@@ -39,7 +41,9 @@ async function load() {
       return;
     }
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    history.value = await response.json();
+    const body = await response.json();
+    learnZone(body);
+    history.value = body;
   } catch (err) {
     error.value = `History is unavailable: ${err.message}`;
   }
@@ -73,6 +77,7 @@ onBeforeUnmount(() => clearInterval(timer));
       </template>
       <p v-if="!history && !error" class="muted" role="status">Loading…</p>
       <template v-if="history">
+        <ZoneNote />
         <div class="summary">
           <component :is="farthest?.flight_id ? 'button' : 'section'" class="record"
             :type="farthest?.flight_id ? 'button' : undefined"
@@ -82,7 +87,7 @@ onBeforeUnmount(() => clearInterval(timer));
               <p class="big">{{ formatDistance(farthest.nm) }}</p>
               <p>
                 {{ label(farthest) }} · {{ formatAltitude(farthest) }} ·
-                {{ new Date(farthest.time).toLocaleString() }}
+                {{ new Date(farthest.time).toLocaleString(undefined, { timeZone: receiverZone }) }}
               </p>
               <p v-if="farthest.flight_id" class="record-link">Show this flight ›</p>
             </template>

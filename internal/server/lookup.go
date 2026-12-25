@@ -43,5 +43,8 @@ func (s *Server) handleHistory(w http.ResponseWriter, r *http.Request, _ string,
 		s.writeError(w, http.StatusServiceUnavailable, "history unavailable")
 		return
 	}
-	s.writeJSON(w, http.StatusOK, report)
+	s.writeJSON(w, http.StatusOK, struct {
+		history.Report
+		TimeZone string `json:"time_zone,omitempty"`
+	}{report, s.opts.ZoneName})
 }

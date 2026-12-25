@@ -6,6 +6,7 @@ import { colorOf } from '../colors.js';
 import {
   appendPage, emptyFilters, filterError, flightDrawing, flightsUrl,
 } from '../flights.js';
+import { learnZone, receiverZone } from './receiverZone.js';
 
 const TYPING_MS = 300;
 
@@ -48,8 +49,10 @@ export function useFlights({ onUnauthorized, onOpen, colors }) {
     }
     loading.value = true;
     try {
-      const body = await read(await fetchFlights(flightsUrl(filters, more ? next.value : '')));
+      const url = flightsUrl(filters, more ? next.value : '', new Date(), receiverZone.value);
+      const body = await read(await fetchFlights(url));
       if (id !== request || !body) return;
+      learnZone(body);
       items.value = more ? appendPage(items.value, body.flights) : body.flights;
       next.value = body.next;
       recording.value = body.recording;
@@ -95,7 +98,7 @@ export function useFlights({ onUnauthorized, onOpen, colors }) {
         flight,
         loading: false,
         error: '',
-        drawing: flightDrawing(flightId, track, color(flight)),
+        drawing: flightDrawing(flightId, track, color(flight), undefined, receiverZone.value),
       };
     } catch (err) {
       console.warn('loading the flight failed:', err);

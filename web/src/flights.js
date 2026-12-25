@@ -1,6 +1,7 @@
 // Pure logic of the flight history: the search request, what a flight shows, and the ends of
 // its track. No DOM access.
 import { emergencyMeaning, formatDistance, UNKNOWN } from './lib.js';
+import { dayIn } from './zone.js';
 
 export const PAGE_SIZE = 50;
 export const RANGES = [['all', 'All'], ['today', 'Today'], ['7d', '7 days'], ['custom', 'Custom']];
@@ -17,9 +18,18 @@ function parseDay(text, offset = 0) {
   return match ? midnight(Number(match[1]), Number(match[2]), Number(match[3]) + offset) : undefined;
 }
 
-// The period asked for, as the RFC 3339 instants the API takes; both ends are inclusive. Days
-// are those of this device, as the times in the list are.
-export function rangeBounds({ range, from, to }, now = new Date()) {
+// Plain days, which the server reads in its own zone, the receiver's.
+function dayBounds({ range, from, to }, now, zone) {
+  if (range === 'today') return { from: dayIn(now, zone) };
+  if (range === '7d') return { from: dayIn(now, zone, -6) };
+  if (range !== 'custom') return {};
+  return Object.fromEntries(Object.entries({ from, to }).filter(([, day]) => parseDay(day)));
+}
+
+// The period asked for, both ends inclusive: days of the receiver's zone, or, when that is not
+// known, the instants at which this device's days begin and end.
+export function rangeBounds({ range, from, to }, now = new Date(), zone = undefined) {
+  if (zone) return dayBounds({ range, from, to }, now, zone);
   const today = (offset) => midnight(now.getFullYear(), now.getMonth() + 1, now.getDate() + offset);
   if (range === 'today') return { from: today(0).toISOString() };
   if (range === '7d') return { from: today(-6).toISOString() };
@@ -59,10 +69,10 @@ export const isFiltered = (filters) => Boolean(filters.q.trim()) || filterCount(
   || Object.keys(rangeBounds(filters)).length > 0;
 
 // The relative URL of one page of the search.
-export function flightsUrl(filters, cursor = '', now = new Date()) {
+export function flightsUrl(filters, cursor = '', now = new Date(), zone = undefined) {
   const params = new URLSearchParams();
   if (filters.q.trim()) params.set('q', filters.q.trim());
-  const { from, to } = rangeBounds(filters, now);
+  const { from, to } = rangeBounds(filters, now, zone);
   if (from) params.set('from', from);
   if (to) params.set('to', to);
   for (const [name, value] of [
@@ -92,18 +102,20 @@ export function formatDuration(flight) {
 }
 
 // Kept together: "9:09 PM" must not wrap before "PM".
-export const formatClock = (time, locale) => new Date(time)
-  .toLocaleTimeString(locale, { hour: 'numeric', minute: '2-digit' }).replace(/\s/g, '\u00a0');
+export const formatClock = (time, locale, zone = undefined) => new Date(time)
+  .toLocaleTimeString(locale, { hour: 'numeric', minute: '2-digit', timeZone: zone })
+  .replace(/\s/g, '\u00a0');
 
 // The year shows only for flights of another one.
-export function formatWhen(time, locale, now = new Date()) {
+export function formatWhen(time, locale, now = new Date(), zone = undefined) {
   const date = new Date(time);
   const day = date.toLocaleDateString(locale, {
     month: 'short',
     day: 'numeric',
-    year: date.getFullYear() === now.getFullYear() ? undefined : 'numeric',
+    year: dayIn(date, zone).slice(0, 4) === dayIn(now, zone).slice(0, 4) ? undefined : 'numeric',
+    timeZone: zone,
   });
-  return `${day}, ${formatClock(time, locale)}`;
+  return `${day}, ${formatClock(time, locale, zone)}`;
 }
 
 function formatSpan(low, high, render) {
@@ -123,13 +135,13 @@ export const emergencyText = (flight) => (
 );
 
 // What the maps draw for a chosen flight.
-export function flightDrawing(id, track, color, locale) {
+export function flightDrawing(id, track, color, locale, zone = undefined) {
   const points = track || [];
   const ends = points.length ? [
-    { kind: 'start', text: `Start ${formatClock(points[0].t * 1000, locale)}`, point: points[0] },
+    { kind: 'start', text: `Start ${formatClock(points[0].t * 1000, locale, zone)}`, point: points[0] },
     {
       kind: 'end',
-      text: `End ${formatClock(points[points.length - 1].t * 1000, locale)}`,
+      text: `End ${formatClock(points[points.length - 1].t * 1000, locale, zone)}`,
       point: points[points.length - 1],
     },
   ] : [];

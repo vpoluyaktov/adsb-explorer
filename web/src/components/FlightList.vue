@@ -7,6 +7,8 @@ import {
   emergencyText, filterCount, filterError, formatAltitudes, formatDistances, formatDuration,
   formatWhen, isFiltered, RANGES,
 } from '../flights.js';
+import { receiverZone } from '../composables/receiverZone.js';
+import ZoneNote from './ZoneNote.vue';
 import { label } from '../lib.js';
 
 const flights = inject('flights');
@@ -82,13 +84,14 @@ const subtitle = (flight) => [flight.registration, flight.type,
     </p>
     <p v-if="invalid" class="error" role="alert">{{ invalid }}</p>
     <template v-else>
+      <ZoneNote v-if="flights.items.length" />
       <ul class="flight-list">
         <li v-for="flight in flights.items" :key="flight.id">
           <button type="button" class="card flight-card" :class="{ emergency: flight.emergency }"
             :aria-current="flights.past?.id === flight.id || undefined"
             :style="{ '--c': colorOf(undefined, flight) }" @click="flights.open(flight.id, flight)">
             <span class="card-title">{{ label(flight) }}</span>
-            <span class="card-distance">{{ formatWhen(flight.first) }}</span>
+            <span class="card-distance">{{ formatWhen(flight.first, undefined, undefined, receiverZone) }}</span>
             <span v-if="subtitle(flight)" class="card-facts">{{ subtitle(flight) }}</span>
             <span class="card-facts">
               <span v-if="flight.emergency" class="flight-alert">

@@ -3445,3 +3445,8 @@ button.record {
 .compact .raw {
   padding-bottom: max(var(--inset), var(--safe-bottom));
 }
+
+.zone-note {
+  margin: 0 0 0.4rem;
+  font-size: 0.75rem;
+}

@@ -40,7 +40,10 @@ func (s *Server) handleFlights(w http.ResponseWriter, r *http.Request, _ string,
 		s.writeError(w, http.StatusServiceUnavailable, "history unavailable")
 		return
 	}
-	s.writeJSON(w, http.StatusOK, page)
+	s.writeJSON(w, http.StatusOK, struct {
+		history.Page
+		TimeZone string `json:"time_zone,omitempty"`
+	}{page, s.opts.ZoneName})
 }
 
 func (s *Server) handleFlight(w http.ResponseWriter, r *http.Request, _ string, _ auth.Session) {

@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"os"
 	"sync"
+	"syscall"
 	"time"
 
 	_ "modernc.org/sqlite" // registers the "sqlite" driver
@@ -41,6 +42,8 @@ type Options struct {
 type Store struct {
 	db   *sql.DB
 	opts Options
+	// held keeps a repair out while the store is open.
+	held *os.File
 
 	// mu guards the in-memory view of the current day and of the flights.
 	mu            sync.Mutex
@@ -74,6 +77,19 @@ func Open(ctx context.Context, path string, opts Options) (*Store, error) {
 	if opts.FreeSpace == nil {
 		opts.FreeSpace = freeSpace(path)
 	}
+	held, err := lock(path, syscall.LOCK_SH)
+	if err != nil {
+		return nil, err
+	}
+	store, err := open(ctx, path, opts)
+	if err != nil {
+		return nil, errors.Join(err, held.Close())
+	}
+	store.held = held
+	return store, nil
+}
+
+func open(ctx context.Context, path string, opts Options) (*Store, error) {
 	if err := createPrivate(path); err != nil {
 		return nil, err
 	}
@@ -132,7 +148,7 @@ func (s *Store) Close() error {
 		err = errors.Join(err, fmt.Errorf("history dropped unwritten data: %d flights, %d track points, %d days, new record: %t",
 			flights, points, days, record))
 	}
-	return errors.Join(err, s.db.Close())
+	return errors.Join(err, s.db.Close(), s.held.Close())
 }
 
 // LoadAircraft returns a cached lookup.

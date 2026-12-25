@@ -41,6 +41,7 @@ type flightState struct {
 	first, last int64
 	minAlt      float64
 	maxAlt      float64
+	altitude    altitudeFilter
 	minNM       float64
 	maxNM       float64
 	maxNMTime   int64
@@ -75,6 +76,7 @@ func (s *Store) loadOpenFlights(ctx context.Context) (err error) {
 			&f.minNM, &f.maxNM, &f.maxNMTime, &f.emergency, &f.saved); err != nil {
 			return errors.Join(fmt.Errorf("load open flights: %w", err), rows.Close())
 		}
+		f.altitude.stored = f.minAlt != noAltitude
 		s.active[f.hex] = f
 	}
 	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
@@ -129,10 +131,7 @@ func (s *Store) observe(f *flightState, a aircraft.Aircraft, now time.Time, at i
 		alt = new(float64)
 	}
 	if alt != nil {
-		if f.minAlt == noAltitude || *alt < f.minAlt {
-			f.minAlt = *alt
-		}
-		f.maxAlt = max(f.maxAlt, *alt)
+		f.observeAltitude(*alt, at)
 	}
 	if nm, ok := s.distance(a); ok {
 		if f.minNM == noDistance || nm < f.minNM {

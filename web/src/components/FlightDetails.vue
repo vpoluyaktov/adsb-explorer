@@ -3,6 +3,7 @@ import { computed } from 'vue';
 import {
   emergencyText, formatAltitudes, formatDistances, formatDuration, formatWhen,
 } from '../flights.js';
+import { receiverZone } from '../composables/receiverZone.js';
 import { formatText, label } from '../lib.js';
 import AircraftLookup from './AircraftLookup.vue';
 
@@ -13,8 +14,8 @@ const props = defineProps({
 
 const flight = computed(() => props.past.flight);
 const tiles = computed(() => [
-  ['Started', formatWhen(flight.value.first)],
-  ['Ended', formatWhen(flight.value.last)],
+  ['Started', formatWhen(flight.value.first, undefined, undefined, receiverZone.value)],
+  ['Ended', formatWhen(flight.value.last, undefined, undefined, receiverZone.value)],
   ['Duration', formatDuration(flight.value)],
   ['Altitude', formatAltitudes(flight.value)],
   ['Distance', formatDistances(flight.value)],

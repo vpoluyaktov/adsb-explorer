@@ -66,7 +66,9 @@ type Options struct {
 	// Raw is optional; without it there is no raw data.
 	Raw RawFeed
 	// TimeZone defines the days of date filters; nil means local time.
-	TimeZone       *time.Location
+	TimeZone *time.Location
+	// ZoneName is the IANA name of TimeZone, told to clients; "" if unknown.
+	ZoneName       string
 	AllowedOrigins []string
 	Logger         *slog.Logger
 	// PingInterval is the WebSocket ping period, 30s by default.

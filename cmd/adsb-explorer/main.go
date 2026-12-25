@@ -13,6 +13,9 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
 	"syscall"
 	"time"
 
@@ -51,13 +54,17 @@ func run() error {
 	reset := flag.Bool("reset-password", false, "give the admin account a new password and exit")
 	healthcheck := flag.Bool("healthcheck", false, "check that the running instance is up and exit")
 	fetchMaps := flag.Bool("fetch-maps", false, "download the FAA airspace maps of the whole country and exit")
+	repair := flag.String("repair-altitudes", "", "recalculate the altitudes of these flights (ids, comma-separated) and exit; the app must be stopped")
 	flag.Parse()
 	if flag.NArg() > 0 {
 		return fmt.Errorf("unexpected argument %q", flag.Arg(0))
 	}
 
-	explicit := false
-	flag.Visit(func(f *flag.Flag) { explicit = explicit || f.Name == "config" })
+	explicit, repairing := false, false
+	flag.Visit(func(f *flag.Flag) {
+		explicit = explicit || f.Name == "config"
+		repairing = repairing || f.Name == "repair-altitudes"
+	})
 	cfg, err := config.Load(*configPath, explicit)
 	if err != nil {
 		return err
@@ -80,6 +87,10 @@ func run() error {
 		}
 		slog.Info("generated new admin password; restart the service to apply it", "file", path)
 		return nil
+	}
+
+	if repairing {
+		return repairAltitudes(cfg, *repair)
 	}
 
 	if *fetchMaps {
@@ -118,11 +129,13 @@ func run() error {
 		DecoderState:  monitor.State,
 		DecoderReason: reason,
 	})
+	zone := config.ZoneName(os.LookupEnv, os.Readlink)
 	options := server.Options{
 		Auth:           authService,
 		Feed:           aircraftFeed,
 		Web:            web.FS,
 		Decoder:        monitor,
+		ZoneName:       zone,
 		AllowedOrigins: cfg.AllowedOrigins,
 	}
 
@@ -256,6 +269,39 @@ func run() error {
 		err = errors.Join(err, serr)
 	}
 	return err
+}
+
+// repairAltitudes runs -repair-altitudes and prints what it changed.
+func repairAltitudes(cfg config.Config, list string) error {
+	var ids []int64
+	for field := range strings.SplitSeq(list, ",") {
+		id, err := strconv.ParseInt(strings.TrimSpace(field), 10, 64)
+		if err != nil || id <= 0 {
+			return fmt.Errorf("-repair-altitudes takes flight ids such as 12,34, not %q", list)
+		}
+		if !slices.Contains(ids, id) {
+			ids = append(ids, id)
+		}
+	}
+	repairs, backup, err := history.RepairAltitudes(context.Background(),
+		filepath.Join(cfg.DataDir, history.FileName), ids, time.Now())
+	if backup != "" {
+		fmt.Println("Copy of the database:", backup)
+	}
+	if err != nil {
+		return fmt.Errorf("repair altitudes: %w", dataDirError(cfg, err))
+	}
+	feet := func(v *float64) string {
+		if v == nil {
+			return "unknown"
+		}
+		return strconv.FormatFloat(*v, 'f', -1, 64)
+	}
+	for _, r := range repairs {
+		fmt.Printf("flight %d (%s): lowest %s -> %s ft, highest %s -> %s ft\n",
+			r.ID, r.Hex, feet(r.OldMin), feet(r.NewMin), feet(r.OldMax), feet(r.NewMax))
+	}
+	return nil
 }
 
 func newDecoderProcess(cfg config.Config) (*decoder.Process, error) {

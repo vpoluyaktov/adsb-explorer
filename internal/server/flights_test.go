@@ -3,6 +3,7 @@ package server_test
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -75,6 +76,22 @@ func TestFlightsDatabaseFailure(t *testing.T) {
 	for _, path := range []string{"/api/flights", "/api/flights/7"} {
 		if w := e.do("GET", path, "", cookie); w.Code != 503 || w.Body.String() != `{"error":"history unavailable"}` {
 			t.Errorf("%s: %d %s", path, w.Code, w.Body)
+		}
+	}
+}
+
+func TestTimeZoneName(t *testing.T) {
+	for _, name := range []string{"America/New_York", ""} {
+		e := newEnv(t, func(o *server.Options) {
+			o.ZoneName, o.Flights, o.History = name, flights{}, historian{}
+		})
+		cookie := e.session(t)
+		for _, path := range []string{"/api/history", "/api/flights"} {
+			body := e.do("GET", path, "", cookie).Body.String()
+			want := `"time_zone":"` + name + `"`
+			if name != "" && !strings.Contains(body, want) || name == "" && strings.Contains(body, "time_zone") {
+				t.Errorf("%q %s: %s", name, path, body)
+			}
 		}
 	}
 }

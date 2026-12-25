@@ -1,6 +1,7 @@
 <script setup>
 import { computed } from 'vue';
 import { formatWhen } from '../flights.js';
+import { receiverZone } from '../composables/receiverZone.js';
 import { label } from '../lib.js';
 
 const props = defineProps({ past: { type: Object, required: true } });
@@ -17,7 +18,7 @@ const note = computed(() => {
 <template>
   <div class="past-bar">
     <p role="status">
-      <strong>Past flight<template v-if="past.flight">, {{ formatWhen(past.flight.first) }}</template></strong>
+      <strong>Past flight<template v-if="past.flight">, {{ formatWhen(past.flight.first, undefined, undefined, receiverZone) }}</template></strong>
       <span v-if="note">{{ note }}</span>
       <span v-else>{{ label(past.flight) }} · live aircraft are hidden</span>
     </p>

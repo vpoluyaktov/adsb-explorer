@@ -158,11 +158,11 @@ func TestFlightSummary(t *testing.T) {
 	r.record(a)
 	b := north("a1", 40)
 	b.Flight, b.Altitude, b.Emergency = "TEST123", ptr(9000.0), aircraft.EmergencyGeneral
-	r.after(10*time.Second, b)
+	r.after(time.Minute, b)
 	c := north("a1", 5)
 	c.OnGround = true
-	r.after(10*time.Second, c) // callsign and emergency are kept
-	far := north("a1", 301)    // implausible, but still a track point
+	r.after(time.Minute, c) // callsign and emergency are kept
+	far := north("a1", 301) // implausible, but still a track point
 	r.after(10*time.Second, far)
 	r.flush()
 	got := r.flights()
@@ -170,8 +170,8 @@ func TestFlightSummary(t *testing.T) {
 		t.Fatalf("%+v", got)
 	}
 	want := flightRow{
-		ID: got[0].ID, Hex: "a1", Flight: "TEST123", First: t0.Unix(), Last: t0.Unix() + 30,
-		MinAlt: 0, MaxAlt: 9000, MinNM: 5, MaxNM: 40, MaxNMTime: t0.Unix() + 10,
+		ID: got[0].ID, Hex: "a1", Flight: "TEST123", First: t0.Unix(), Last: t0.Unix() + 130,
+		MinAlt: 0, MaxAlt: 9000, MinNM: 5, MaxNM: 40, MaxNMTime: t0.Unix() + 60,
 		Emergency: aircraft.EmergencyGeneral, Points: 4,
 	}
 	if got[0] != want {

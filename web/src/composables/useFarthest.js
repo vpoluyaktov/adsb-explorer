@@ -1,5 +1,6 @@
 import { onBeforeUnmount, onMounted, ref } from 'vue';
 import { fetchHistory } from '../api.js';
+import { learnZone } from './receiverZone.js';
 
 const REFRESH_MS = 60000;
 
@@ -12,8 +13,9 @@ export function useFarthest() {
     try {
       const response = await fetchHistory();
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      const { farthest } = await response.json();
-      farthestNm.value = farthest?.nm;
+      const body = await response.json();
+      learnZone(body);
+      farthestNm.value = body.farthest?.nm;
     } catch (err) {
       console.warn('loading the farthest contact failed:', err);
     }

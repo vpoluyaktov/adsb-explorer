@@ -366,8 +366,6 @@ History is in `/var/lib/adsb-explorer/history.db`, an SQLite file in `data_dir`.
 - **Daily statistics,** kept for 365 days (`stats_days`): the number of different aircraft and the farthest contact of each day, in the server's time zone.
 - **The all-time farthest contact,** kept for good.
 
-Flights and their tracks are only being recorded for now. Searching them and showing past tracks on the map are not available yet.
-
 A contact counts as farthest only if its position is recent and within 300 nautical miles, because larger distances are almost always decoding errors.
 
 The app writes once a minute and when it stops, so a crash or power cut loses about the last minute. Expect the file to grow by roughly 1 to 2 MB per day until old flights start to be deleted. Below 200 MB of free disk space, recording pauses, and it resumes by itself when there is space again.
@@ -391,6 +389,18 @@ systemctl start adsb-explorer
 ```
 
 Aircraft received while the app is stopped are not counted.
+
+A garbled reading does not count towards a flight's lowest or highest altitude. To correct flights recorded before this, stop the app and pass their ids (the `id` in `/api/flights`) to `-repair-altitudes`; it copies the database first:
+
+```sh
+# Docker Compose
+docker compose stop && docker compose run --rm adsb-explorer -repair-altitudes 12,34; docker compose start
+
+# systemd installation
+sudo systemctl stop adsb-explorer && sudo -u adsb-explorer env -C /var/lib/adsb-explorer \
+  /var/lib/adsb-explorer-app/adsb-explorer -config /var/lib/adsb-explorer-app/config.json -repair-altitudes 12,34
+sudo systemctl start adsb-explorer
+```
 
 ## Configuration
 
