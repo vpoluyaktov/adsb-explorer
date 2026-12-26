@@ -50,7 +50,14 @@ const RING_RADII_NM = [5, 10, 25, 50, 100, 150];
 // A ring smaller than this on screen has no room for its label.
 const MIN_LABEL_RADIUS_PX = 24;
 const SVG_NS = 'http://www.w3.org/2000/svg';
-const PLANE_PATH = 'M0-11 2-8V-3L11 3V5L2 2V7L5 9.5V11L0 9.5-5 11V9.5L-2 7V2L-11 5V3L-2-3V-8Z';
+// An airliner of 24 units span, nose up, its middle at the origin, where it turns.
+const PLANE_PATH = 'M0 -12.5C.9 -12.5 1.55 -10.8 1.55 -8.2L1.55 -3.4L2.7 -2.4L2.7 -3.2'
+  + 'C2.7 -4.1 4.1 -4.1 4.1 -3.2L4.1 -1.5L11.9 3.2L11.9 4.3L4.6 2.1L1.55 2.2L1.55 3.8'
+  + 'C1.55 5.6 1.35 6.8 1.15 8.1L4.6 10.9L4.6 11.9L.7 11C.55 11.6 .25 12.2 0 12.5'
+  + 'C-.25 12.2 -.55 11.6 -.7 11L-4.6 11.9L-4.6 10.9L-1.15 8.1'
+  + 'C-1.35 6.8 -1.55 5.6 -1.55 3.8L-1.55 2.2L-4.6 2.1L-11.9 4.3L-11.9 3.2L-4.1 -1.5'
+  + 'L-4.1 -3.2C-4.1 -4.1 -2.7 -4.1 -2.7 -3.2L-2.7 -2.4L-1.55 -3.4L-1.55 -8.2'
+  + 'C-1.55 -10.8 -.9 -12.5 0 -12.5Z';
 const DOT_PATH = 'M0-6A6 6 0 1 1 0 6A6 6 0 1 1 0-6Z';
 
 const container = ref();
@@ -191,7 +198,7 @@ function createOnline(item) {
   }).on('click', (event) => choose(event, item.hex))
     .on('mouseover', () => text.classList.toggle('flip', flipsLeft(
       map.latLngToContainerPoint(marker.getLatLng()),
-      { width: text.offsetWidth, height: text.offsetHeight }, map.getSize().x, 14)))
+      { width: text.offsetWidth, height: text.offsetHeight }, map.getSize().x, 17)))
     .addTo(map);
   return { marker, body, svg, text };
 }
@@ -375,11 +382,11 @@ function placeLabels() {
     if (!entry.size.width) entry.size = { width: text.offsetWidth, height: text.offsetHeight };
     const anchor = map.latLngToContainerPoint(marker.getLatLng());
     entry.shown = false;
-    taken.push(symbolBox(anchor, 13));
+    taken.push(symbolBox(anchor, 16));
     if (anchor.x >= 0 && anchor.x <= width && anchor.y >= 0 && anchor.y <= height) {
       const selected = hex === props.selected;
       const forced = selected || Boolean(entry.emergency);
-      const box = placeLabel(anchor, entry.size, width, forced ? 24 : 17);
+      const box = placeLabel(anchor, entry.size, width, forced ? 28 : 20);
       // Leaflet stacks markers by screen height, plus the offset.
       const order = anchor.y + marker.options.zIndexOffset;
       if (forced) {
@@ -389,7 +396,7 @@ function placeLabels() {
         });
       } else {
         others.push({
-          hex, anchor, size: entry.size, clear: 17, home: box, order, text,
+          hex, anchor, size: entry.size, clear: 20, home: box, order, text,
         });
       }
     }
@@ -398,7 +405,7 @@ function placeLabels() {
   if (chosen?.tag) {
     const anchor = map.latLngToContainerPoint(chosen.marker.getLatLng());
     const box = placeLabel(anchor,
-      { width: chosen.label.offsetWidth, height: chosen.label.offsetHeight }, width, 17);
+      { width: chosen.label.offsetWidth, height: chosen.label.offsetHeight }, width, 20);
     chosen.label.style.transform = `translate(${box.x - anchor.x}px, ${box.y - anchor.y}px)`;
     chosen.label.style.visibility = 'inherit';
     boxes.push({
@@ -406,7 +413,7 @@ function placeLabels() {
     });
   }
   for (const { marker } of onlineMarkers.values()) {
-    taken.push(symbolBox(map.latLngToContainerPoint(marker.getLatLng()), 10));
+    taken.push(symbolBox(map.latLngToContainerPoint(marker.getLatLng()), 13));
   }
   if (receiver) taken.push(symbolBox(map.latLngToContainerPoint([receiver.lat, receiver.lon]), 9));
   // Forced and gap labels first, then the own ones in the room they leave.
@@ -451,7 +458,7 @@ function placeOnlineLabels(controls) {
   const { receiver } = props.view;
   const taken = [...labelBoxes, ...controls];
   const at = (marker) => map.latLngToContainerPoint(marker.getLatLng());
-  for (const { marker } of markers.values()) taken.push(symbolBox(at(marker), 13));
+  for (const { marker } of markers.values()) taken.push(symbolBox(at(marker), 16));
   if (receiver) taken.push(symbolBox(map.latLngToContainerPoint([receiver.lat, receiver.lon]), 9));
   const items = [];
   for (const item of props.online) {
@@ -459,13 +466,13 @@ function placeOnlineLabels(controls) {
     if (!entry) continue;
     const anchor = at(entry.marker);
     if (anchor.x < 0 || anchor.x > width || anchor.y < 0 || anchor.y > height) continue;
-    taken.push(symbolBox(anchor, 10));
+    taken.push(symbolBox(anchor, 13));
     if (item.hex === props.selected) continue;
     items.push({
       hex: item.hex,
       anchor,
       size: sizeOfLabel(labelText(item)),
-      clear: 13,
+      clear: 16,
       rank: item.emergency ? -1
         : (receiver ? map.distance([receiver.lat, receiver.lon], [item.lat, item.lon]) : 0),
     });

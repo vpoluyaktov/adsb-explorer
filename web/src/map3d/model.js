@@ -1,13 +1,28 @@
-// The low-poly aircraft: nose towards +y, wings along x, two units long.
+// The low-poly airliner, shaped like the 2D icon: nose towards +y, wings along x, two units
+// long.
 import { BufferGeometry, Float32BufferAttribute } from 'three';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
 
 const NOSE = [0, 1, 0];
 const TAIL = [0, -1, 0];
-const LEFT = [-0.18, 0.15, 0];
-const RIGHT = [0.18, 0.15, 0];
-const TOP = [0, 0.15, 0.24];
-const BELLY = [0, 0.15, -0.18];
+// The radius of the fuselage, which is six-sided from the first ring to the second.
+const R = 0.15;
+const ring = (y) => Array.from({ length: 6 }, (_, i) => {
+  const angle = (i * Math.PI) / 3;
+  return [R * Math.sin(angle), y, R * Math.cos(angle)];
+});
+// From the top round to the right and down.
+const SHADES = [0.95, 0.7, 0.45, 0.45, 0.75, 1];
+const [FORE, AFT] = [ring(0.7), ring(-0.48)];
+const fuselage = SHADES.flatMap((shade, i) => {
+  const j = (i + 1) % 6;
+  return [
+    [shade, NOSE, FORE[i], FORE[j]],
+    [shade, FORE[i], AFT[i], AFT[j]],
+    [shade, FORE[i], AFT[j], FORE[j]],
+    [shade, AFT[i], TAIL, AFT[j]],
+  ];
+});
 
 // A wing or tail plane with some thickness, so that it still shows from the side: the root
 // runs from front to back, raised and lowered by half, and the tip is flat.
@@ -20,26 +35,41 @@ const plate = (shade, front, back, tipFront, tipBack, half) => [
   [shade * 0.75, [back[0], back[1], half], [back[0], back[1], -half], tipBack],
 ];
 
+// An engine under a wing, reaching ahead of it: three sides and the intake.
+const engine = (x) => {
+  const end = (y) => [[x, y, 0], [x + 0.09, y, -0.13], [x - 0.09, y, -0.13]];
+  const [front, back] = [end(0.33), end(0.02)];
+  return [
+    [0.35, ...front],
+    ...[0.7, 0.45, 0.7].flatMap((shade, i) => {
+      const j = (i + 1) % 3;
+      return [[shade, front[i], back[i], back[j]], [shade, front[i], back[j], front[j]]];
+    }),
+  ];
+};
+
 // [shade, a, b, c]: the shade stands in for lighting.
 const FACES = [
-  [1, NOSE, LEFT, TOP], [0.8, NOSE, TOP, RIGHT], [0.9, TOP, LEFT, TAIL], [0.7, TOP, TAIL, RIGHT],
-  [0.45, NOSE, BELLY, LEFT], [0.45, NOSE, RIGHT, BELLY],
-  [0.45, LEFT, BELLY, TAIL], [0.45, BELLY, RIGHT, TAIL],
-  ...plate(1, [0, 0.34], [0, -0.08], [1, -0.18, 0], [1, -0.34, 0], 0.08),
-  ...plate(0.9, [0, 0.34], [0, -0.08], [-1, -0.18, 0], [-1, -0.34, 0], 0.08),
-  ...plate(0.85, [0, -0.6], [0, -0.88], [0.45, -0.94, 0], [0.45, -1, 0], 0.05),
-  ...plate(0.8, [0, -0.6], [0, -0.88], [-0.45, -0.94, 0], [-0.45, -1, 0], 0.05),
+  ...fuselage,
+  ...plate(1, [0, 0.37], [0, -0.18], [0.96, -0.24, 0], [0.93, -0.37, 0], 0.07),
+  ...plate(0.9, [0, 0.37], [0, -0.18], [-0.96, -0.24, 0], [-0.93, -0.37, 0], 0.07),
+  ...engine(0.41),
+  ...engine(-0.41),
+  ...plate(0.85, [0, -0.62], [0, -0.88], [0.43, -0.88, 0], [0.4, -0.96, 0], 0.04),
+  ...plate(0.8, [0, -0.62], [0, -0.88], [-0.43, -0.88, 0], [-0.4, -0.96, 0], 0.04),
   // The fin, a wedge.
-  [0.65, [0.06, -0.52, 0], [0.04, -1, 0], [0, -1.04, 0.6]],
-  [0.55, [-0.06, -0.52, 0], [-0.04, -1, 0], [0, -1.04, 0.6]],
-  [0.75, [0.06, -0.52, 0], [-0.06, -0.52, 0], [0, -1.04, 0.6]],
+  [0.65, [0.05, -0.55, 0.1], [0.03, -0.95, 0.05], [0, -1.02, 0.55]],
+  [0.55, [-0.05, -0.55, 0.1], [-0.03, -0.95, 0.05], [0, -1.02, 0.55]],
+  [0.75, [0.05, -0.55, 0.1], [-0.05, -0.55, 0.1], [0, -1.02, 0.55]],
 ];
 
-const OUTLINE = [
-  NOSE, RIGHT, [1, -0.18, 0], [1, -0.34, 0], [0.09, -0.12, 0], [0.06, -0.66, 0], [0.45, -1, 0],
-  [0, -0.88, 0], [-0.45, -1, 0], [-0.06, -0.66, 0], [-0.09, -0.12, 0], [-1, -0.34, 0],
-  [-1, -0.18, 0], LEFT,
-];
+// The right half from the nose back; the left one mirrors it.
+const HALF = [
+  [0.09, 0.93], [0.15, 0.72], [0.15, 0.27], [0.32, 0.16], [0.32, 0.27], [0.36, 0.33],
+  [0.46, 0.33], [0.5, 0.27], [0.5, 0.05], [0.95, -0.23], [0.92, -0.37], [0.4, -0.2],
+  [0.15, -0.18], [0.15, -0.48], [0.11, -0.69], [0.43, -0.88], [0.4, -0.95], [0.08, -0.88],
+].map(([x, y]) => [x, y, 0]);
+const OUTLINE = [NOSE, ...HALF, TAIL, ...HALF.map(([x, y]) => [-x, y, 0]).reverse()];
 
 export function aircraftGeometry() {
   const geometry = new BufferGeometry();
