@@ -10,6 +10,7 @@ import { useProximity } from '../composables/useProximity.js';
 import { useMediaQuery } from '../composables/useMediaQuery.js';
 import { useOnline } from '../composables/useOnline.js';
 import { decoderNotice } from '../decoder.js';
+import { loadPart } from '../lazy.js';
 import {
   defaultSort,
   emergencyMeaning,
@@ -34,6 +35,7 @@ import BottomSheet from './BottomSheet.vue';
 import DecoderControl from './DecoderControl.vue';
 import FlightDetails from './FlightDetails.vue';
 import HistoryView from './HistoryView.vue';
+import LoadFailed from './LoadFailed.vue';
 import Map3D from './Map3D.vue';
 import MapControls from './MapControls.vue';
 import MapView from './MapView.vue';
@@ -48,8 +50,11 @@ const PHONE_QUERY = '(max-width: 799.98px), '
   + '(orientation: landscape) and (max-height: 499.98px) and (pointer: coarse)';
 
 // Loaded only when the radar is first opened.
-const RadarView = defineAsyncComponent(() => import('./RadarView.vue'));
-const RawView = defineAsyncComponent(() => import('./RawView.vue'));
+const lazy = (part, load) => defineAsyncComponent({
+  loader: () => loadPart(part, load), errorComponent: LoadFailed,
+});
+const RadarView = lazy('radar', () => import('./RadarView.vue'));
+const RawView = lazy('raw', () => import('./RawView.vue'));
 // The view switch and the room around it, which the raw list ends above.
 const SWITCH_PX = 70;
 // The phone layout has the footer and the View button on one row right above the sheet.
@@ -197,7 +202,7 @@ watch(isPhone, (phone) => {
 async function showPair({ a, b }) {
   select(a.hex, { raise: false });
   await nextTick();
-  ({ '2d': map2d, '3d': map3d, radar })[mode.value]?.value?.frame([a.hex, b.hex]);
+  ({ '2d': map2d, '3d': map3d, radar })[mode.value]?.value?.frame?.([a.hex, b.hex]);
 }
 
 function setMode(next) {
@@ -238,7 +243,7 @@ function setTiles(next) {
 }
 
 function resetView() {
-  ({ '2d': map2d, '3d': map3d, radar })[mode.value]?.value?.reset();
+  ({ '2d': map2d, '3d': map3d, radar })[mode.value]?.value?.reset?.();
 }
 
 function setLayers(next) {
@@ -370,14 +375,14 @@ onBeforeUnmount(() => {
         <ProximityNotice v-show="mode !== 'raw'" :pairs="pairs" :class="`in-${mode}`" @choose="showPair" />
         <RadarControls v-if="mode === 'radar' && !compact" :range="shownRange"
           :layers="layers" :filter="bounds" :line="line" :inset="isPhone ? sheetHeight : 0"
-          @zoom="radar?.zoom($event)" @update:layers="setLayers" @update:filter="setBounds"
-          @update:line="setLine" @legend="radar?.openLegend($event)" />
+          @zoom="radar?.zoom?.($event)" @update:layers="setLayers" @update:filter="setBounds"
+          @update:line="setLine" @legend="radar?.openLegend?.($event)" />
         <PhoneControls v-if="compact" :mode="mode" :inset="sheetShown ? sheetHeight : 0"
           :sheet="sheetStop" :moved="Boolean(moved[mode])" :tiles="tiles" :curtain="curtain"
           :exaggeration="exaggeration" :range="shownRange" :layers="layers" :filter="bounds"
           :line="line" :online="onlineAvailable ? onlineOn : undefined" :online-note="feed.note.value"
-          @update:online="setOnline" @reset="resetView" @legend="radar?.openLegend($event)"
-          @zoom="radar?.zoom($event)" @update:mode="setMode" @update:tiles="setTiles"
+          @update:online="setOnline" @reset="resetView" @legend="radar?.openLegend?.($event)"
+          @zoom="radar?.zoom?.($event)" @update:mode="setMode" @update:tiles="setTiles"
           @update:curtain="setCurtain" @update:exaggeration="setExaggeration"
           @update:layers="setLayers" @update:filter="setBounds" @update:line="setLine" />
         <MapControls v-else :mode="mode" :exaggeration="exaggeration" :curtain="curtain"

@@ -119,7 +119,8 @@ function reveal(entry, on) {
 }
 
 function showLabel({ text, hovered, shown }) {
-  text.style.visibility = shown || hovered ? 'visible' : 'hidden';
+  // Never 'visible', which would show through while the 2D map is hidden.
+  text.style.visibility = shown || hovered ? 'inherit' : 'hidden';
   text.style.zIndex = hovered && !shown ? 1 : '';
 }
 
@@ -387,7 +388,7 @@ function placeLabels() {
     const box = placeLabel(anchor,
       { width: chosen.label.offsetWidth, height: chosen.label.offsetHeight }, width, 17);
     chosen.label.style.transform = `translate(${box.x - anchor.x}px, ${box.y - anchor.y}px)`;
-    chosen.label.style.visibility = 'visible';
+    chosen.label.style.visibility = 'inherit';
     boxes.push({
       hex: props.selected, forced: true, order: Number.MAX_SAFE_INTEGER, ...box,
     });

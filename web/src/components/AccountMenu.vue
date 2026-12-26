@@ -1,12 +1,16 @@
 <script setup>
 import {
-  computed, defineAsyncComponent, inject, nextTick, ref,
+  computed, defineAsyncComponent, inject, nextTick, provide, ref,
 } from 'vue';
 import { isAdmin, roleDescription, roleName } from '../account.js';
 import { logout } from '../api.js';
+import { loadPart, takeResume } from '../lazy.js';
+import LoadFailed from './LoadFailed.vue';
 import PasswordForm from './PasswordForm.vue';
 
-const UsersView = defineAsyncComponent(() => import('./UsersView.vue'));
+const UsersView = defineAsyncComponent({
+  loader: () => loadPart('users', () => import('./UsersView.vue')), errorComponent: LoadFailed,
+});
 
 const emit = defineEmits(['signed-out']);
 const me = inject('me');
@@ -14,7 +18,8 @@ const admin = computed(() => isAdmin(me.value));
 const menu = ref();
 const password = ref();
 // The screen opened from the menu: 'password' or 'users'.
-const screen = ref('');
+const screen = ref(takeResume());
+provide('lazyScreen', { part: 'users', close: () => { screen.value = ''; } });
 const done = ref('');
 const error = ref('');
 

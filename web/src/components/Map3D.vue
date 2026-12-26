@@ -1,5 +1,7 @@
 <script setup>
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { loadPart } from '../lazy.js';
+import LoadFailed from './LoadFailed.vue';
 
 const props = defineProps({
   view: { type: Object, required: true },
@@ -25,6 +27,8 @@ const emit = defineEmits(['select', 'failed', 'moved']);
 const container = ref();
 const labels = ref();
 const loading = ref(true);
+// The code of the view did not arrive, which is no fault of WebGL.
+const unloaded = ref(false);
 let scene;
 let unmounted = false;
 
@@ -55,9 +59,17 @@ onMounted(async () => {
   }
   // Phones allow only a few contexts, so free this one at once.
   probe.getExtension('WEBGL_lose_context')?.loseContext();
+  let createScene;
   try {
-    const { createScene } = await import('../map3d/scene.js');
-    if (unmounted) return;
+    ({ createScene } = await loadPart('3d', () => import('../map3d/scene.js')));
+  } catch {
+    // loadPart has logged it.
+    loading.value = false;
+    unloaded.value = true;
+    return;
+  }
+  if (unmounted) return;
+  try {
     scene = createScene({
       container: container.value,
       labels: labels.value,
@@ -91,5 +103,6 @@ defineExpose({ reset: () => scene?.reset(), frame: (hexes) => scene?.frame(hexes
     </div>
     <div ref="labels" class="labels3d" aria-hidden="true"></div>
     <p v-if="loading" class="map3d-loading" role="status">Loading 3D…</p>
+    <LoadFailed v-if="unloaded" />
   </div>
 </template>

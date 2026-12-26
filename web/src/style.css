@@ -2431,7 +2431,7 @@ button.record {
 }
 
 .plane-label.past-label {
-  visibility: visible;
+  visibility: inherit;
   pointer-events: none;
 }
 
@@ -2485,6 +2485,35 @@ button.record {
 
 .map-hidden {
   visibility: hidden;
+}
+
+/* In place of a view whose code did not arrive; the view switch stays on top. */
+.load-failed.in-place {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.75rem;
+  /* High enough to show above a half-open sheet. */
+  padding: 18vh 1rem 1rem;
+  text-align: center;
+  background: var(--surface);
+}
+
+.load-failed p {
+  margin: 0;
+  font-weight: 700;
+}
+
+.load-failed-actions {
+  display: flex;
+  justify-content: center;
+  gap: 0.75rem;
+}
+
+.load-failed.confirm p {
+  margin-bottom: 1rem;
 }
 
 /* Nothing animates on the map behind another view. */
@@ -3471,7 +3500,7 @@ button.record {
 }
 
 .plane.online:hover .plane-label {
-  visibility: visible;
+  visibility: inherit;
 }
 
 /* The chosen one has its label among those of the own aircraft. */
@@ -3492,7 +3521,7 @@ button.record {
   top: 0;
   left: 0;
   right: auto;
-  visibility: visible;
+  visibility: inherit;
 }
 
 .details-source {
