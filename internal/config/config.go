@@ -66,7 +66,11 @@ type Config struct {
 	Online bool `json:"online"`
 	// OnlineAPIKey is secret: never logged or served.
 	OnlineAPIKey string `json:"online_api_key"`
-	// OnlineDailyLimit is the requests a day; 0 means the default.
+	// With both of these, both secret, OpenSky is asked instead of adsb.lol.
+	OpenSkyClientID     string `json:"opensky_client_id"`
+	OpenSkyClientSecret string `json:"opensky_client_secret"`
+	// OnlineDailyLimit is the requests a day, for OpenSky the credits; 0 means
+	// the default.
 	OnlineDailyLimit int `json:"online_daily_limit"`
 	// OnlineRadiusNM is the radius around the receiver, 10 to 200.
 	OnlineRadiusNM int `json:"online_radius_nm"`
@@ -138,6 +142,9 @@ func (c Config) validate() error {
 	}
 	if !validKey(c.OnlineAPIKey) {
 		return errors.New("online_api_key must be printable characters without spaces")
+	}
+	if !validKey(c.OpenSkyClientID) || !validKey(c.OpenSkyClientSecret) {
+		return errors.New("opensky_client_id and opensky_client_secret must be printable characters without spaces")
 	}
 	if c.OnlineDailyLimit < 0 {
 		return errors.New("online_daily_limit must not be negative")

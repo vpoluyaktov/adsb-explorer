@@ -6,6 +6,7 @@ import {
   formatPosition, formatSeen, formatSignal, formatSpeed, formatText, formatVertRate, label,
 } from '../lib.js';
 import AircraftLookup from './AircraftLookup.vue';
+import { sourceOf } from '../online.js';
 
 const props = defineProps({
   colors: { type: Map, required: true },
@@ -14,6 +15,8 @@ const props = defineProps({
   status: { type: String, default: '' },
   // Only where closing leads somewhere: the phone goes back to the list.
   closable: { type: Boolean, default: false },
+  // The online service, whose name is given.
+  source: { type: Object, default: () => sourceOf() },
 });
 defineEmits(['close']);
 
@@ -50,7 +53,7 @@ const fields = computed(() => [
       Squawk {{ formatText(item.squawk) }}: {{ emergencyMeaning(item) || item.emergency }}
     </p>
     <p v-if="status" class="details-status" role="status">{{ status }}</p>
-    <p v-if="item.online" class="details-source">From adsb.lol, not received by your antenna</p>
+    <p v-if="item.online" class="details-source">From {{ source.name }}, not received by your antenna</p>
     <div class="details-body">
       <AircraftLookup :item="item" :stored="item.online ? item : undefined" />
       <div>

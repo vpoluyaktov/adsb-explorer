@@ -10,8 +10,11 @@ import {
 import { COLORS } from '../radar/draw.js';
 import { DIM_AFTER_S } from '../radar/tags.js';
 import LegendSample from './LegendSample.vue';
+import { sourceOf } from '../online.js';
 
 defineProps({
+  // The online service, whose name is given.
+  source: { type: Object, default: () => sourceOf() },
   // The phone layout, where Settings holds what the desktop has as buttons.
   compact: { type: Boolean, default: false },
   online: { type: Boolean, default: false },
@@ -98,7 +101,8 @@ defineExpose({ open });
             </li>
             <li v-if="online">
               <LegendSample class="sample-small" :draw="drawSmall({ item: SAMPLE, color: COLORS.online })" />
-              <span>Online: from adsb.lol, not received by your antenna.</span>
+              <span>Online: from {{ source.name }}, not received by your antenna.
+                <small v-if="source.paper" class="cite">{{ source.paper }}</small></span>
             </li>
             <li v-for="item in EMERGENCIES" :key="item.emergency">
               <LegendSample class="sample-small"

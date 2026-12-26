@@ -42,6 +42,8 @@ var (
 	decoderExecutable = decoder.DefaultExecutable
 	mapService        = airspace.BaseURL
 	onlineService     = online.BaseURL
+	// Empty means the real addresses of OpenSky.
+	openSkyAuth, openSkyAPI string
 )
 
 func main() {
@@ -206,13 +208,10 @@ func run() error {
 	// Asked around the receiver, so it needs the location.
 	stopOnline := func() {}
 	if l := cfg.Location; l != nil && cfg.Online {
-		service := online.New(online.Options{
-			Source: online.NewClient(onlineService, cfg.OnlineAPIKey),
-			Lat:    l.Lat, Lon: l.Lon, Radius: cfg.OnlineRadiusNM,
-			DailyLimit: cfg.DailyLimit(), DataDir: cfg.DataDir,
-		})
-		options.Online, stopOnline = service, service.Close
-		defer service.Close()
+		if service := newOnline(cfg, *l); service != nil {
+			options.Online, stopOnline = service, service.Close
+			defer service.Close()
+		}
 	}
 
 	rawData := newRawData(cfg, aircraftFeed, monitor)
@@ -287,6 +286,32 @@ func run() error {
 	return err
 }
 
+// newOnline sets up the online aircraft from the source the configuration
+// chooses, or returns nil if it cannot be asked from this location.
+func newOnline(cfg config.Config, l config.Location) *online.Service {
+	opts := online.Options{
+		Lat: l.Lat, Lon: l.Lon, Radius: cfg.OnlineRadiusNM,
+		DailyLimit: cfg.DailyLimit(), DataDir: cfg.DataDir, Name: online.SourceName,
+	}
+	if cfg.OpenSky() {
+		box, ok := online.OpenSkyBox(l.Lat, l.Lon, cfg.OnlineRadiusNM)
+		if !ok {
+			slog.Warn("online aircraft off: OpenSky cannot be asked near the poles or the 180 degree meridian")
+			return nil
+		}
+		opts.Source = online.NewOpenSky(online.OpenSkyOptions{
+			AuthURL: openSkyAuth, APIURL: openSkyAPI, Box: box,
+			ClientID: cfg.OpenSkyClientID, ClientSecret: cfg.OpenSkyClientSecret,
+		})
+		opts.Name, opts.File = online.OpenSkyName, online.OpenSkyFileName
+		opts.Cost, opts.DayUnknown, opts.Allowance = box.Cost(), true, online.OpenSkyCredits
+	} else {
+		opts.Source = online.NewClient(onlineService, cfg.OnlineAPIKey)
+	}
+	slog.Info("online aircraft", "source", opts.Name)
+	return online.New(opts)
+}
+
 // repairAltitudes runs -repair-altitudes and prints what it changed.
 func repairAltitudes(cfg config.Config, list string) error {
 	var ids []int64
@@ -350,7 +375,7 @@ func checkDataDir(cfg config.Config) error {
 	if err := errors.Join(probe.Close(), os.Remove(probe.Name())); err != nil {
 		return fmt.Errorf("data folder: %w", err)
 	}
-	for _, name := range []string{auth.CredentialsFile, auth.UsersFile, auth.SessionsFile, history.FileName, online.FileName} {
+	for _, name := range []string{auth.CredentialsFile, auth.UsersFile, auth.SessionsFile, history.FileName, online.FileName, online.OpenSkyFileName} {
 		f, err := os.OpenFile(filepath.Join(cfg.DataDir, name), os.O_RDWR, 0)
 		if err == nil {
 			err = f.Close()

@@ -2,6 +2,7 @@
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { loadPart } from '../lazy.js';
 import LoadFailed from './LoadFailed.vue';
+import { sourceOf } from '../online.js';
 
 const props = defineProps({
   view: { type: Object, required: true },
@@ -21,6 +22,8 @@ const props = defineProps({
   pairs: { type: Array, required: true },
   online: { type: Array, default: () => [] },
   credit: { type: Boolean, default: false },
+  // The online service, whose name is given.
+  source: { type: Object, default: () => sourceOf() },
 });
 const emit = defineEmits(['select', 'failed', 'moved']);
 
@@ -44,6 +47,7 @@ const state = () => ({
   pairs: props.pairs,
   online: props.online,
   credit: props.credit,
+  source: props.source,
 });
 
 function fail(message) {
@@ -91,7 +95,8 @@ onBeforeUnmount(() => {
 });
 watch(() => [props.view, props.selected, props.farthestNm, props.covered, props.exaggeration,
   props.tiles, props.curtain, props.flight, props.pairs,
-  props.online, props.credit], () => scene?.update(state()));
+  props.online, props.credit,
+  props.source], () => scene?.update(state()));
 
 defineExpose({ reset: () => scene?.reset(), frame: (hexes) => scene?.frame(hexes) });
 </script>

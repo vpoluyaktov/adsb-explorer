@@ -5,7 +5,7 @@ import { colorOf, EMERGENCY_COLOR, ONLINE_COLOR } from '../src/colors.js';
 import { defaultSort, nextSelection, sortAircraft } from '../src/lib.js';
 import {
   attachedTrail, extendOnlineTrails, mergeOnlineTrails, onlineNote, onlineQuota, received, refreshSeconds,
-  splitOnline, thinPath, stillFresh,
+  splitOnline, thinPath, stillFresh, creditHtml, sourceOf,
 } from '../src/online.js';
 
 const at = (hex, lat = 10, more = {}) => ({
@@ -153,4 +153,25 @@ test('the calls left are told with the time of the next block, where the answer 
   assert.equal(text({ state: 'ok' }), '');
   assert.equal(text({ state: 'ok', quota: { left: 412 } }), '');
   assert.equal(onlineQuota(), '');
+});
+
+test('the texts name the service that the server names', () => {
+  const resets = '2026-01-01T16:00:00Z';
+  const quota = { limit: 4000, left: 3912 };
+  for (const source of [undefined, 'adsb.lol']) {
+    assert.equal(onlineNote({ state: 'unavailable', source }), 'adsb.lol does not answer');
+    assert.equal(onlineQuota({ state: 'ok', quota, source }), '3912 of 4000 calls left');
+    assert.equal(creditHtml(sourceOf(source)),
+      '<a href="https://adsb.lol" target="_blank" rel="noopener">adsb.lol</a> (ODbL)');
+  }
+  const source = 'OpenSky';
+  assert.equal(onlineNote({ state: 'unavailable', source }), 'OpenSky does not answer');
+  assert.equal(onlineNote({ state: 'unavailable', reason: 'credentials', source }),
+    'OpenSky refused the credentials');
+  assert.equal(onlineQuota({ state: 'ok', quota, source }), '3912 of 4000 calls left today');
+  assert.match(onlineQuota({ state: 'ok', quota: { ...quota, resets }, source }, 'en-US'), / until /);
+  assert.equal(creditHtml(sourceOf(source)),
+    '<a href="https://opensky-network.org" target="_blank" rel="noopener">The OpenSky Network</a>');
+  assert.match(sourceOf(source).paper, /Bringing Up OpenSky/);
+  assert.equal(sourceOf('adsb.lol').paper, undefined);
 });

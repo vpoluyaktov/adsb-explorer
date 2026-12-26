@@ -20,13 +20,20 @@ const (
 
 	dailyLimit        = 500
 	dailyLimitWithKey = 1000
+	dailyCredits      = 4000
 )
 
-// DailyLimit is the number of requests to adsb.lol a day.
+// OpenSky reports whether OpenSky is the source of online aircraft.
+func (c Config) OpenSky() bool { return c.OpenSkyClientID != "" && c.OpenSkyClientSecret != "" }
+
+// DailyLimit is the number of requests to adsb.lol a day, or of credits with
+// OpenSky.
 func (c Config) DailyLimit() int {
 	switch {
 	case c.OnlineDailyLimit > 0:
 		return c.OnlineDailyLimit
+	case c.OpenSky():
+		return dailyCredits
 	case c.OnlineAPIKey != "":
 		return dailyLimitWithKey
 	}
@@ -141,6 +148,26 @@ func (c *Config) ApplyEnv(getenv func(string) string) error {
 			return errors.New("environment variable ONLINE_API_KEY: not a key; it has spaces or unusual characters")
 		}
 		c.OnlineAPIKey = v
+	}
+	for _, secret := range []struct {
+		name   string
+		target *string
+	}{{"OPENSKY_CLIENT_ID", &c.OpenSkyClientID}, {"OPENSKY_CLIENT_SECRET", &c.OpenSkyClientSecret}} {
+		if v := get(secret.name); v != "" {
+			if !validKey(v) {
+				// The value is left out: it is secret.
+				return fmt.Errorf("environment variable %s: it has spaces or unusual characters", secret.name)
+			}
+			*secret.target = v
+		}
+	}
+	// Checked here, where config.json and the environment have come together.
+	if (c.OpenSkyClientID == "") != (c.OpenSkyClientSecret == "") {
+		missing := "OPENSKY_CLIENT_ID (opensky_client_id)"
+		if c.OpenSkyClientSecret == "" {
+			missing = "OPENSKY_CLIENT_SECRET (opensky_client_secret)"
+		}
+		return fmt.Errorf("%s is missing: OpenSky needs both credentials", missing)
 	}
 	if v := get("ONLINE_DAILY_LIMIT"); v != "" {
 		n, err := strconv.Atoi(v)

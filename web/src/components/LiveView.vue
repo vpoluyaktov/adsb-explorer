@@ -24,7 +24,7 @@ import {
 import {
   load, loadView, parseArea, parseCurtain, parseExaggeration, parseMode, parseTiles, save,
 } from '../prefs.js';
-import { splitOnline, withinArea } from '../online.js';
+import { sourceOf, splitOnline, withinArea } from '../online.js';
 import { nearestByHex } from '../proximity.js';
 import { parseBound, parseLayers, parseLine } from '../radar/features.js';
 import { RANGE } from '../radar/projection.js';
@@ -130,6 +130,8 @@ const near = computed(() => nearestByHex(pairs.value));
 // zoom, automatic selection, the banner and the saved view never see them.
 const showsOnline = computed(() => onlineOn.value && mode.value !== 'raw' && !flights.past);
 const feed = useOnline(() => showsOnline.value);
+// Whose name the credit, the legend and the details give.
+const source = computed(() => sourceOf(feed.source.value || me.value?.online_source));
 // Narrowed to the chosen area here, so that every view and count agrees.
 const online = computed(() => splitOnline(view.value.aircraft, showsOnline.value
   ? withinArea(feed.aircraft.value, view.value.receiver, onlineArea.value) : []));
@@ -373,7 +375,7 @@ onBeforeUnmount(() => {
       <div class="map-area">
         <div class="map2d" :class="{ 'map-hidden': mode !== '2d' }">
           <MapView ref="map2d" :view="mapView" :selected="marked" :flight="flights.drawing" :tiles="tiles" :pairs="pairs"
-            :online="joined.online" :credit="showsOnline"
+            :online="joined.online" :credit="showsOnline" :source="source"
             :inset="isPhone ? sheetHeight : 0"
             :farthest-nm="farthestNm" :covered="isPhone ? sheetPeek : 0" @select="select"
             @moved="setMoved('2d', $event)" />
@@ -381,7 +383,7 @@ onBeforeUnmount(() => {
         <Map3D v-if="mode === '3d'" ref="map3d" :view="mapView" :selected="marked" :flight="flights.drawing"
           :farthest-nm="farthestNm" :covered="isPhone ? sheetPeek : 0"
           :inset="isPhone ? sheetHeight : 0" :exaggeration="exaggeration" :tiles="tiles"
-          :curtain="curtain" :pairs="pairs" :online="joined.online" :credit="showsOnline"
+          :curtain="curtain" :pairs="pairs" :online="joined.online" :credit="showsOnline" :source="source"
           @select="select" @failed="failed3d" @moved="setMoved('3d', $event)" />
         <RawView v-if="mode === 'raw'" :view="view" :selected="selectedHex" :can-control="admin"
           :inset="(sheetShown ? sheetHeight : 0) + (compact ? COMPACT_PX : SWITCH_PX)" @select="select($event, { raise: false })"
@@ -389,7 +391,7 @@ onBeforeUnmount(() => {
         <RadarView v-if="mode === 'radar'" ref="radar" :view="mapView" :selected="marked"
           :flight="flights.drawing" :covered="isPhone ? sheetPeek : 0"
           :inset="isPhone ? sheetHeight : 0" :layers="layers" :filter="bounds" :line="line"
-          :range="range" :phone="isPhone" :pairs="pairs" :online="joined.online" :online-available="onlineAvailable" :credit="showsOnline" :compact="compact" :shown-range="shownRange"
+          :range="range" :phone="isPhone" :pairs="pairs" :online="joined.online" :online-available="onlineAvailable" :credit="showsOnline" :source="source" :compact="compact" :shown-range="shownRange"
           @moved="setMoved('radar', $event)" @update:range="setRange" @shown="shownRange = $event" @select="select"
           @signed-out="emit('signed-out')" />
         <ProximityNotice v-show="mode !== 'raw'" :pairs="pairs" :class="`in-${mode}`" @choose="showPair" />
@@ -419,7 +421,7 @@ onBeforeUnmount(() => {
       <BottomSheet v-if="sheetShown" v-model:stop="sheetStop" :page="page" @resize="sheetHeight = $event"
         @peek="sheetPeek = $event">
         <FlightDetails v-if="flights.past" :past="flights.past" />
-        <AircraftDetails :colors="view.colors" v-else-if="selected" :item="selected" :receiver="view.receiver"
+        <AircraftDetails :source="source" :colors="view.colors" v-else-if="selected" :item="selected" :receiver="view.receiver"
           :status="lost" closable @close="close" />
         <AircraftCards :colors="view.colors" :near="mode === 'raw' ? NONE : near" v-show="!selected && !flights.past" :aircraft="sorted" :receiver="view.receiver"
           :online="onlineSorted" :sort="sort" :selected="selectedHex" @select="select" @sort="changeSort" />
@@ -433,7 +435,7 @@ onBeforeUnmount(() => {
         </template>
         <template v-if="flights.past || selected" #details>
           <FlightDetails v-if="flights.past" :past="flights.past" />
-          <AircraftDetails v-else :colors="view.colors" :item="selected" :receiver="view.receiver" :status="lost" />
+          <AircraftDetails :source="source" v-else :colors="view.colors" :item="selected" :receiver="view.receiver" :status="lost" />
         </template>
       </SidePanel>
     </main>

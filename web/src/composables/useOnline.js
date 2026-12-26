@@ -11,6 +11,8 @@ export function useOnline(wanted) {
   const aircraft = shallowRef([]);
   const note = ref('');
   const quota = ref('');
+  // The service the last answer came from.
+  const source = ref();
   // The server's time at the last answer.
   const now = ref();
   const hidden = ref(document.hidden);
@@ -59,6 +61,7 @@ export function useOnline(wanted) {
       const body = await response.json();
       if (mine === round) {
         refresh = body.refresh;
+        source.value = body.source || 'adsb.lol';
         note.value = onlineNote(body);
         quota.value = onlineQuota(body);
         const at = Date.now();
@@ -101,13 +104,14 @@ export function useOnline(wanted) {
     aircraft.value = [];
     note.value = '';
     quota.value = '';
+    source.value = undefined;
     trails = new Map();
     clock = undefined;
     now.value = undefined;
   }
 
   return {
-    aircraft, note, quota, now, clear,
+    aircraft, note, quota, source, now, clear,
     // The points of the online trails by hex; it changes along with aircraft.
     history: () => trails,
   };

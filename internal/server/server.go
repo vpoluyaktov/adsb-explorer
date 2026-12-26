@@ -326,11 +326,16 @@ type userResponse struct {
 	Role               string `json:"role"`
 	MustChangePassword bool   `json:"must_change_password"`
 	// Online is set when online aircraft are available.
-	Online bool `json:"online,omitempty"`
+	Online       bool   `json:"online,omitempty"`
+	OnlineSource string `json:"online_source,omitempty"`
 }
 
 func (s *Server) describeSession(sess auth.Session) userResponse {
-	return userResponse{Online: s.opts.Online != nil, Username: sess.Username, Role: sess.Role, MustChangePassword: sess.MustChangePassword}
+	res := userResponse{Username: sess.Username, Role: sess.Role, MustChangePassword: sess.MustChangePassword}
+	if s.opts.Online != nil {
+		res.Online, res.OnlineSource = true, s.opts.Online.Source()
+	}
+	return res
 }
 
 func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {

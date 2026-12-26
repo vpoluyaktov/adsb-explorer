@@ -3672,3 +3672,11 @@ tr.list-heading th {
   color: inherit;
   pointer-events: auto;
 }
+
+/* The paper behind OpenSky, below its line in the Radar legend. */
+small.cite {
+  display: block;
+  margin-top: 0.2rem;
+  font-size: 0.7rem;
+  color: var(--muted);
+}

@@ -7,7 +7,7 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 
 import { gridColors, gridLines } from '../grid.js';
 import { fitRadiusNm, hasPosition } from '../lib.js';
-import { ONLINE_CREDIT } from '../online.js';
+import { creditHtml } from '../online.js';
 import {
   forgetView, loadView, onLeave, saveView,
 } from '../prefs.js';
@@ -91,14 +91,15 @@ export function createScene({
 
   let attribution = new AttributionControl({ compact: false });
   map.addControl(attribution);
-  let credited = false;
+  let credited;
   // The control takes extra credits only when it is made.
   function applyCredit() {
-    if (Boolean(state.credit) === credited) return;
-    credited = Boolean(state.credit);
+    const wanted = state.credit ? creditHtml(state.source) : undefined;
+    if (wanted === credited) return;
+    credited = wanted;
     map.removeControl(attribution);
     attribution = new AttributionControl({
-      compact: false, customAttribution: credited ? ONLINE_CREDIT : undefined,
+      compact: false, customAttribution: credited,
     });
     map.addControl(attribution);
   }

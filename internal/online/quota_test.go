@@ -46,7 +46,7 @@ func TestQuotaInTheAnswer(t *testing.T) {
 	}
 	got := r.get()
 	wantQuota(t, got, 3, 0, midnight)
-	if got.State != StateLimit || !got.Resumes.Equal(got.Quota.Resets) {
+	if got.State != StateLimit || !got.Resumes.Equal(*got.Quota.Resets) {
 		t.Errorf("%+v", got)
 	}
 

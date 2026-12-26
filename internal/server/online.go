@@ -15,6 +15,8 @@ import (
 type OnlineAircraft interface {
 	Get(ctx context.Context) online.Response
 	Trails(long map[string]bool) map[string][]feed.Point
+	// Source names the service that is asked.
+	Source() string
 }
 
 func (s *Server) handleOnlineTrails(w http.ResponseWriter, _ *http.Request, _ string, _ auth.Session) {

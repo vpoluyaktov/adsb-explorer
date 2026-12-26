@@ -20,6 +20,8 @@ func (onlineStub) Trails(map[string]bool) map[string][]feed.Point {
 	return map[string][]feed.Point{"abc124": {{T: 1, Lat: 10, Lon: 20}}}
 }
 
+func (onlineStub) Source() string { return "OpenSky" }
+
 func TestOnlineAPI(t *testing.T) {
 	for _, available := range []bool{true, false} {
 		e := newEnv(t, func(o *server.Options) {
@@ -45,7 +47,7 @@ func TestOnlineAPI(t *testing.T) {
 		if body := e.do("GET", "/api/online/trails", "", cookie).Body.String(); strings.TrimSpace(body) != want {
 			t.Errorf("available %v: %s", available, body)
 		}
-		if me := e.do("GET", "/api/me", "", cookie).Body.String(); strings.Contains(me, `"online":true`) != available {
+		if me := e.do("GET", "/api/me", "", cookie).Body.String(); strings.Contains(me, `"online":true,"online_source":"OpenSky"`) != available {
 			t.Errorf("available %v: %s", available, me)
 		}
 	}

@@ -1,5 +1,5 @@
 // Package online adds aircraft that the own antenna does not hear, from
-// adsb.lol. They are held in memory only and never mixed with own reception.
+// adsb.lol or the OpenSky Network. They are held in memory only and never mixed with own reception.
 //
 // The service is asked only when a page asks for the list, at most one request
 // at a time and one per interval for everybody, within a daily quota. The
@@ -7,6 +7,7 @@
 package online
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"log/slog"
@@ -26,8 +27,12 @@ const (
 	StateUnavailable = "unavailable"
 	StateOff         = "off"
 
-	// SourceName names where the aircraft come from.
+	// SourceName names where the aircraft come from unless said otherwise.
 	SourceName = "adsb.lol"
+
+	// ReasonCredentials is why the state is "unavailable" when the service
+	// refuses the credentials.
+	ReasonCredentials = "credentials"
 
 	maxAgeSeconds = 60
 	// keepFor is how long the last list is served.
@@ -70,6 +75,8 @@ type Response struct {
 	// Refresh is how many seconds later to ask again.
 	Refresh int    `json:"refresh"`
 	Source  string `json:"source"`
+	// Reason says more about state "unavailable", if anything is known.
+	Reason string `json:"reason,omitempty"`
 	// Resumes is when requests start again, in state "limit".
 	Resumes *time.Time `json:"resumes,omitempty"`
 	// Quota is absent in state "off" only.
@@ -83,8 +90,8 @@ type Quota struct {
 	Limit int `json:"limit"`
 	Left  int `json:"left"`
 	// Resets is when the next day's quota starts, or later if the service says
-	// to wait longer.
-	Resets time.Time `json:"resets"`
+	// to wait longer. It is absent when the service's day is not known.
+	Resets *time.Time `json:"resets,omitempty"`
 }
 
 // Off is the answer while the feature is not available.
@@ -99,10 +106,20 @@ type Options struct {
 	Lat, Lon float64 // of the receiver; they stay here
 	// Radius in nm of the circle around the receiver.
 	Radius     int
-	DailyLimit int
+	DailyLimit int // in the units of Cost
 	DataDir    string
-	Clock      func() time.Time
-	Logger     *slog.Logger
+	// Name of the source, SourceName if empty, and the file for its count,
+	// FileName if empty.
+	Name, File string
+	// Cost of one request, 1 if 0.
+	Cost int
+	// DayUnknown is set when nobody says when the service's day starts.
+	DayUnknown bool
+	// Allowance is what the service grants a day, for a Source that reports
+	// what is left of it.
+	Allowance int
+	Clock     func() time.Time
+	Logger    *slog.Logger
 }
 
 // Service shares one list among all pages.
@@ -126,6 +143,7 @@ type Service struct {
 	failures int
 	limited  bool // the service said that the quota is used up
 	state    string
+	reason   string
 	pending  chan struct{} // closed when the running request ends
 
 	firstWait, freshWait time.Duration
@@ -139,7 +157,9 @@ func New(opts Options) *Service {
 	if opts.Logger == nil {
 		opts.Logger = slog.Default()
 	}
-	s := &Service{opts: opts, path: filepath.Join(opts.DataDir, FileName), state: StateOK, trails: map[string][]feed.Point{}, firstWait: firstWait, freshWait: freshWait}
+	opts.Name, opts.File = cmp.Or(opts.Name, SourceName), cmp.Or(opts.File, FileName)
+	opts.Cost = max(opts.Cost, 1)
+	s := &Service{opts: opts, path: filepath.Join(opts.DataDir, opts.File), state: StateOK, trails: map[string][]feed.Point{}, firstWait: firstWait, freshWait: freshWait}
 	s.ctx, s.cancel = context.WithCancel(context.Background())
 	count, err := loadRecord(s.path, opts.Clock(), opts.DailyLimit)
 	if err != nil {
@@ -152,6 +172,9 @@ func New(opts Options) *Service {
 	s.count, s.recorded = count, count
 	return s
 }
+
+// Source is the name of the service that is asked.
+func (s *Service) Source() string { return s.opts.Name }
 
 // interval between requests, longer as the day's quota runs low.
 func (s *Service) interval() time.Duration {
@@ -201,11 +224,16 @@ func (s *Service) start(now time.Time) {
 			s.limited, s.retry, s.failures = false, time.Time{}, 0
 		}
 	}
-	if s.closed || s.pending != nil || s.count.Used >= s.opts.DailyLimit ||
+	// The wait a service of unknown day asked for is over, so its day has
+	// started; what it reports next corrects this.
+	if s.opts.DayUnknown && s.limited && !now.Before(s.retry) {
+		s.count.Used, s.limited = 0, false
+	}
+	if s.closed || s.pending != nil || s.count.Used+s.opts.Cost > s.opts.DailyLimit ||
 		now.Before(s.retry) || now.Sub(s.asked) < s.interval()-early {
 		return
 	}
-	s.count.Used++
+	s.count.Used += s.opts.Cost
 	s.asked = now
 	s.pending = make(chan struct{})
 	s.fetches.Go(s.fetch)
@@ -217,7 +245,8 @@ func (s *Service) fetch() {
 	s.mu.Lock()
 	var write *record
 	if s.count.Block != s.recorded.Block || s.count.Used > s.recorded.Used {
-		ahead := record{Block: s.count.Block, Used: min(s.count.Used+reserve-1, max(s.opts.DailyLimit, s.count.Used))}
+		more := (reserve - 1) * s.opts.Cost
+		ahead := record{Block: s.count.Block, Used: min(s.count.Used+more, max(s.opts.DailyLimit, s.count.Used))}
 		write = &ahead
 	}
 	s.mu.Unlock()
@@ -245,7 +274,8 @@ func (s *Service) fetch() {
 		s.list, s.listAt = s.nearby(list), now
 		s.extendTrails(now)
 		s.failures, s.retry, s.limited = 0, time.Time{}, false
-		s.enter(StateOK, nil)
+		s.correct()
+		s.enter(StateOK, "", nil)
 		return
 	}
 	if s.ctx.Err() != nil {
@@ -257,22 +287,46 @@ func (s *Service) fetch() {
 	if errors.As(err, &busy) && busy.after > 0 {
 		wait = busy.after
 	}
+	reason := ""
+	if errors.Is(err, errCredentials) {
+		// Retrying soon would not help and could get the account locked.
+		reason, wait = ReasonCredentials, maxBackoff
+	}
 	// A long pause asked for means that the quota is used up there.
 	s.limited = busy.after > maxBackoff
 	s.retry = now.Add(wait)
 	if s.limited {
-		s.enter(StateLimit, err)
+		s.enter(StateLimit, "", err)
 	} else {
-		s.enter(StateUnavailable, err)
+		s.enter(StateUnavailable, reason, err)
 	}
 }
 
-// enter logs a change of state once. It requires s.mu.
-func (s *Service) enter(state string, err error) {
-	if state == s.state {
+// correct takes over what the service says is left. It requires s.mu.
+func (s *Service) correct() {
+	source, ok := s.opts.Source.(interface{ Remaining() (int, bool) })
+	if !ok {
 		return
 	}
-	s.state = state
+	left, ok := source.Remaining()
+	if !ok {
+		return
+	}
+	used := max(s.opts.DailyLimit-left, 0)
+	// A limit set below the allowance is our own: the service having more left
+	// does not undo what was used of it.
+	if s.opts.DailyLimit < s.opts.Allowance {
+		used = max(used, s.count.Used)
+	}
+	s.count.Used = used
+}
+
+// enter logs a change of state once. It requires s.mu.
+func (s *Service) enter(state, reason string, err error) {
+	if state == s.state && reason == s.reason {
+		return
+	}
+	s.state, s.reason = state, reason
 	if err != nil {
 		// Errors of the client name neither the URL nor the key.
 		s.opts.Logger.Warn("online aircraft paused", "state", state, "reason", err)
@@ -304,7 +358,7 @@ func seconds(age float64, elapsed time.Duration) float64 {
 // answer requires s.mu.
 func (s *Service) answer(now time.Time) Response {
 	r := Response{
-		State: StateOK, Time: now.UTC().Truncate(time.Second), Source: SourceName,
+		State: StateOK, Time: now.UTC().Truncate(time.Second), Source: s.opts.Name,
 		Refresh: int(s.interval() / time.Second), Aircraft: []Aircraft{},
 	}
 	// A count from an earlier day is not used up any more.
@@ -313,28 +367,33 @@ func (s *Service) answer(now time.Time) Response {
 		used, day = 0, today
 	}
 	nextDay := time.Unix((day+1)*blockSeconds, 0)
-	quota := Quota{Limit: s.opts.DailyLimit, Left: max(s.opts.DailyLimit-used, 0), Resets: nextDay}
+	cost := s.opts.Cost
+	quota := Quota{Limit: s.opts.DailyLimit / cost, Left: max(s.opts.DailyLimit-used, 0) / cost}
+	resets := nextDay
 
 	var resumes time.Time
-	if used >= s.opts.DailyLimit && s.pending == nil {
+	if used+cost > s.opts.DailyLimit && s.pending == nil {
 		resumes = nextDay
 	}
 	if s.limited && now.Before(s.retry) {
 		quota.Left = 0
 		// A wait beyond the day in which it was asked for outlasts the quota.
 		if s.retry.After(time.Unix((block(s.asked)+1)*blockSeconds, 0)) {
-			quota.Resets = s.retry
+			resets = s.retry
 		}
 		if resumes.IsZero() || s.retry.After(resumes) {
 			resumes = s.retry
 		}
 	}
-	quota.Resets = quota.Resets.UTC().Truncate(time.Second)
+	if !s.opts.DayUnknown {
+		resets = resets.UTC().Truncate(time.Second)
+		quota.Resets = &resets
+	}
 	r.Quota = &quota
 	switch {
 	case !resumes.IsZero():
 	case s.failures > 0:
-		r.State = StateUnavailable
+		r.State, r.Reason = StateUnavailable, s.reason
 		if rest := s.retry.Sub(now); rest > 0 {
 			r.Refresh = int((rest + time.Second - 1) / time.Second)
 		}

@@ -58,16 +58,20 @@ func NewClient(base, key string) *Client {
 	}
 	return &Client{
 		base: strings.TrimSuffix(base, "/"), key: key, clock: time.Now,
-		http: &http.Client{
-			Timeout: requestTimeout,
-			// The key must not follow a redirect elsewhere.
-			CheckRedirect: func(req *http.Request, via []*http.Request) error {
-				first := via[0].URL
-				if len(via) > 3 || req.URL.Host != first.Host || req.URL.Scheme != first.Scheme {
-					return errors.New("redirect refused")
-				}
-				return nil
-			},
+		http: newHTTPClient(),
+	}
+}
+
+func newHTTPClient() *http.Client {
+	return &http.Client{
+		Timeout: requestTimeout,
+		// Keys, secrets and tokens must not follow a redirect elsewhere.
+		CheckRedirect: func(req *http.Request, via []*http.Request) error {
+			first := via[0].URL
+			if len(via) > 3 || req.URL.Host != first.Host || req.URL.Scheme != first.Scheme {
+				return errors.New("redirect refused")
+			}
+			return nil
 		},
 	}
 }

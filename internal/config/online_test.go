@@ -35,3 +35,24 @@ func TestOnlineSettings(t *testing.T) {
 		}
 	}
 }
+
+func TestOpenSkySettings(t *testing.T) {
+	apply := func(env map[string]string) (Config, error) {
+		c := Default()
+		return c, c.ApplyEnv(func(n string) string { return env[n] })
+	}
+	both := map[string]string{"OPENSKY_CLIENT_ID": "id", "OPENSKY_CLIENT_SECRET": "topsecret", "ONLINE_API_KEY": "k"}
+	if c, err := apply(both); err != nil || !c.OpenSky() || c.DailyLimit() != 4000 {
+		t.Errorf("%v %d", err, c.DailyLimit())
+	}
+	for set, missing := range map[string]string{"OPENSKY_CLIENT_ID": "OPENSKY_CLIENT_SECRET", "OPENSKY_CLIENT_SECRET": "OPENSKY_CLIENT_ID"} {
+		_, err := apply(map[string]string{set: "topsecret"})
+		if err == nil || !strings.HasPrefix(err.Error(), missing) || strings.Contains(err.Error(), "topsecret") {
+			t.Errorf("only %s: %v", set, err)
+		}
+	}
+	both["OPENSKY_CLIENT_SECRET"] = "top secret"
+	if _, err := apply(both); err == nil || strings.Contains(err.Error(), "top secret") {
+		t.Errorf("%v", err)
+	}
+}

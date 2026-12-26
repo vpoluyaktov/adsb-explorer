@@ -665,13 +665,28 @@ An optional layer with aircraft that the own antenna does not hear, from adsb.lo
 - Same fields and units as readsb (see Ingest): `alt_baro`, `gs`, `baro_rate`, `track`, `seen`, `seen_pos`, plus `r` (registration) and `t` (type). Dropped: no position or `seen_pos` > 60 s, on the ground, `~` addresses, impossible values, single entries that cannot be decoded.
 - Quota: 500 requests a day without a key, more with one; the day is a fixed 24-hour block of the Unix epoch. At most one request at a time and one per interval for all users together: 10 s, 20 s once half of the day's quota is used, 60 s from 80 %. When it is used up: paused until the next block. The count survives a restart. `429` obeys `Retry-After`; other failures back off up to 5 minutes. State changes are logged once, never with the key or the request URL.
 
+### Second source: OpenSky (owner request, 2026-12-26)
+
+With `OPENSKY_CLIENT_ID` and `OPENSKY_CLIENT_SECRET` set, the aircraft come from the OpenSky Network instead of adsb.lol; without them everything stays as described above. One source per run, chosen at start and logged by name. No automatic change to adsb.lol when OpenSky fails. Exactly one of the two set: the app does not start and names the missing one. Facts from https://openskynetwork.github.io/opensky-api/rest.html:
+
+- Token: `POST https://auth.opensky-network.org/auth/realms/opensky-network/protocol/openid-connect/token`, form fields `grant_type=client_credentials`, `client_id`, `client_secret`; answer `access_token`, `expires_in` (1800 s when absent). Reused until 30 s before it expires. On `401` for data: one new token and one retry. Secret and tokens are never logged, served or sent to another host; same timeout, size limit, redirect rule and User-Agent as the adsb.lol client. Both base URLs are injectable; tests never call the real service.
+- Data: `GET https://opensky-network.org/api/states/all?lamin=&lomin=&lamax=&lomax=` with `Authorization: Bearer`. The box covers the wanted circle around **every** position of the 0.5 degree cell, so that it depends on the cell only and does not give the position away; rounded outward to 2 decimals. Near the poles or the 180 degree meridian, where one box is not possible, the feature is off with one log line.
+- Cost in credits by area of the box (square degrees): up to 25: 1, up to 100: 2, up to 400: 3, above: 4. 100 nm around latitude 47 to 48 costs 1.
+- Answer: `{"time": 1767268800, "states": [[...]]}`; `states` may be `null` or empty: no aircraft. Fields by index: 0 hex, 1 callsign, 3 `time_position`, 4 `last_contact`, 5 longitude, 6 latitude, 7 barometric altitude (m), 8 on ground, 9 speed (m/s), 10 track, 11 vertical rate (m/s), 13 geometric altitude (not used), 14 squawk; most can be `null`. A row that is too short or has wrong types is dropped alone. Converted to feet, knots and feet per minute, whole numbers. `seen_pos` = `time` - `time_position`, `seen` = `time` - `last_contact`, never negative. The limits for impossible values are those of adsb.lol. There is no registration or type.
+- OpenSky drops a position after 15 s. So that aircraft do not flicker, the client keeps the last known one of an aircraft that is missing or without position in the newest answer, with its age counted on, until the usual rules remove it (60 s, low ones 20 s), but not when it is reported on the ground.
+- Quota: 4000 credits a day, or `ONLINE_DAILY_LIMIT`. Counted in credits, in a file of its own (`online-opensky.json`), so that changing the source mixes no counts. The header `X-Rate-Limit-Remaining`, when present and a number, corrects the count in both directions. `429` obeys `X-Rate-Limit-Retry-After-Seconds`. The intervals are the same as for adsb.lol: at 1 credit a request the quota then lasts all day. `quota` in the answer is in requests (credits divided by cost, rounded down). When OpenSky's day starts is not documented, so `resets` is absent and the UI says "3912 of 4000 calls left today".
+- Refused credentials (`400`, `401`, `403` from the token address, or `401` again after a new token): state `unavailable` with `"reason": "credentials"`, a clear log line, next try after 5 minutes.
+- `source` in `GET /api/online`, and `online_source` in `GET /api/me`, is `adsb.lol` or `OpenSky`. The UI takes every name, credit and message from it: credit "The OpenSky Network" with a link to https://opensky-network.org in place of "adsb.lol (ODbL)" on the maps and Radar, "From OpenSky, not received by your antenna", "OpenSky does not answer", "OpenSky refused the credentials", Radar legend.
+- Terms: for research and non-commercial use; a publication, web pages included, should cite the paper: Matthias Schäfer, Martin Strohmeier, Vincent Lenders, Ivan Martinovic and Matthias Wilhelm, "Bringing Up OpenSky: A Large-scale ADS-B Sensor Network for Research", IPSN 2014, pp. 83-94. The README and the Radar legend cite it.
+
 ### Settings
 
 | `.env` / `config.json` | Default | Meaning |
 |---|---|---|
 | `ONLINE` / `online` | `true` | `false` removes the feature and its switch |
 | `ONLINE_API_KEY` / `online_api_key` | empty | sent as `x-api-key`; never logged or served |
-| `ONLINE_DAILY_LIMIT` / `online_daily_limit` | 500, with a key 1000 | requests a day |
+| `OPENSKY_CLIENT_ID`, `OPENSKY_CLIENT_SECRET` / `opensky_client_id`, `opensky_client_secret` | empty | both set: OpenSky instead of adsb.lol; never logged or served |
+| `ONLINE_DAILY_LIMIT` / `online_daily_limit` | 500, with a key 1000, with OpenSky 4000 | requests a day (OpenSky: credits) |
 | `ONLINE_RADIUS_NM` / `online_radius_nm` | 100 | 10 to 200 |
 
 Without a location the feature is not available.

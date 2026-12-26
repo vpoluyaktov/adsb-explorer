@@ -5,6 +5,7 @@ import {
 import { useAirspace } from '../composables/useAirspace.js';
 import { thinLabels } from '../labels.js';
 import { hasPosition } from '../lib.js';
+import { sourceOf } from '../online.js';
 import { emptyMap, prepareMap } from '../radar/airspace.js';
 import {
   COLORS, drawFlight, drawGap, drawMap, drawPairLine, drawTraffic, FONT, gapBox,
@@ -48,6 +49,8 @@ const props = defineProps({
   // Dim targets, with a data block only when selected.
   online: { type: Array, default: () => [] },
   credit: { type: Boolean, default: false },
+  // The online service, whose name is given.
+  source: { type: Object, default: () => sourceOf() },
   // Whether online aircraft can be switched on, for the legend.
   onlineAvailable: { type: Boolean, default: false },
 });
@@ -269,7 +272,8 @@ function place(context, screen, project) {
     if (at.x < -40 || at.y < -40 || at.x > size.width + 40 || at.y > size.height + 40) continue;
     const selected = item.hex === props.selected;
     const emergency = Boolean(emergencyCode(item));
-    const options = { selected, type: item.type, phase };
+    // OpenSky sends no type; a lookup of this aircraft may have found it.
+    const options = { selected, type: item.type || knownTypes.get(item.hex), phase };
     const lines = tagLines(item, options);
     const offset = directionOffset(item, props.line);
     let color = selected ? COLORS.selected : COLORS.online;
@@ -599,15 +603,16 @@ defineExpose({
       <p v-else-if="error">{{ error }}</p>
       <p v-else-if="data && !hasMap">No airspace map data.<br>Run <span>adsb-explorer -fetch-maps</span></p>
     </div>
-    <RadarLegend ref="legend" :compact="compact" :online="onlineAvailable" @closed="legendClosed" />
+    <RadarLegend ref="legend" :compact="compact" :online="onlineAvailable" :source="source"
+      @closed="legendClosed" />
     <p v-if="!credit" class="radar-note">
       NOT FOR NAVIGATION<span v-if="hasMap" :class="{ old: age > STALE_MAP_DAYS }">
         · FAA AIS · map {{ age }} d old</span>
     </p>
     <!-- With the online credit, the phone stacks the parts left of its two buttons. -->
     <p v-else class="radar-note credit" :class="{ stacked: compact }">
-      <span>NOT FOR NAVIGATION</span><span class="sep"> · </span><span><a href="https://adsb.lol"
-        target="_blank" rel="noopener">adsb.lol</a> (ODbL)</span><template v-if="hasMap"><span
+      <span>NOT FOR NAVIGATION</span><span class="sep"> · </span><span><a :href="source.url"
+        target="_blank" rel="noopener">{{ source.title }}</a>{{ source.licence }}</span><template v-if="hasMap"><span
         class="sep"> · </span><span :class="{ old: age > STALE_MAP_DAYS }">FAA AIS · map {{ age }} d old</span></template>
     </p>
   </div>

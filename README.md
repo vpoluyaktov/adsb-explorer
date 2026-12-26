@@ -158,7 +158,7 @@ Edit `.env`, then run `docker compose up -d` to apply the change. Git ignores `.
 | `HISTORY_DAYS` | `30` | Days to keep flights; `0` keeps them all |
 | `STATS_DAYS` | `365` | Days to keep daily statistics; `0` keeps them all |
 | `LOOKUPS` | `true` | Look up aircraft and routes online. See [Lookups and privacy](#lookups-and-privacy) |
-| `ONLINE`, `ONLINE_API_KEY`, `ONLINE_DAILY_LIMIT`, `ONLINE_RADIUS_NM` | | Aircraft from adsb.lol. See [Online aircraft](#online-aircraft) |
+| `ONLINE`, `ONLINE_API_KEY`, `OPENSKY_CLIENT_ID`, `OPENSKY_CLIENT_SECRET`, `ONLINE_DAILY_LIMIT`, `ONLINE_RADIUS_NM` | | Aircraft from adsb.lol. See [Online aircraft](#online-aircraft) |
 | `DATA_DIR` | `./data` | Folder for the database and login. It must belong to user id 10001 |
 
 Docker opens published ports past host firewalls such as `ufw`. Use `127.0.0.1:` in `PORT` if other computers must not reach the app directly.
@@ -348,7 +348,7 @@ The app uses two outside services. Lookups happen only when someone opens an air
 
 Neither is sent your configured location, username or password. The aircraft you look up and the map area you view can still hint at roughly where you are.
 
-For what adsb.lol receives, see [Online aircraft](#online-aircraft).
+For what adsb.lol or OpenSky receive, see [Online aircraft](#online-aircraft).
 
 To turn off adsbdb lookups, set `"lookups": false` in `config.json` and restart the app. To stop requests to OpenStreetMap, turn off **Map** on each device you use.
 
@@ -363,19 +363,31 @@ Live aircraft, trails, range rings, the list and history keep working. The map b
 
 ## Online aircraft
 
-The **Online aircraft** switch adds aircraft that your antenna does not hear, from [adsb.lol](https://www.adsb.lol) (data under [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/)). It is off until a viewer turns it on, and needs your [location](#add-your-location). Online aircraft are never stored, and never count in your statistics, history or warnings.
+The **Online aircraft** switch adds aircraft that your antenna does not hear, from [adsb.lol](https://www.adsb.lol) (data under [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/)), or from the [OpenSky Network](#opensky-instead-of-adsblol) if you set it up. It is off until a viewer turns it on, and needs your [location](#add-your-location). Online aircraft are never stored, and never count in your statistics, history or warnings.
 
 **What adsb.lol sees:** the request comes from your server, so it sees your public IP address. It gets a point rounded to half a degree, a radius large enough to cover your circle, a generic User-Agent (`flight-map/1.0`) and your key if you set one. Your exact location is never sent; the server itself drops the aircraft outside your radius.
 
 **Limits:** all viewers share one list, and the service is asked only while somebody has the switch on and the page visible: at most every 10 seconds, every 20 once half of the day's requests are used, every 60 from 80 %. When the day's requests are used up, the layer pauses until the next 24-hour period starts (00:00 UTC). The count is kept in `online.json` in the data folder.
 
-**A key** raises your allowance. Get one at <https://www.adsb.lol/mmb> and set `ONLINE_API_KEY`. Keep it secret.
+**A key** raises your allowance at adsb.lol. Get one at <https://www.adsb.lol/mmb> and set `ONLINE_API_KEY`. Keep it secret.
+
+### OpenSky instead of adsb.lol
+
+With OpenSky credentials the aircraft come from the [OpenSky Network](https://opensky-network.org) instead; without them nothing changes. To get them, sign in at opensky-network.org, open your account page and create an API client. Set its id and secret as `OPENSKY_CLIENT_ID` and `OPENSKY_CLIENT_SECRET` (in `config.json`: `opensky_client_id`, `opensky_client_secret`) and restart. Both or neither: with only one the app does not start. Keep the secret private. There is no switching back by itself when OpenSky fails.
+
+- **What OpenSky sees:** your server's public IP address, your client credentials (so it knows the account), a generic User-Agent and a box in degrees that covers your circle. The box depends only on the half-degree square you are in, never on your exact location.
+- **Quota:** 4000 credits a day. A request costs 1 to 4 credits depending on the size of the box; 100 nm at mid latitudes costs 1. OpenSky does not say when its day starts, so the page shows what is left as requests without a reset time; if the app counts the credits as used up, it asks again after 00:00 UTC, or when OpenSky says. The count is kept in `online-opensky.json`.
+- **Limits of the data:** no registration or aircraft type. Near the poles or the 180 degree meridian the layer is off.
+- **Terms:** OpenSky is for research and non-commercial use. A publication, web pages included, should cite: Matthias Schäfer, Martin Strohmeier, Vincent Lenders, Ivan Martinovic and Matthias Wilhelm, "Bringing Up OpenSky: A Large-scale ADS-B Sensor Network for Research", IPSN 2014, pp. 83-94.
+
+### Settings
 
 | `.env` / `config.json` | Default | Meaning |
 |---|---|---|
-| `ONLINE` / `online` | `true` | `false` removes the switch, and nothing is sent to adsb.lol |
+| `ONLINE` / `online` | `true` | `false` removes the switch, and nothing is sent to adsb.lol or OpenSky |
 | `ONLINE_API_KEY` / `online_api_key` | empty | Your adsb.lol key |
-| `ONLINE_DAILY_LIMIT` / `online_daily_limit` | 500, with a key 1000 | Requests a day |
+| `OPENSKY_CLIENT_ID`, `OPENSKY_CLIENT_SECRET` / `opensky_client_id`, `opensky_client_secret` | empty | Both set: OpenSky instead of adsb.lol |
+| `ONLINE_DAILY_LIMIT` / `online_daily_limit` | 500, with a key 1000, with OpenSky 4000 | Requests a day (OpenSky: credits) |
 | `ONLINE_RADIUS_NM` / `online_radius_nm` | 100 | 10 to 200 nautical miles |
 
 ## History data

@@ -13,7 +13,7 @@ import {
   circleBounds, fitRadiusNm, hasPosition,
 } from '../lib.js';
 import { onlineLook, onlineRuns, ownLook, ownRuns } from '../join.js';
-import { ONLINE_CREDIT } from '../online.js';
+import { creditHtml, sourceOf } from '../online.js';
 import {
   forgetView, loadView, onLeave, saveView,
 } from '../prefs.js';
@@ -41,6 +41,8 @@ const props = defineProps({
   online: { type: Array, default: () => [] },
   // Whether the map credit names the online source.
   credit: { type: Boolean, default: false },
+  // The online service, whose name is given.
+  source: { type: Object, default: () => sourceOf() },
 });
 const emit = defineEmits(['select', 'moved']);
 
@@ -281,8 +283,15 @@ function renderOnlineTrails() {
   ]).addTo(map);
 }
 
+// The online credit that the map shows.
+let credited = '';
+
 function applyCredit() {
-  map.attributionControl[props.credit ? 'addAttribution' : 'removeAttribution'](ONLINE_CREDIT);
+  const wanted = props.credit ? creditHtml(props.source) : '';
+  if (wanted === credited) return;
+  if (credited) map.attributionControl.removeAttribution(credited);
+  if (wanted) map.attributionControl.addAttribution(wanted);
+  credited = wanted;
 }
 
 function placeEndLabels() {
@@ -852,7 +861,7 @@ watch(() => props.online, () => {
   renderOnlineTrails();
   placeLabels();
 });
-watch(() => props.credit, applyCredit);
+watch(() => [props.credit, props.source], applyCredit);
 watch(() => [props.farthestNm, props.covered], centerMap);
 watch(() => props.inset, applyInset);
 watch(() => props.tiles, applyGround);
