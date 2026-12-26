@@ -79,6 +79,9 @@ type Config struct {
 	// SDRDevice is the serial number of the dongle in process mode; empty takes
 	// the first one. Only the SDR_DEVICE environment variable sets it.
 	SDRDevice string `json:"-"`
+	// SDRGain is the tuner gain in dB in process mode; empty leaves the
+	// decoder at its default, the maximum. Only SDR_GAIN sets it.
+	SDRGain string `json:"-"`
 }
 
 // Default returns the configuration used for omitted fields.

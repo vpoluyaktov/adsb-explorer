@@ -371,6 +371,7 @@ func newDecoderProcess(cfg config.Config) (*decoder.Process, error) {
 		OutputDir:  output,
 		DataDir:    cfg.DataDir,
 		Serial:     cfg.SDRDevice,
+		Gain:       cfg.SDRGain,
 	}), nil
 }
 

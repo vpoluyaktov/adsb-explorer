@@ -48,6 +48,9 @@ type ProcessOptions struct {
 	DataDir string
 	// Serial selects the dongle; empty takes the first one.
 	Serial string
+	// Gain is the tuner gain in dB; empty leaves the decoder's default. The
+	// decoder uses the nearest step the tuner has, so 0 is the lowest one.
+	Gain   string
 	Logger *slog.Logger
 	// RestartDelay follows an unexpected exit, 10s by default.
 	RestartDelay time.Duration
@@ -223,6 +226,9 @@ func (p *Process) runOnce(ctx context.Context, out *lineLog) (State, error) {
 	args := []string{"--quiet", "--fix", "--write-json", p.opts.OutputDir, "--write-json-every", "1"}
 	args = append(args, networkArgs...)
 	index := -1
+	if p.opts.Gain != "" {
+		args = append(args, "--gain", p.opts.Gain)
+	}
 	if p.opts.Serial != "" {
 		var err error
 		if index, err = p.findDevice(ctx); err != nil {

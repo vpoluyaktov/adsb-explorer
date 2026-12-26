@@ -1,0 +1,37 @@
+name: Test image
+description: Set up multi-platform builds, then build the amd64 image and check that it starts.
+runs:
+  using: composite
+  steps:
+    - uses: docker/setup-qemu-action@v4
+    - uses: docker/setup-buildx-action@v4
+    - name: Both compose files differ only in the image
+      shell: bash
+      run: |
+        settings() {
+          docker compose --project-directory . -f "$1" config --format json |
+            jq -S 'del(.services[].build, .services[].image)'
+        }
+        settings compose.yaml > "$RUNNER_TEMP/source.json"
+        settings deploy/compose.yaml > "$RUNNER_TEMP/published.json"
+        diff "$RUNNER_TEMP/source.json" "$RUNNER_TEMP/published.json"
+    - name: Load the amd64 image
+      uses: docker/build-push-action@v7
+      with:
+        context: .
+        platforms: linux/amd64
+        load: true
+        tags: adsb-explorer:local
+    # Without a dongle the app must still start and report healthy.
+    - name: Start and wait until healthy
+      shell: bash
+      run: |
+        mkdir -p data
+        sudo chown 10001:10001 data
+        docker compose up -d --no-build --wait --wait-timeout 90
+    - name: Show logs and stop
+      if: always()
+      shell: bash
+      run: |
+        docker compose logs
+        docker compose down

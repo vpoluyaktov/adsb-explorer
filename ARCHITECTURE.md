@@ -7,19 +7,11 @@ Web app showing live aircraft received by a local RTL-SDR dongle. Hobby project.
 1. **Decoder** (`adsb-decoder.service`): `dump1090-mutability` (later also `readsb`) owns the dongle and writes `aircraft.json` once per second.
 2. **App** (`adsb-explorer.service`): one Go binary, web UI embedded. Reads that file only. Never touches the USB device.
 
-No Cloud Run, GKE or Terraform: the hardware is local. GitHub Actions only tests and builds.
+No Cloud Run, GKE or Terraform: the hardware is local. GitHub Actions tests, builds and publishes the image; it deploys nothing.
 
-## Phases
+## Scope
 
-1. (done) ingest, auth, WebSocket, basic map, systemd units, CI, tests, README.
-2. (done) rotated icons, trails, range rings, details panel, sortable table, emergency squawks (7500/7600/7700).
-2b. (done) UI rewrite in Vue 3: colorful, iPhone and desktop.
-3. (done) adsbdb lookups with cache; SQLite history.
-3b. (done) 3D view.
-4. Optional Claude API features (key from env var). Answers only from received/looked-up data, guesses labeled.
-5. Pi builds, Nginx Proxy Manager guide, final README.
-
-Build only the current phase.
+Done: live 2D and 3D maps, Radar and Raw screens, accounts, history, lookups, online aircraft, proximity warnings, Docker images for amd64, arm64 and arm/v7. Not tested on a real Raspberry Pi yet. Postponed: optional Claude API features (key from an env var; answers only from received or looked-up data, guesses labeled).
 
 ## Toolchain and layout
 
@@ -202,7 +194,8 @@ The image itself sets `DECODER_MODE=process`, `AIRCRAFT_JSON=/run/adsb-decoder/a
 - USB: bind mount `/dev/bus/usb` and `device_cgroup_rules: ["c 189:* rmw"]`, not a single device path, so replugging works. The rule covers all USB devices; file permissions limit it to those open to `plugdev`. libusb must find replugged devices without udev in the container; test it or document the limit.
 - `DATA_DIR` must be writable by 10001. Wrong ownership gives a clear error with the command that fixes it.
 - `restart: unless-stopped`; health check through a subcommand or flag of the binary against an unauthenticated `GET /healthz`, which reveals nothing beyond being up and stays healthy when the dongle is missing or released. Log size limited (`max-size`, `max-file`).
-- CI builds the image without publishing it. Publishing to a registry is a later decision by the owner.
+- CI publishes the image to GitHub's registry after all tests: `edge` and `sha-<commit>` from `main`, the version and `latest` from tags `v*`; never from pull requests. `deploy/compose.yaml` uses it; it must equal `compose.yaml` apart from the image, which CI checks.
+- `SDR_GAIN` (environment only, like `SDR_DEVICE`): receiver gain from 0 to 50 dB, passed to the decoder, which takes the nearest step of the tuner. Empty is the maximum gain, 0 the lowest.
 
 ### Switch
 
@@ -704,7 +697,7 @@ With `OPENSKY_CLIENT_ID` and `OPENSKY_CLIENT_SECRET` set, the aircraft come from
 
 - Token: `POST https://auth.opensky-network.org/auth/realms/opensky-network/protocol/openid-connect/token`, form fields `grant_type=client_credentials`, `client_id`, `client_secret`; answer `access_token`, `expires_in` (1800 s when absent). Reused until 30 s before it expires. On `401` for data: one new token and one retry. Secret and tokens are never logged, served or sent to another host; same timeout, size limit, redirect rule and User-Agent as the adsb.lol client. Both base URLs are injectable; tests never call the real service.
 - Data: `GET https://opensky-network.org/api/states/all?lamin=&lomin=&lamax=&lomax=` with `Authorization: Bearer`. The box covers the wanted circle around **every** position of the 0.5 degree cell, so that it depends on the cell only and does not give the position away; rounded outward to 2 decimals. Near the poles or the 180 degree meridian, where one box is not possible, the feature is off with one log line.
-- Cost in credits by area of the box (square degrees): up to 25: 1, up to 100: 2, up to 400: 3, above: 4. 100 nm around latitude 47 to 48 costs 1.
+- Cost in credits by area of the box (square degrees): up to 25: 1, up to 100: 2, up to 400: 3, above: 4. 100 nm at mid latitudes costs 1.
 - Answer: `{"time": 1767268800, "states": [[...]]}`; `states` may be `null` or empty: no aircraft. Fields by index: 0 hex, 1 callsign, 3 `time_position`, 4 `last_contact`, 5 longitude, 6 latitude, 7 barometric altitude (m), 8 on ground, 9 speed (m/s), 10 track, 11 vertical rate (m/s), 13 geometric altitude (not used), 14 squawk; most can be `null`. A row that is too short or has wrong types is dropped alone. Converted to feet, knots and feet per minute, whole numbers. `seen_pos` = `time` - `time_position`, `seen` = `time` - `last_contact`, never negative. The limits for impossible values are those of adsb.lol. There is no registration or type.
 - OpenSky drops a position after 15 s. So that aircraft do not flicker, the client keeps the last known one of an aircraft that is missing or without position in the newest answer, with its age counted on, until the usual rules remove it (60 s, low ones 20 s), but not when it is reported on the ground.
 - Quota: 4000 credits a day, or `ONLINE_DAILY_LIMIT`. Counted in credits, in a file of its own (`online-opensky.json`), so that changing the source mixes no counts. The header `X-Rate-Limit-Remaining`, when present and a number, corrects the count in both directions. `429` obeys `X-Rate-Limit-Retry-After-Seconds`. The intervals are the same as for adsb.lol: at 1 credit a request the quota then lasts all day. `quota` in the answer is in requests (credits divided by cost, rounded down). When OpenSky's day starts is not documented, so `resets` is absent and the UI says "3912 of 4000 calls left today".

@@ -2,7 +2,7 @@ APP := adsb-explorer
 BUILD := CGO_ENABLED=0 go build -trimpath -ldflags "-s -w"
 GO_FILES = find . -name node_modules -prune -o -name '*.go' -print0
 
-.PHONY: all web-build build cross run test vet fmt fmt-check lint test-web check
+.PHONY: all web-build build cross run test vet fmt fmt-check lint test-web licenses licenses-check check
 
 all: check build
 
@@ -43,5 +43,12 @@ fmt-check:
 # Needs golangci-lint v2, built with a Go version at least as new as go.mod.
 lint:
 	golangci-lint run ./...
+
+# Needs "npm ci" in web/ first. Run it after changing a dependency.
+licenses:
+	cd web && node tools/third-party.mjs
+
+licenses-check:
+	cd web && node tools/third-party.mjs --check
 
 check: fmt-check vet lint test test-web

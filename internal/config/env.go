@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -21,6 +22,8 @@ const (
 	dailyLimit        = 500
 	dailyLimitWithKey = 1000
 	dailyCredits      = 4000
+
+	maxGain = 50
 )
 
 // OpenSky reports whether OpenSky is the source of online aircraft.
@@ -43,6 +46,15 @@ func (c Config) DailyLimit() int {
 // validKey keeps a key usable as a header value.
 func validKey(key string) bool {
 	return !strings.ContainsFunc(key, func(r rune) bool { return r <= ' ' || r > '~' })
+}
+
+// gainPattern is a plain decimal number. A sign is left out on purpose: the
+// decoder takes -10 to mean automatic gain.
+var gainPattern = regexp.MustCompile(`^[0-9]+(\.[0-9]+)?$`)
+
+func validGain(v string) bool {
+	db, err := strconv.ParseFloat(v, 64)
+	return gainPattern.MatchString(v) && err == nil && db <= maxGain
 }
 
 func validDecoderMode(mode string) bool { return mode == DecoderSystemd || mode == DecoderProcess }
@@ -75,6 +87,12 @@ func (c *Config) ApplyEnv(getenv func(string) string) error {
 	}
 	if v := get("SDR_DEVICE"); v != "" {
 		c.SDRDevice = v
+	}
+	if v := get("SDR_GAIN"); v != "" {
+		if !validGain(v) {
+			return invalid("SDR_GAIN", "a number from 0 to 50 (dB)")
+		}
+		c.SDRGain = v
 	}
 
 	lat, lon := get("LOCATION_LAT"), get("LOCATION_LON")

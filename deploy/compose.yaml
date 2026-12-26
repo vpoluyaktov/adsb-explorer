@@ -1,0 +1,59 @@
+# Runs the published image; no source needed. Settings go in .env; see .env.example.
+# Apart from the image, this is the same as compose.yaml in the repository root. CI checks that.
+name: adsb-explorer
+
+services:
+  adsb-explorer:
+    image: ghcr.io/vpoluyaktov/adsb-explorer:${ADSB_EXPLORER_VERSION:-latest}
+    restart: unless-stopped
+    # Saving the history on shutdown can take longer than the default 10 s on a slow disk.
+    stop_grace_period: 90s
+    ports:
+      - "${PORT:-8095}:8095"
+    environment:
+      SDR_DEVICE: "${SDR_DEVICE:-}"
+      SDR_GAIN: "${SDR_GAIN:-}"
+      LOCATION_LAT: "${LOCATION_LAT:-}"
+      LOCATION_LON: "${LOCATION_LON:-}"
+      TZ: "${TZ:-UTC}"
+      ALLOWED_ORIGINS: "${ALLOWED_ORIGINS:-}"
+      HISTORY_DAYS: "${HISTORY_DAYS:-30}"
+      STATS_DAYS: "${STATS_DAYS:-365}"
+      LOOKUPS: "${LOOKUPS:-true}"
+      WEATHER_ENABLED: "${WEATHER_ENABLED:-true}"
+      ONLINE: "${ONLINE:-true}"
+      ONLINE_API_KEY: "${ONLINE_API_KEY:-}"
+      OPENSKY_CLIENT_ID: "${OPENSKY_CLIENT_ID:-}"
+      OPENSKY_CLIENT_SECRET: "${OPENSKY_CLIENT_SECRET:-}"
+      ONLINE_DAILY_LIMIT: "${ONLINE_DAILY_LIMIT:-}"
+      ONLINE_RADIUS_NM: "${ONLINE_RADIUS_NM:-100}"
+    volumes:
+      - "${DATA_DIR:-./data}:/data"
+      # The whole bus, not one device: the path changes when the dongle is replugged.
+      - /dev/bus/usb:/dev/bus/usb
+    # 189 is the USB major number. File permissions still limit access to devices
+    # that the host opens to plugdev, which is group 46 on Debian and Ubuntu.
+    device_cgroup_rules:
+      - "c 189:* rmw"
+    group_add:
+      - "46"
+    user: "10001:10001"
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+      - /run/adsb-decoder:size=16m,uid=10001,gid=10001,mode=0755
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/adsb-explorer", "-healthcheck"]
+      interval: 30s
+      timeout: 5s
+      start_period: 15s
+      retries: 3
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

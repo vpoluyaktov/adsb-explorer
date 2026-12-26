@@ -16,7 +16,7 @@ import (
 
 // The fake lists two dongles for "--device-index ?" and otherwise runs until
 // stopped, noting its arguments and process id.
-func newProcess(t *testing.T, serial, onTerm string) (*decoder.Process, string) {
+func newProcess(t *testing.T, serial, onTerm string, gain ...string) (*decoder.Process, string) {
 	t.Helper()
 	dir := t.TempDir()
 	script := filepath.Join(dir, "decoder.sh")
@@ -37,7 +37,7 @@ while :; do sleep 0.05; done
 		t.Fatal(err)
 	}
 	p := decoder.NewProcess(decoder.ProcessOptions{
-		Executable: script, OutputDir: dir, DataDir: dir, Serial: serial,
+		Executable: script, OutputDir: dir, DataDir: dir, Serial: serial, Gain: strings.Join(gain, ""),
 		RestartDelay: 50 * time.Millisecond, KillAfter: 500 * time.Millisecond, ReadyAfter: 50 * time.Millisecond,
 	})
 	t.Cleanup(p.Close)
@@ -144,6 +144,24 @@ func TestProcessSelectsDongleBySerial(t *testing.T) {
 	args, err := os.ReadFile(filepath.Join(dir, "args"))
 	if err != nil || !strings.HasSuffix(strings.TrimSpace(string(args)), "--device-index 1") {
 		t.Errorf("args %q, %v", args, err)
+	}
+}
+
+func TestProcessGain(t *testing.T) {
+	for _, tt := range []struct{ serial, gain, want string }{
+		{"", "", ""}, {"", "0", "--gain 0"}, {"BBB", "40.2", "--gain 40.2 --device-index 1"},
+	} {
+		p, dir := newProcess(t, tt.serial, "exit 0", tt.gain)
+		if err := p.Begin(); err != nil {
+			t.Fatal(err)
+		}
+		pid(t, dir)
+		args, err := os.ReadFile(filepath.Join(dir, "args"))
+		got := strings.TrimSpace(string(args))
+		if err != nil || !strings.HasSuffix(got, tt.want) || strings.Contains(got, "--gain") != (tt.gain != "") {
+			t.Errorf("gain %q: args %q, %v", tt.gain, got, err)
+		}
+		p.Close()
 	}
 }
 

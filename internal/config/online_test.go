@@ -69,3 +69,20 @@ func TestWeatherSetting(t *testing.T) {
 		t.Error("an invalid value")
 	}
 }
+
+func TestGainSetting(t *testing.T) {
+	for value, valid := range map[string]bool{
+		"": true, "0": true, "0.0": true, "7": true, "40.2": true, "49.6": true, "50": true, "50.0": true, " 20 ": true,
+		"50.1": false, "51": false, "-10": false, "-0": false, "+20": false, "1e1": false, "0x14": false, "NaN": false,
+		"Inf": false, "20dB": false, "20 5": false, "20,5": false, ".5": false, "5.": false, "max": false, "2_0": false,
+	} {
+		c := Default()
+		err := c.ApplyEnv(func(n string) string { return map[string]string{"SDR_GAIN": value}[n] })
+		if (err == nil) != valid || err != nil && !strings.Contains(err.Error(), "SDR_GAIN") {
+			t.Errorf("%q: %v", value, err)
+		}
+		if err == nil && c.SDRGain != strings.TrimSpace(value) {
+			t.Errorf("%q gives %q", value, c.SDRGain)
+		}
+	}
+}

@@ -12,6 +12,7 @@ services:
       - "${PORT:-8095}:8095"
     environment:
       SDR_DEVICE: "${SDR_DEVICE:-}"
+      SDR_GAIN: "${SDR_GAIN:-}"
       LOCATION_LAT: "${LOCATION_LAT:-}"
       LOCATION_LON: "${LOCATION_LON:-}"
       TZ: "${TZ:-UTC}"

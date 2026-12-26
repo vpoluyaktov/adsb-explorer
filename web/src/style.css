@@ -1647,7 +1647,7 @@ button.record {
   }
 }
 
-@media (min-width: 800px) and (max-width: 1379.98px) and (min-height: 500px) {
+@media (min-width: 800px) and (max-width: 1599.98px) and (min-height: 500px) {
   .live.scope .map-controls {
     bottom: calc(var(--inset) + 4.7rem);
   }

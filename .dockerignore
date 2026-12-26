@@ -3,6 +3,8 @@
 *
 !go.mod
 !go.sum
+!LICENSE
+!THIRD_PARTY_LICENSES.md
 !cmd
 !internal
 !web
@@ -10,6 +12,7 @@
 web/node_modules
 web/dist
 web/test
+web/tools
 **/testdata
 **/*_test.go
 **/*.test.js

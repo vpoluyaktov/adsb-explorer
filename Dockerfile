@@ -29,6 +29,7 @@ RUN apt-get update \
     && useradd --uid 10001 --gid 10001 --no-create-home --home-dir /data --shell /usr/sbin/nologin adsb \
     && install -d -o 10001 -g 10001 -m 0700 /data \
     && install -d -o 10001 -g 10001 -m 0755 /run/adsb-decoder
+COPY LICENSE THIRD_PARTY_LICENSES.md /usr/share/doc/adsb-explorer/
 COPY --from=build /out/adsb-explorer /usr/local/bin/adsb-explorer
 
 ENV DECODER_MODE=process \
