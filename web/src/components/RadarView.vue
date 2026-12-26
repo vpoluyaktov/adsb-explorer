@@ -221,6 +221,9 @@ function place(context, screen, project) {
   context.font = `${fontSize}px ${FONT}`;
   const charWidth = context.measureText('0').width;
   const targets = [];
+  // Each history dot in the look of the source its point came from.
+  const dotsOf = (trail) => historyDots(trail)
+    .map((p) => ({ ...screen.at(project(p.lat, p.lon)), online: p.online }));
   const paired = new Set(props.pairs.flatMap(({ a, b }) => [a.hex, b.hex]));
   for (const item of props.view.aircraft) {
     const near = paired.has(item.hex);
@@ -252,7 +255,7 @@ function place(context, screen, project) {
       near,
       width: Math.ceil(tagColumns(item, options) * charWidth) + 2,
       height: lines.length * lineHeight,
-      dots: historyDots(props.view.trails.get(item.hex)).map((p) => screen.at(project(p.lat, p.lon))),
+      dots: dotsOf(props.view.trails.get(item.hex)),
       ahead: offset && screen.at([position[0] + offset[0], position[1] + offset[1]]),
     });
   }
@@ -275,7 +278,6 @@ function place(context, screen, project) {
       hex: item.hex,
       ...at,
       color,
-      past: COLORS.online,
       aheadColor: color,
       emergency,
       // Never dimmed: a position from the service is always some seconds old.
@@ -287,7 +289,7 @@ function place(context, screen, project) {
       forced: selected || emergency,
       width: Math.ceil(tagColumns(item, options) * charWidth) + 2,
       height: lines.length * lineHeight,
-      dots: historyDots(item.trail).map((p) => screen.at(project(p.lat, p.lon))),
+      dots: dotsOf(item.trail),
       ahead: offset && screen.at([position[0] + offset[0], position[1] + offset[1]]),
     });
   }

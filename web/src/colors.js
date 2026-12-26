@@ -45,6 +45,12 @@ export function assignColors(previous, present, kept) {
     taken.add(color);
     colors.set(hex, color);
   }
+  // A trail can be of an aircraft this page never heard, and it has a color to itself too.
+  for (const hex of kept.filter((item) => !colors.has(item)).sort()) {
+    const color = freeColor(hex, taken, reserved);
+    reserved.add(color);
+    colors.set(hex, color);
+  }
   return colors;
 }
 

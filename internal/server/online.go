@@ -14,13 +14,19 @@ import (
 // implements it.
 type OnlineAircraft interface {
 	Get(ctx context.Context) online.Response
-	Trails() map[string][]feed.Point
+	Trails(long map[string]bool) map[string][]feed.Point
 }
 
 func (s *Server) handleOnlineTrails(w http.ResponseWriter, _ *http.Request, _ string, _ auth.Session) {
 	trails := map[string][]feed.Point{}
 	if s.opts.Online != nil {
-		trails = s.opts.Online.Trails()
+		// An aircraft the receiver has a trail of gets its online trail for as
+		// long. Read first: the two services never hold both locks.
+		long := map[string]bool{}
+		for hex := range s.opts.Feed.Trails() {
+			long[hex] = true
+		}
+		trails = s.opts.Online.Trails(long)
 	}
 	s.writeJSON(w, http.StatusOK, trailsResponse{Trails: trails})
 }

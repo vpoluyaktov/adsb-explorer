@@ -20,7 +20,7 @@ func (r *rig) answerWith(after time.Duration, list ...Aircraft) {
 func TestTrails(t *testing.T) {
 	t.Parallel()
 	r := newRig(t, 500)
-	if got := r.Trails(); got == nil || len(got) != 0 || r.src.calls.Load() != 0 {
+	if got := r.Trails(nil); got == nil || len(got) != 0 || r.src.calls.Load() != 0 {
 		t.Fatalf("%v, %d requests", got, r.src.calls.Load())
 	}
 	alt, heading := 12000.0, 359.7
@@ -35,7 +35,7 @@ func TestTrails(t *testing.T) {
 	r.answerWith(10*time.Second, at(10.3, 60)) // older than the last point
 	r.answerWith(10*time.Second, at(10.4, 0))
 
-	got := r.Trails()
+	got := r.Trails(nil)
 	points := got["abc123"]
 	if len(got) != 1 || len(points) != 3 || points[0].T != t0.Unix()-2 || points[1].T != t0.Unix()+9 ||
 		points[2].Lat != 10.4 || *points[0].Alt != alt || *points[0].Track != 0 {
@@ -44,11 +44,11 @@ func TestTrails(t *testing.T) {
 
 	// Missing from an answer: not served, but not forgotten.
 	r.answerWith(10 * time.Second)
-	if got := r.Trails(); len(got) != 0 {
+	if got := r.Trails(nil); len(got) != 0 {
 		t.Errorf("absent: %v", got)
 	}
 	r.answerWith(10*time.Second, at(10.5, 0))
-	if got := r.Trails()["abc123"]; len(got) != 4 {
+	if got := r.Trails(nil)["abc123"]; len(got) != 4 {
 		t.Errorf("back: %v", got)
 	}
 
@@ -57,33 +57,47 @@ func TestTrails(t *testing.T) {
 	r.clock.add(2 * time.Minute)
 	r.get()
 	calls := r.src.calls.Load()
-	if got := r.Trails()["abc123"]; len(got) != 2 {
+	if got := r.Trails(nil)["abc123"]; len(got) != 2 {
 		t.Errorf("after 2 minutes: %v", got)
 	}
 	r.clock.add(55 * time.Second)
-	if got := r.Trails()["abc123"]; len(got) != 1 || got[0].Lat != 10.5 {
+	if got := r.Trails(nil)["abc123"]; len(got) != 1 || got[0].Lat != 10.5 {
 		t.Errorf("after 3 minutes: %v", got)
 	}
 	r.clock.add(10 * time.Second)
-	if got := r.Trails(); len(got) != 0 || len(r.trails) != 0 || r.src.calls.Load() != calls {
+	if got := r.Trails(nil); len(got) != 0 || r.src.calls.Load() != calls {
 		t.Errorf("expired: %v", got)
 	}
 }
 
-func TestTrailAgeBoundary(t *testing.T) {
+func TestTrailAgeBoundaries(t *testing.T) {
 	t.Parallel()
-	if feed.TrailMaxAge != 10*time.Minute {
-		t.Errorf("own trails keep %v", feed.TrailMaxAge)
-	}
 	r := newRig(t, 500)
-	r.answerWith(0, Aircraft{Hex: "abc123", Lat: 10.1, Lon: 20.7})
-	r.clock.add(3 * time.Minute)
-	if got := r.Trails(); len(got) != 1 {
-		t.Errorf("at 3 minutes: %v", got)
+	near := func(hex string, lat float64) Aircraft { return Aircraft{Hex: hex, Lat: lat, Lon: 20.7} }
+	r.answerWith(0, near("abc123", 10.1), near("def456", 10.1))
+	r.answerWith(time.Minute, near("abc123", 10.2), near("def456", 10.2))
+	own := map[string]bool{"def456": true, "000000": true}
+	counts := func(when string, other, long int) {
+		t.Helper()
+		got := r.Trails(own)
+		if len(got["abc123"]) != other || len(got["def456"]) != long || len(got) != min(other, 1)+min(long, 1) {
+			t.Errorf("%s: %v", when, got)
+		}
 	}
+	r.clock.add(2 * time.Minute)
+	counts("first point 3 minutes old", 2, 2)
 	r.clock.add(time.Second)
-	if got := r.Trails(); len(got) != 0 {
-		t.Errorf("past 3 minutes: %v", got)
+	counts("past 3 minutes", 1, 2)
+	r.clock.add(time.Minute)
+	counts("all past 3 minutes", 0, 2)
+	r.clock.add(6*time.Minute - time.Second)
+	counts("first point 10 minutes old", 0, 2)
+	r.clock.add(time.Second)
+	counts("past 10 minutes", 0, 1)
+	r.clock.add(time.Minute)
+	counts("all past 10 minutes", 0, 0)
+	if len(r.trails) != 0 {
+		t.Errorf("still kept: %v", r.trails)
 	}
 }
 

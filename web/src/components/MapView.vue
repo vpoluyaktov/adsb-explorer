@@ -10,9 +10,10 @@ import {
 import { controlRects, labelSizer } from '../labelRoom.js';
 import { pickNearest } from '../map3d/math.js';
 import {
-  circleBounds, fitRadiusNm, hasPosition, visibleTrails,
+  circleBounds, fitRadiusNm, hasPosition,
 } from '../lib.js';
-import { ONLINE_CREDIT, smoothed } from '../online.js';
+import { onlineLook, onlineRuns, ownLook, ownRuns } from '../join.js';
+import { ONLINE_CREDIT } from '../online.js';
 import {
   forgetView, loadView, onLeave, saveView,
 } from '../prefs.js';
@@ -256,7 +257,8 @@ function removeOnlineTrail() {
 }
 
 function renderOnlineTrails() {
-  const trails = props.online.map((item) => item.trail).filter((trail) => trail?.length > 1);
+  const { trails: own, aircraft } = props.view;
+  const trails = onlineLook(own, aircraft, props.online).map(({ trail }) => trail);
   const key = [darkQuery.matches, ...trails];
   if (key.length === onlineTrailKey.length && key.every((part, i) => part === onlineTrailKey[i])) {
     return;
@@ -268,7 +270,8 @@ function renderOnlineTrails() {
     map.createPane('onlineTrails').style.zIndex = 390;
     onlineRenderer = L.canvas({ padding: 0.5, pane: 'onlineTrails' });
   }
-  const latlngs = trails.map((trail) => smoothed(trail).map((p) => [p.lat, p.lon]));
+  const latlngs = trails.flatMap((trail) => onlineRuns(trail)
+    .map((run) => run.points.map((p) => [p.lat, p.lon])));
   const line = (color, weight, opacity) => L.polyline(latlngs, {
     color, weight, opacity, renderer: onlineRenderer, interactive: false,
   });
@@ -519,7 +522,8 @@ function renderMarkers() {
 // A white casing sets the trails off from a dark ground.
 function drawTrail(group, points, color) {
   group.clearLayers();
-  const latlngs = smoothPath(points).map((p) => [p.lat, p.lon]);
+  // The parts received, smoothed with the others.
+  const latlngs = ownRuns(points).map((run) => run.points.map((p) => [p.lat, p.lon]));
   const line = (stroke, weight, opacity) => L.polyline(latlngs, {
     color: stroke, weight, opacity, renderer, interactive: false,
   }).addTo(group);
@@ -529,14 +533,13 @@ function drawTrail(group, points, color) {
 
 function renderTrails() {
   const { aircraft, colors } = props.view;
-  const trails = visibleTrails(props.view.trails, aircraft);
-  const items = new Map(aircraft.map((item) => [item.hex, item]));
-  for (const [hex, points] of trails) {
+  const trails = ownLook(props.view.trails, aircraft, props.online);
+  for (const [hex, { points, item }] of trails) {
     if (!trailLayers.has(hex)) trailLayers.set(hex, { group: L.layerGroup().addTo(map), key: '' });
     const layer = trailLayers.get(hex);
-    const color = colorOf(colors, items.get(hex));
+    const color = colorOf(colors, item);
     const key = [points.length, points[0]?.t, points[points.length - 1]?.t, color,
-      darkQuery.matches].join();
+      darkQuery.matches, points.filter((point) => point.online).length].join();
     if (layer.key === key) continue;
     layer.key = key;
     drawTrail(layer.group, points, color);
@@ -844,6 +847,8 @@ watch(() => [props.view, props.selected, props.pairs], render);
 // New online data redraws only its own markers.
 watch(() => props.online, () => {
   renderOnline();
+  // Some of them have an own part behind them.
+  renderTrails();
   renderOnlineTrails();
   placeLabels();
 });

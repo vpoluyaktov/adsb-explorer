@@ -3473,7 +3473,7 @@ button.record {
   visibility: hidden;
 }
 
-.phone-panel.sliding > .height-row {
+.phone-panel.sliding .held {
   padding-inline: 0.5rem;
   visibility: visible;
   background: var(--surface);
@@ -3602,33 +3602,49 @@ tr.list-heading th {
   font-variant-numeric: tabular-nums;
 }
 
+/* The panel's divider, between the switch and its slider. */
+.phone-panel .area-row {
+  border-top: 1px solid var(--line);
+}
+
 .online-switch {
   position: relative;
   display: flex;
 }
 
 /* Right below the switch, over the map. */
-.online-note {
+.online-below {
   position: absolute;
   top: calc(100% + 3px);
   left: 50%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
   width: max-content;
+  transform: translateX(-50%);
+}
+
+.online-below .exaggeration {
+  width: 9rem;
+}
+
+.online-note {
   padding: 0 0.4rem;
   font-size: 0.7rem;
   font-variant-numeric: tabular-nums;
   color: var(--muted);
   background: color-mix(in srgb, var(--surface) 85%, transparent);
   border-radius: 0.4rem;
-  transform: translateX(-50%);
 }
 
-/* Room for that line between the rows of a narrow window, and clear of the attribution. */
+/* Room for the slider and that line between the rows of a narrow window, and clear of the attribution. */
 .mode-stack.noted .button-row {
-  row-gap: 1.2rem;
+  row-gap: 5.6rem;
 }
 
 .mode-stack.noted {
-  margin-bottom: 1.1rem;
+  margin-bottom: 5.5rem;
 }
 
 .radar-note.stacked {

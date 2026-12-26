@@ -23,10 +23,11 @@ const props = defineProps({
   online: { type: Boolean, default: undefined },
   onlineNote: { type: String, default: '' },
   onlineQuota: { type: String, default: '' },
+  onlineArea: { type: Number, required: true },
 });
 const emit = defineEmits(['reset', 'legend', 'zoom', 'update:mode', 'update:tiles',
   'update:curtain', 'update:exaggeration', 'update:layers', 'update:filter', 'update:line',
-  'update:online']);
+  'update:online', 'update:onlineArea']);
 
 const ICONS = {
   '2d': 'M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3zM9 3v15M15 6v15',
@@ -123,6 +124,7 @@ onBeforeUnmount(() => {
     <PhonePanel v-if="menu.open === 'settings'" :mode="mode" :page="menu.page" :tiles="tiles"
       :curtain="curtain" :exaggeration="exaggeration" :range="range" :layers="layers"
       :filter="filter" :line="line" :online="online" :online-note="onlineNote" :online-quota="onlineQuota"
+      :online-area="onlineArea" @update:online-area="emit('update:onlineArea', $event)"
       @update:online="emit('update:online', $event)" @page="page" @legend="legend" @zoom="emit('zoom', $event)"
       @update:tiles="emit('update:tiles', $event)" @update:curtain="emit('update:curtain', $event)"
       @update:exaggeration="emit('update:exaggeration', $event)"

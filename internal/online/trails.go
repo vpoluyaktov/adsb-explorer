@@ -8,8 +8,10 @@ import (
 	"adsb-explorer/internal/feed"
 )
 
-// trailMaxAge is shorter than for own trails, which keep feed.TrailMaxAge.
-const trailMaxAge = 3 * time.Minute
+// shownTrailAge is how much of a trail is served for an aircraft without an own
+// trail. All of them are kept for feed.TrailMaxAge, as own trails are, which at
+// one point in 10 s is far below feed.TrailMaxPoints.
+const shownTrailAge = 3 * time.Minute
 
 // maxTrails bounds the memory should the service report absurd numbers.
 const maxTrails = 5000
@@ -44,12 +46,9 @@ func (s *Service) extendTrails(now time.Time) {
 
 // pruneTrails requires s.mu.
 func (s *Service) pruneTrails(now time.Time) {
-	oldest := now.Add(-trailMaxAge).Unix()
 	for hex, points := range s.trails {
-		// The points are in order of time.
-		keep := slices.IndexFunc(points, func(p feed.Point) bool { return p.T >= oldest })
-		switch {
-		case keep < 0:
+		switch keep := since(points, now.Add(-feed.TrailMaxAge)); {
+		case keep == len(points):
 			delete(s.trails, hex)
 		case keep > 0:
 			s.trails[hex] = slices.Delete(points, 0, keep)
@@ -57,15 +56,30 @@ func (s *Service) pruneTrails(now time.Time) {
 	}
 }
 
-// Trails returns the trails of the aircraft in the last list, keyed by hex. It
-// is never nil and never causes a request to the service.
-func (s *Service) Trails() map[string][]feed.Point {
+// since is the index of the first point not older than oldest; the points are
+// in order of time.
+func since(points []feed.Point, oldest time.Time) int {
+	if i := slices.IndexFunc(points, func(p feed.Point) bool { return p.T >= oldest.Unix() }); i >= 0 {
+		return i
+	}
+	return len(points)
+}
+
+// Trails returns the trails of the aircraft in the last list, keyed by hex: the
+// last shownTrailAge, or all that is kept for the aircraft in long, those with
+// an own trail. It is never nil and never causes a request to the service.
+func (s *Service) Trails(long map[string]bool) map[string][]feed.Point {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.pruneTrails(s.opts.Clock())
+	now := s.opts.Clock()
+	s.pruneTrails(now)
 	out := make(map[string][]feed.Point, len(s.list))
 	for _, a := range s.list {
-		if points, ok := s.trails[a.Hex]; ok {
+		points := s.trails[a.Hex]
+		if !long[a.Hex] {
+			points = points[since(points, now.Add(-shownTrailAge)):]
+		}
+		if len(points) > 0 {
 			out[a.Hex] = slices.Clone(points)
 		}
 	}

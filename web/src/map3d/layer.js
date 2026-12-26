@@ -9,11 +9,11 @@ import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
 
 import { EMERGENCY_COLOR, ONLINE_COLOR, colorOf } from '../colors.js';
-import { smoothed } from '../online.js';
+import { onlineLook, onlineRuns, ownLook, ownRuns, trailRuns } from '../join.js';
 import { fitLabels, fitOwnLabels, symbolBox } from '../labels.js';
 import { controlRects, labelSizer } from '../labelRoom.js';
 import {
-  distanceNm, fitRadiusNm, hasPosition, visibleTrails,
+  distanceNm, fitRadiusNm, hasPosition,
 } from '../lib.js';
 import {
   flipsLeft, LABEL_MARGIN_PX, labelText, placeLabel,
@@ -21,7 +21,6 @@ import {
 import {
   gapAnchor, gapText, keepWithin, PROXIMITY_COLOR,
 } from '../proximity.js';
-import { smoothPath } from '../smooth.js';
 import {
   NM_TO_M, aircraftScale, climbPitch, curtainGeometry, fillAltitudes, heightMeters, horizonY, isMoving,
   modelScale, nextMotion, pickLabel, pickNearest, positionAt, thinLabels, wallQuad,
@@ -341,8 +340,27 @@ export function createAircraftLayer({
     onlinePaths = { key: [], objects: [] };
   }
 
+  // Where the points of a drawn trail are. Heights are filled in over the whole trail, so
+  // that both sources meet. An estimated point is marked by a fourth element.
+  function placed(trail) {
+    const points = trailRuns(trail).flatMap((run) => run.points);
+    const feet = fillAltitudes(points);
+    const heights = new Map(points.map((p, i) => [p, feet[i]]));
+    const local = (p) => {
+      const at = frame.toLocal(p.lon, p.lat,
+        heightMeters(heights.get(p), false, state.exaggeration));
+      return p.estimated ? [...at, true] : at;
+    };
+    return { feet, local };
+  }
+
+  // Changes when another part of a trail turns out to be online.
+  const sources = (points) => [points.filter((point) => point.online).length,
+    Boolean(points.at(-1)?.online)];
+
   function updateOnlinePaths() {
-    const items = (state.flight ? [] : state.online ?? []).filter((item) => item.trail?.length > 1);
+    const items = state.flight ? []
+      : onlineLook(state.view.trails, state.view.aircraft, state.online ?? []);
     const radius = fitRadiusNm(state.farthestNm) || DEFAULT_RADIUS_NM;
     const gap = (radius * NM_TO_M) / FOLDS_PER_RADIUS;
     const curtained = (item) => state.curtain === 'all'
@@ -358,19 +376,17 @@ export function createAircraftLayer({
     const walls3d = [];
     const folds = [];
     for (const item of items) {
-      const points = smoothed(item.trail);
-      const feet = fillAltitudes(points);
-      const at = points.map((p, i) => {
-        const local = frame.toLocal(p.lon, p.lat, heightMeters(feet[i], false, state.exaggeration));
-        return p.estimated ? [...local, true] : local;
-      });
-      for (let i = 1; i < at.length; i += 1) {
-        for (const [x, y, z] of [at[i - 1], at[i]]) segments.push(x, y, z);
+      const { feet, local } = placed(item.trail);
+      for (const run of onlineRuns(item.trail)) {
+        const at = run.points.map(local);
+        for (let i = 1; i < at.length; i += 1) {
+          for (const [x, y, z] of [at[i - 1], at[i]]) segments.push(x, y, z);
+        }
+        if (feet[0] === null || !curtained(item)) continue;
+        const { wall, posts } = curtainGeometry(at, gap);
+        for (const value of wall) walls3d.push(value);
+        for (const value of posts) folds.push(value);
       }
-      if (feet[0] === null || !curtained(item)) continue;
-      const { wall, posts } = curtainGeometry(at, gap);
-      for (const value of wall) walls3d.push(value);
-      for (const value of posts) folds.push(value);
     }
     const objects = [];
     const lineObject = (positions, material, order) => objects.push(
@@ -661,17 +677,18 @@ export function createAircraftLayer({
   }
 
   function buildTrail(received, color) {
-    const points = smoothPath(received);
-    const feet = fillAltitudes(points);
-    const at = points.map((p, i) => frame.toLocal(p.lon, p.lat,
-      heightMeters(feet[i], false, state.exaggeration)));
+    const { local } = placed(received);
     const positions = [];
     const colors = [];
     const { r, g, b } = new Color(color);
-    for (let i = 1; i < points.length; i += 1) {
-      positions.push(...at[i - 1], ...at[i]);
-      colors.push(r, g, b, r, g, b);
+    for (const run of ownRuns(received)) {
+      const at = run.points.map(local);
+      for (let i = 1; i < at.length; i += 1) {
+        positions.push(...at[i - 1].slice(0, 3), ...at[i].slice(0, 3));
+        colors.push(r, g, b, r, g, b);
+      }
     }
+    if (!positions.length) return [];
     const geometry = () => new LineSegmentsGeometry().setPositions(positions);
     const main = addLines(geometry().setColors(colors), lines.trail, 1);
     // A white casing sets the trails off from a dark ground.
@@ -685,9 +702,8 @@ export function createAircraftLayer({
       return new Map(flight.points.length
         ? [[`past-${flight.id}`, { points: flight.points, color: flight.color }]] : []);
     }
-    return new Map([...visibleTrails(state.view.trails, state.view.aircraft)]
-      .map(([hex, points]) => [hex,
-        { points, color: colorOf(state.view.colors, planes.get(hex).item) }]));
+    return new Map(Array.from(ownLook(state.view.trails, state.view.aircraft, state.online ?? []),
+      ([hex, { points, item }]) => [hex, { points, color: colorOf(state.view.colors, item) }]));
   }
 
   function removeEnds() {
@@ -745,7 +761,7 @@ export function createAircraftLayer({
       if (!trails.has(hex)) trails.set(hex, { key: '', objects: [] });
       const trail = trails.get(hex);
       const key = [points.length, points[0]?.t, points[points.length - 1]?.t, color,
-        state.exaggeration].join();
+        state.exaggeration, sources(points)].join();
       if (trail.key === key) continue;
       trail.key = key;
       removeTrail(trail);
@@ -792,20 +808,30 @@ export function createAircraftLayer({
 
   // Walls do not write depth: they hide nothing and cannot flicker where they cross.
   function buildWall(hex, received, color, gap) {
-    const points = smoothPath(received);
-    const feet = fillAltitudes(points);
+    const { feet, local } = placed(received);
+    const runs = trailRuns(received);
     if (feet[0] === null) return { objects: [] };
-    const at = points.map((p, i) => {
-      const local = frame.toLocal(p.lon, p.lat,
-        heightMeters(feet[i], false, state.exaggeration));
-      return p.estimated ? [...local, true] : local;
-    });
     const material = wallLook({ color, opacity: WALL_OPACITY });
-    // The last stretch follows the aircraft as it is drawn, so it is a mesh of its own.
-    const { wall, posts } = curtainGeometry(at.slice(0, -1), gap);
-    const from = at[at.length - 2];
-    const head = wallMesh(wallQuad(from, at[at.length - 1]), material);
-    const objects = [head];
+    const wall = [];
+    const posts = [];
+    const objects = [];
+    let head;
+    let from;
+    for (const run of runs) {
+      if (run.online) continue;
+      let at = run.points.map(local);
+      // The last stretch follows the aircraft as it is drawn, so it is a mesh of its own,
+      // if the trail ends in an own part.
+      if (run === runs.at(-1)) {
+        from = at[at.length - 2];
+        head = wallMesh(wallQuad(from, at[at.length - 1]), material);
+        objects.push(head);
+        at = at.slice(0, -1);
+      }
+      const geometry = curtainGeometry(at, gap);
+      for (const value of geometry.wall) wall.push(value);
+      for (const value of geometry.posts) posts.push(value);
+    }
     if (wall.length) objects.push(wallMesh(wall, material));
     const fold = `fold-${hex}`;
     if (posts.length) {
@@ -829,7 +855,7 @@ export function createAircraftLayer({
     for (const [hex, { points, color }] of visible) {
       if (points.length < 2) continue;
       const key = [points.length, points[0].t, points[points.length - 1].t, color,
-        state.exaggeration, gap].join();
+        state.exaggeration, gap, sources(points)].join();
       if (walls.get(hex)?.key !== key) {
         removeWall(hex);
         walls.set(hex, { key, ...buildWall(hex, points, color, gap) });

@@ -10,6 +10,7 @@ import { useProximity } from '../composables/useProximity.js';
 import { useMediaQuery } from '../composables/useMediaQuery.js';
 import { useOnline } from '../composables/useOnline.js';
 import { decoderNotice } from '../decoder.js';
+import { joinSources } from '../join.js';
 import { loadPart } from '../lazy.js';
 import {
   defaultSort,
@@ -21,9 +22,9 @@ import {
   toggleSort,
 } from '../lib.js';
 import {
-  load, loadView, parseCurtain, parseExaggeration, parseMode, parseTiles, save,
+  load, loadView, parseArea, parseCurtain, parseExaggeration, parseMode, parseTiles, save,
 } from '../prefs.js';
-import { splitOnline } from '../online.js';
+import { splitOnline, withinArea } from '../online.js';
 import { nearestByHex } from '../proximity.js';
 import { parseBound, parseLayers, parseLine } from '../radar/features.js';
 import { RANGE } from '../radar/projection.js';
@@ -103,6 +104,7 @@ const historyExpanded = ref(window.innerHeight >= 900);
 
 // The switch is this device's; the server says whether there is anything to switch.
 const onlineChosen = ref(load('online') === 'on');
+const onlineArea = ref(parseArea(load('onlineArea')));
 const onlineAvailable = computed(() => Boolean(me.value?.online));
 const onlineOn = computed(() => onlineAvailable.value && onlineChosen.value);
 
@@ -118,9 +120,6 @@ const flights = useFlights({
   },
 });
 provide('flights', flights);
-// The live aircraft are hidden while a past flight is shown.
-const mapView = computed(() => (flights.past
-  ? { ...view.value, aircraft: [], trails: new Map() } : view.value));
 const marked = computed(() => (flights.past ? undefined : selectedHex.value));
 const page = computed(() => (flights.past ? `past-${flights.past.id}` : selectedHex.value));
 
@@ -131,8 +130,23 @@ const near = computed(() => nearestByHex(pairs.value));
 // zoom, automatic selection, the banner and the saved view never see them.
 const showsOnline = computed(() => onlineOn.value && mode.value !== 'raw' && !flights.past);
 const feed = useOnline(() => showsOnline.value);
-const online = computed(() => splitOnline(view.value.aircraft,
-  showsOnline.value ? feed.aircraft.value : []));
+// Narrowed to the chosen area here, so that every view and count agrees.
+const online = computed(() => splitOnline(view.value.aircraft, showsOnline.value
+  ? withinArea(feed.aircraft.value, view.value.receiver, onlineArea.value) : []));
+// Trails with the parts of both sources, for drawing only.
+const trailMemory = new Map();
+const joined = computed(() => (showsOnline.value ? joinSources({
+  own: view.value.trails,
+  aircraft: view.value.aircraft,
+  drawn: online.value.drawn,
+  store: feed.history(),
+  now: feed.now.value,
+}, trailMemory) : { trails: view.value.trails, online: online.value.drawn }));
+// The live aircraft are hidden while a past flight is shown.
+const mapView = computed(() => {
+  if (flights.past) return { ...view.value, aircraft: [], trails: new Map() };
+  return showsOnline.value ? { ...view.value, trails: joined.value.trails } : view.value;
+});
 
 const sort = computed(() => userSort.value || defaultSort(view.value.receiver));
 const onlineSorted = computed(() => sortAircraft(online.value.listed, sort.value,
@@ -221,6 +235,11 @@ function setExaggeration(next) {
 function setCurtain(next) {
   curtain.value = next;
   save('curtain', next);
+}
+
+function setOnlineArea(next) {
+  onlineArea.value = next;
+  save('onlineArea', next);
 }
 
 function setOnline(next) {
@@ -354,7 +373,7 @@ onBeforeUnmount(() => {
       <div class="map-area">
         <div class="map2d" :class="{ 'map-hidden': mode !== '2d' }">
           <MapView ref="map2d" :view="mapView" :selected="marked" :flight="flights.drawing" :tiles="tiles" :pairs="pairs"
-            :online="online.drawn" :credit="showsOnline"
+            :online="joined.online" :credit="showsOnline"
             :inset="isPhone ? sheetHeight : 0"
             :farthest-nm="farthestNm" :covered="isPhone ? sheetPeek : 0" @select="select"
             @moved="setMoved('2d', $event)" />
@@ -362,7 +381,7 @@ onBeforeUnmount(() => {
         <Map3D v-if="mode === '3d'" ref="map3d" :view="mapView" :selected="marked" :flight="flights.drawing"
           :farthest-nm="farthestNm" :covered="isPhone ? sheetPeek : 0"
           :inset="isPhone ? sheetHeight : 0" :exaggeration="exaggeration" :tiles="tiles"
-          :curtain="curtain" :pairs="pairs" :online="online.drawn" :credit="showsOnline"
+          :curtain="curtain" :pairs="pairs" :online="joined.online" :credit="showsOnline"
           @select="select" @failed="failed3d" @moved="setMoved('3d', $event)" />
         <RawView v-if="mode === 'raw'" :view="view" :selected="selectedHex" :can-control="admin"
           :inset="(sheetShown ? sheetHeight : 0) + (compact ? COMPACT_PX : SWITCH_PX)" @select="select($event, { raise: false })"
@@ -370,7 +389,7 @@ onBeforeUnmount(() => {
         <RadarView v-if="mode === 'radar'" ref="radar" :view="mapView" :selected="marked"
           :flight="flights.drawing" :covered="isPhone ? sheetPeek : 0"
           :inset="isPhone ? sheetHeight : 0" :layers="layers" :filter="bounds" :line="line"
-          :range="range" :phone="isPhone" :pairs="pairs" :online="online.drawn" :online-available="onlineAvailable" :credit="showsOnline" :compact="compact" :shown-range="shownRange"
+          :range="range" :phone="isPhone" :pairs="pairs" :online="joined.online" :online-available="onlineAvailable" :credit="showsOnline" :compact="compact" :shown-range="shownRange"
           @moved="setMoved('radar', $event)" @update:range="setRange" @shown="shownRange = $event" @select="select"
           @signed-out="emit('signed-out')" />
         <ProximityNotice v-show="mode !== 'raw'" :pairs="pairs" :class="`in-${mode}`" @choose="showPair" />
@@ -382,6 +401,7 @@ onBeforeUnmount(() => {
           :sheet="sheetStop" :moved="Boolean(moved[mode])" :tiles="tiles" :curtain="curtain"
           :exaggeration="exaggeration" :range="shownRange" :layers="layers" :filter="bounds"
           :line="line" :online="onlineAvailable ? onlineOn : undefined" :online-note="feed.note.value" :online-quota="feed.quota.value"
+          :online-area="onlineArea" @update:online-area="setOnlineArea"
           @update:online="setOnline" @reset="resetView" @legend="radar?.openLegend?.($event)"
           @zoom="radar?.zoom?.($event)" @update:mode="setMode" @update:tiles="setTiles"
           @update:curtain="setCurtain" @update:exaggeration="setExaggeration"
@@ -392,6 +412,7 @@ onBeforeUnmount(() => {
           :inset="sheetShown ? sheetHeight : 0" @update:mode="setMode"
           @update:exaggeration="setExaggeration" :tiles="tiles" @update:tiles="setTiles"
           :online="onlineAvailable ? onlineOn : undefined" :online-note="feed.note.value" :online-quota="feed.quota.value"
+          :online-area="onlineArea" @update:online-area="setOnlineArea"
           @update:online="setOnline" @reset="resetView" />
       </div>
 

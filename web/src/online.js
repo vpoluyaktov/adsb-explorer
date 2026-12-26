@@ -1,11 +1,10 @@
 // Online aircraft (GET /api/online), kept apart from what the own receiver hears. No DOM access.
 import { formatClock } from './flights.js';
-import { extendTrails, hasPosition, mergeTrails } from './lib.js';
-import { smoothPath } from './smooth.js';
+import { extendTrails, distanceNm, hasPosition, mergeTrails } from './lib.js';
 
 // Older than this, a reported position is gone.
 export const MAX_AGE_S = 60;
-// Shorter than own trails: planes long out of view clutter the map.
+// Shorter than own trails: planes long out of view clutter the map. See join.js.
 export const TRAIL_AGE_S = 180;
 export const DEFAULT_REFRESH_S = 10;
 const MIN_REFRESH_S = 2;
@@ -34,13 +33,11 @@ export const received = (aircraft, at, time) => (Array.isArray(aircraft) ? aircr
 // The store of online trails, apart from the own one, is extended by the rules the server
 // follows: a point for each new position, with the direction as reported.
 export function extendOnlineTrails(store, items, now) {
-  extendTrails(store, items.map((item) => ({ ...item, current_track: item.track })), now,
-    TRAIL_AGE_S);
+  extendTrails(store, items.map((item) => ({ ...item, current_track: item.track })), now);
 }
 
 // Adds what the server kept to what has come in meanwhile, without going back in time.
-export const mergeOnlineTrails = (loaded, store, now) => mergeTrails(loaded ?? {}, store, now,
-  TRAIL_AGE_S);
+export const mergeOnlineTrails = (loaded, store, now) => mergeTrails(loaded ?? {}, store, now);
 
 // The trail that ends where the aircraft is drawn: none of it lies ahead of the marker.
 export function attachedTrail(points = [], item) {
@@ -53,18 +50,6 @@ export function attachedTrail(points = [], item) {
     trail.push(end);
   }
   return trail;
-}
-
-const sameTrail = (a, b) => a.length === b.length && a.every((point, i) => point.t === b[i].t
-  && point.lat === b[i].lat && point.lon === b[i].lon);
-
-// Each aircraft with its trail; an unchanged trail stays the same array, so that nothing is
-// worked out again for it.
-export function withTrails(items, store) {
-  return items.map((item) => {
-    const trail = attachedTrail(store.get(item.hex), item);
-    return { ...item, trail: item.trail && sameTrail(item.trail, trail) ? item.trail : trail };
-  });
 }
 
 // How far a thin trail may turn before it needs another point between two received ones.
@@ -89,14 +74,6 @@ export function thinPath(path) {
   return kept;
 }
 
-const paths = new WeakMap();
-
-// The drawn path of a trail, smoothed as own trails are.
-export function smoothed(trail) {
-  if (!paths.has(trail)) paths.set(trail, thinPath(smoothPath(trail)));
-  return paths.get(trail);
-}
-
 // Those whose position is still fresh at now, in milliseconds.
 export const stillFresh = (aircraft, now) => aircraft
   .filter((item) => (item.seen_pos ?? 0) + (now - item.received) / 1000 <= MAX_AGE_S);
@@ -110,6 +87,10 @@ export function splitOnline(own, online) {
     drawn: online.filter((item) => !heard.has(item.hex) || !hasPosition(heard.get(item.hex))),
   };
 }
+
+// Those within nm of the receiver. All of them while the receiver's place is not known.
+export const withinArea = (items, receiver, nm) => items
+  .filter((item) => !(distanceNm(receiver, item) > nm));
 
 // The line below the switch; empty when there is nothing to say. Times are the device's.
 export function onlineNote({ state, resumes } = {}, locale) {

@@ -254,9 +254,9 @@ function drawTargets(context, targets, blocks, fontSize, lineHeight) {
   for (const target of targets) {
     context.globalAlpha = target.dim ? 0.45 : 1;
     target.dots.forEach((dot, i) => {
-      context.fillStyle = target.past || COLORS.history[i];
-      // One color for all dots fades them instead.
-      if (target.past) context.globalAlpha = 0.7 - i * 0.12;
+      context.fillStyle = dot.online ? COLORS.online : COLORS.history[i];
+      // One color for all online dots fades them instead.
+      context.globalAlpha = dot.online ? 0.7 - i * 0.12 : (target.dim ? 0.45 : 1);
       context.beginPath();
       context.arc(dot.x, dot.y, 2.5, 0, 2 * Math.PI);
       context.fill();

@@ -24,14 +24,16 @@ const props = defineProps({
   online: { type: Boolean, default: undefined },
   onlineNote: { type: String, default: '' },
   onlineQuota: { type: String, default: '' },
+  onlineArea: { type: Number, required: true },
 });
 defineEmits(['page', 'legend', 'zoom', 'update:tiles', 'update:curtain',
-  'update:exaggeration', 'update:layers', 'update:filter', 'update:line', 'update:online']);
+  'update:exaggeration', 'update:layers', 'update:filter', 'update:line', 'update:online',
+  'update:onlineArea']);
 
 const TITLES = { layers: 'Layers', filter: 'Altitude filter' };
 const rows = computed(() => SETTINGS_ROWS[props.mode]);
-// While the height slider is held, only it stays, so that the map behind shows its effect.
-const sliding = ref(false);
+// While a slider is held, only it stays, so that the map behind shows its effect.
+const sliding = ref('');
 </script>
 
 <template>
@@ -48,7 +50,9 @@ const sliding = ref(false);
     </template>
     <template v-else>
       <OnlineSwitch v-if="online !== undefined" :on="online" :note="onlineNote" :quota="onlineQuota"
-        @change="$emit('update:online', $event)" />
+        :area="onlineArea" :slider="mode !== 'raw'" :held="sliding === 'area'"
+        @change="$emit('update:online', $event)" @update:area="$emit('update:onlineArea', $event)"
+        @slide="sliding = $event ? 'area' : ''" />
       <template v-for="row in rows" :key="row">
         <label v-if="row === 'street'" class="panel-row">
           <span>Street map</span>
@@ -65,12 +69,13 @@ const sliding = ref(false);
             </button>
           </div>
         </div>
-        <label v-else-if="row === 'height'" class="panel-row stacked height-row">
+        <label v-else-if="row === 'height'" class="panel-row stacked"
+          :class="{ held: sliding === 'height' }">
           <span>Height ×{{ exaggeration }}</span>
           <input type="range" :min="EXAGGERATION.min" :max="EXAGGERATION.max" step="1"
             :value="exaggeration" @input="$emit('update:exaggeration', Number($event.target.value))"
-            @pointerdown="sliding = true" @pointerup="sliding = false"
-            @pointercancel="sliding = false" @change="sliding = false">
+            @pointerdown="sliding = 'height'" @pointerup="sliding = ''"
+            @pointercancel="sliding = ''" @change="sliding = ''">
         </label>
         <div v-else-if="row === 'range'" class="panel-row" role="group" aria-label="Range">
           <span>Range</span>

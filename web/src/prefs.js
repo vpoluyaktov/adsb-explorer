@@ -3,6 +3,19 @@ import { RANGE } from './radar/projection.js';
 
 export const EXAGGERATION = { min: 1, max: 10, initial: 3 };
 
+// How far from the receiver online aircraft are shown, in nautical miles.
+export const ONLINE_AREA = {
+  min: 5, max: 100, step: 5, initial: 100,
+};
+
+export function parseArea(value) {
+  const number = Number(value);
+  const {
+    min, max, step, initial,
+  } = ONLINE_AREA;
+  return number >= min && number <= max && number % step === 0 ? number : initial;
+}
+
 export const MODES = ['2d', '3d', 'radar', 'raw'];
 
 export const parseMode = (value) => (MODES.includes(value) ? value : '2d');

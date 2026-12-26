@@ -5,9 +5,8 @@ import { colorOf, EMERGENCY_COLOR, ONLINE_COLOR } from '../src/colors.js';
 import { defaultSort, nextSelection, sortAircraft } from '../src/lib.js';
 import {
   attachedTrail, extendOnlineTrails, mergeOnlineTrails, onlineNote, onlineQuota, received, refreshSeconds,
-  smoothed, splitOnline, thinPath, stillFresh, withTrails,
+  splitOnline, thinPath, stillFresh,
 } from '../src/online.js';
-import { mergeTrails } from '../src/lib.js';
 
 const at = (hex, lat = 10, more = {}) => ({
   hex, lat, lon: 20, ...more,
@@ -84,7 +83,7 @@ test('online aircraft have no color of their own, but an emergency is red', () =
 const answer = (time, items) => received(items, 0, time);
 const stored = (store, hex = 'a') => store.get(hex).map((p) => [p.t, p.lat]);
 
-test('online trails get a point for each new position, and keep three minutes', () => {
+test('online trails get a point for each new position, and keep ten minutes', () => {
   const store = new Map();
   extendOnlineTrails(store, answer(1000, [at('a', 10, { seen_pos: 2, track: 90, altitude: 500 })]), 1000);
   extendOnlineTrails(store, answer(1010, [at('a', 10, { seen_pos: 12 })]), 1010);
@@ -93,7 +92,7 @@ test('online trails get a point for each new position, and keep three minutes', 
     t: 998, lat: 10, lon: 20, alt: 500, track: 90,
   });
   assert.deepEqual(stored(store), [[998, 10], [1019, 10.1]]);
-  extendOnlineTrails(store, [], 1199);
+  extendOnlineTrails(store, [], 1619);
   assert.deepEqual(stored(store), [[1019, 10.1]]);
 });
 
@@ -120,15 +119,6 @@ test('a trail ends where the aircraft is drawn', () => {
   assert.deepEqual(attachedTrail(undefined, ahead), []);
 });
 
-test('an unchanged trail is not worked out again', () => {
-  const store = new Map([['a', [{ t: 990, lat: 9.9, lon: 20 }, { t: 1000, lat: 10, lon: 20 }]]]);
-  const [first] = withTrails(answer(1000, [at('a', 10)]), store);
-  const [again] = withTrails([first], store);
-  assert.equal(again.trail, first.trail);
-  assert.equal(smoothed(again.trail), smoothed(first.trail));
-  assert.ok(smoothed(first.trail).length > 2 || first.trail.length === 2);
-  assert.deepEqual(withTrails(answer(1000, [at('z')]), store)[0].trail, []);
-});
 
 test('a thin trail keeps what was received and the bends', () => {
   const at = (lat, lon, estimated) => ({ lat, lon, ...(estimated ? { estimated } : {}) });
@@ -163,19 +153,4 @@ test('the calls left are told with the time of the next block, where the answer 
   assert.equal(text({ state: 'ok' }), '');
   assert.equal(text({ state: 'ok', quota: { left: 412 } }), '');
   assert.equal(onlineQuota(), '');
-});
-
-test('online trails keep 3 minutes, also when nothing new comes; own ones keep 10', () => {
-  const store = new Map();
-  extendOnlineTrails(store, received([at('a', 10)], 0, 1000), 1000);
-  extendOnlineTrails(store, received([at('a', 10.1)], 0, 1100), 1100);
-  extendOnlineTrails(store, received([at('a', 10.1)], 0, 1180), 1180);
-  assert.deepEqual(store.get('a').map((point) => point.t), [1000, 1100]);
-  extendOnlineTrails(store, [], 1181);
-  assert.deepEqual(store.get('a').map((point) => point.t), [1100]);
-  extendOnlineTrails(store, [], 1281);
-  assert.equal(store.size, 0);
-  const loaded = { a: [{ t: 800, lat: 1, lon: 2 }, { t: 900, lat: 1.1, lon: 2 }] };
-  assert.deepEqual(mergeOnlineTrails(loaded, new Map(), 1000).get('a').map((p) => p.t), [900]);
-  assert.equal(mergeTrails(loaded, new Map(), 1000).get('a').length, 2);
 });

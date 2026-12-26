@@ -1,6 +1,8 @@
 <script setup>
 import { ref } from 'vue';
-import { CURTAINS, EXAGGERATION, MODES } from '../prefs.js';
+import {
+  CURTAINS, EXAGGERATION, MODES, ONLINE_AREA,
+} from '../prefs.js';
 import ProximitySettings from './ProximitySettings.vue';
 
 const MODE_NAMES = {
@@ -21,9 +23,10 @@ defineProps({
   online: { type: Boolean, default: undefined },
   onlineNote: { type: String, default: '' },
   onlineQuota: { type: String, default: '' },
+  onlineArea: { type: Number, required: true },
 });
 defineEmits(['update:mode', 'update:exaggeration', 'update:tiles', 'update:curtain',
-  'update:online', 'reset']);
+  'update:online', 'reset', 'update:onlineArea']);
 const proximity = ref(false);
 </script>
 
@@ -44,7 +47,7 @@ const proximity = ref(false);
           :value="exaggeration" @input="$emit('update:exaggeration', Number($event.target.value))">
       </label>
     </div>
-    <div class="mode-stack" :class="{ noted: online && (onlineNote || onlineQuota) && mode !== 'raw' }">
+    <div class="mode-stack" :class="{ noted: online && mode !== 'raw' }">
       <div v-if="mode === '3d' && !phone" class="mode-switch curtain-switch" role="group"
         aria-label="Curtain">
         <span aria-hidden="true">Curtain</span>
@@ -66,8 +69,16 @@ const proximity = ref(false);
             aria-label="Online aircraft" @click="$emit('update:online', !online)">
             Online
           </button>
-          <small v-if="online && onlineNote" class="online-note" role="status">{{ onlineNote }}</small>
-          <small v-else-if="online && onlineQuota" class="online-note">{{ onlineQuota }}</small>
+          <span v-if="online" class="online-below">
+            <label class="exaggeration">
+              <span>area {{ onlineArea }} nm</span>
+              <input type="range" :min="ONLINE_AREA.min" :max="ONLINE_AREA.max"
+                :step="ONLINE_AREA.step" :value="onlineArea" aria-label="Online area"
+                @input="$emit('update:onlineArea', Number($event.target.value))">
+            </label>
+            <small v-if="onlineNote" class="online-note" role="status">{{ onlineNote }}</small>
+            <small v-else-if="onlineQuota" class="online-note">{{ onlineQuota }}</small>
+          </span>
         </span>
         <button v-if="mode !== 'raw'" type="button" class="map-button wide" aria-haspopup="dialog"
           @click="proximity = true">
