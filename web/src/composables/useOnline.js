@@ -3,7 +3,7 @@ import {
 } from 'vue';
 import { fetchOnline, fetchOnlineTrails } from '../api.js';
 import {
-  extendOnlineTrails, mergeOnlineTrails, onlineNote, received, refreshSeconds, stillFresh,
+  extendOnlineTrails, mergeOnlineTrails, onlineNote, onlineQuota, received, refreshSeconds, stillFresh,
   withTrails,
 } from '../online.js';
 
@@ -11,6 +11,7 @@ import {
 export function useOnline(wanted) {
   const aircraft = shallowRef([]);
   const note = ref('');
+  const quota = ref('');
   const hidden = ref(document.hidden);
   const asking = computed(() => wanted() && !hidden.value);
   let timer;
@@ -57,6 +58,7 @@ export function useOnline(wanted) {
       if (mine === round) {
         refresh = body.refresh;
         note.value = onlineNote(body);
+        quota.value = onlineQuota(body);
         const at = Date.now();
         const time = Date.parse(body.time) / 1000;
         clock = { server: Number.isFinite(time) ? time : at / 1000, local: at };
@@ -98,9 +100,12 @@ export function useOnline(wanted) {
   function clear() {
     aircraft.value = [];
     note.value = '';
+    quota.value = '';
     trails = new Map();
     clock = undefined;
   }
 
-  return { aircraft, note, clear };
+  return {
+    aircraft, note, quota, clear,
+  };
 }

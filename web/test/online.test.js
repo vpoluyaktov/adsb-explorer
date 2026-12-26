@@ -4,7 +4,7 @@ import { smoothPath } from '../src/smooth.js';
 import { colorOf, EMERGENCY_COLOR, ONLINE_COLOR } from '../src/colors.js';
 import { defaultSort, nextSelection, sortAircraft } from '../src/lib.js';
 import {
-  attachedTrail, extendOnlineTrails, mergeOnlineTrails, onlineNote, received, refreshSeconds,
+  attachedTrail, extendOnlineTrails, mergeOnlineTrails, onlineNote, onlineQuota, received, refreshSeconds,
   smoothed, splitOnline, thinPath, stillFresh, withTrails,
 } from '../src/online.js';
 
@@ -149,4 +149,17 @@ test('a remembered curve is the one that would be worked out', () => {
     grown.forEach((p, i) => assert.ok(Math.abs(p.lat - fresh[i].lat) < 1e-4
       && Math.abs(p.lon - fresh[i].lon) < 1e-4, `${n}:${i}`));
   }
+});
+
+test('the calls left are told with the time of the next block, where the answer has them', () => {
+  const quota = { limit: 500, left: 412, resets: new Date(2026, 0, 1, 16, 0).toISOString() };
+  const text = (body) => onlineQuota(body, 'en-US').replace(/\u00a0/g, ' ');
+  assert.equal(text({ state: 'ok', quota }), '412 of 500 calls left until 4:00 PM');
+  assert.equal(text({ state: 'ok', quota: { ...quota, left: 0 } }),
+    '0 of 500 calls left until 4:00 PM');
+  assert.equal(text({ state: 'ok', quota: { limit: 500, left: 412 } }), '412 of 500 calls left');
+  assert.equal(text({ state: 'off', quota }), '');
+  assert.equal(text({ state: 'ok' }), '');
+  assert.equal(text({ state: 'ok', quota: { left: 412 } }), '');
+  assert.equal(onlineQuota(), '');
 });

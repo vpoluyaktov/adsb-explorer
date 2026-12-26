@@ -682,18 +682,20 @@ Without a location the feature is not available.
 
 ```json
 {"state": "ok", "time": "2026-01-01T12:00:00Z", "refresh": 10, "source": "adsb.lol",
+ "quota": {"limit": 500, "left": 412, "resets": "2026-01-02T00:00:00Z"},
  "aircraft": [{"hex": "abc124", "flight": "TEST124", "registration": "N00001", "type": "B738", "squawk": "1200",
    "lat": 10.7, "lon": 20.7, "altitude": 12000, "speed": 320, "track": 90, "vert_rate": 0, "seen": 1.2, "seen_pos": 2.0}]}
 ```
 
 - `state`: `ok`; `limit` with `"resumes": "<time>"` (quota used up); `unavailable` (service fails); `off` (disabled or no location). `aircraft` is always an array, sorted by hex, and includes aircraft that the own receiver hears too: the UI removes those against each live snapshot, so nothing disappears between two answers. The last list is served until it is 60 s old, then it is empty. `refresh` is how many seconds later the page should ask again. `seen` and `seen_pos` count up to the moment of the answer.
+- `quota` (owner request, 2026-12-25): the requests the server may still make in this block, shared by all users, and when the next block starts. `left` is never below 0, and 0 while the service itself says that the quota is used up. Present in every state but `off`. Answering never costs a request by itself.
 - `GET /api/me` gets `"online": true` when the feature is available, so the UI knows whether to offer the switch.
 
 `GET /api/online/trails` returns the trails of the aircraft in the last list, in the shape of `/api/trails`. The server adds a point per successful request when the position changed: `t` is the time of the position, `alt` as reported, `track` the reported direction. Points older than 10 minutes are dropped, also while nobody watches. Memory only, never stored; it never causes a request to the service. The page loads them when it starts asking (switched on, visible again, after a pause) and extends them from the answers by the same rules.
 
 ### UI
 
-- The switch is in the phone's Settings panel (2D, 3D, Radar) and beside the map controls on desktop. Below it one small line when needed: "Paused until 4:00 PM: daily limit reached", "adsb.lol does not answer".
+- The switch is in the phone's Settings panel (2D, 3D, Radar) and beside the map controls on desktop. Below it, while it is on, one small line with the calls left: "412 of 500 calls left until 4:00 PM" (time of the device), updated with each answer. A problem takes its place: "Paused until 4:00 PM: daily limit reached", "adsb.lol does not answer".
 - Online aircraft look clearly different everywhere: smaller than own ones and all in one shared magenta that no own aircraft gets (owner request, 2026-12-25: gray was almost invisible on the street map). In 2D and 3D they have the same label as own aircraft, callsign and altitude (owner request, 2026-12-25), clickable, with a magenta edge. Own labels are placed first and exactly as without the online layer; online ones take the room that is left, nearest to the receiver first, keep their place while they fit, and are hidden rather than overlapped. The selected one always shows. In 3D a small model at its height. On Radar they are full targets (owner request, 2026-12-25): the normal symbol, two-line data block with leader line, direction line and history dots, all in one muted gray-blue instead of green, so that own reception stays dominant. Own data blocks are placed first; online ones take the room that is left and are dropped, not overlapped, where there is none; the symbol always stays. The altitude filter applies to them. No `CA`. A 7500, 7600 or 7700 squawk is red.
 - **Trails and curtains** (owner request, 2026-12-25): in 2D and 3D a thin magenta trail, drawn by the same rules as own trails (10 minutes, joined gaps, smoothing, hidden when the aircraft is gone). In 3D the Curtain setting applies to them too: Selected for the selected one, All for every one, magenta and fainter than own curtains, yet visible on the street map. On Radar only the history dots, from received positions. When an aircraft changes between own and online, it shows the trail of the source it is drawn from, never both.
 - They stand where they were last reported and move with each update; no invented positions. Older than 60 s: gone.

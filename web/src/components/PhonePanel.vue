@@ -23,6 +23,7 @@ const props = defineProps({
   // Undefined where there is no online source.
   online: { type: Boolean, default: undefined },
   onlineNote: { type: String, default: '' },
+  onlineQuota: { type: String, default: '' },
 });
 defineEmits(['page', 'legend', 'zoom', 'update:tiles', 'update:curtain',
   'update:exaggeration', 'update:layers', 'update:filter', 'update:line', 'update:online']);
@@ -46,7 +47,7 @@ const sliding = ref(false);
         @update:filter="$emit('update:filter', $event)" @done="$emit('page', '')" />
     </template>
     <template v-else>
-      <OnlineSwitch v-if="online !== undefined" :on="online" :note="onlineNote"
+      <OnlineSwitch v-if="online !== undefined" :on="online" :note="onlineNote" :quota="onlineQuota"
         @change="$emit('update:online', $event)" />
       <template v-for="row in rows" :key="row">
         <label v-if="row === 'street'" class="panel-row">

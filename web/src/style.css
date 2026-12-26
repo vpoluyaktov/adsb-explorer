@@ -3561,20 +3561,57 @@ tr.list-heading th {
   text-align: left;
 }
 
+/* The line below has the whole width, so that it neither wraps early nor squeezes the
+   switch. */
+.phone-panel .panel-row.online-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  row-gap: 0;
+}
+
 .online-row small {
-  display: block;
+  grid-column: 1 / -1;
+  padding-bottom: 0.3rem;
   font-size: 0.72rem;
   font-weight: 400;
   color: var(--muted);
 }
 
+/* One line, whatever the numbers, so that the panel keeps its height. */
+.online-row small.quota {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
+}
+
+.online-switch {
+  position: relative;
+  display: flex;
+}
+
+/* Right below the switch, over the map. */
 .online-note {
-  align-self: flex-end;
-  padding: 0.1rem 0.5rem;
-  font-size: 0.75rem;
+  position: absolute;
+  top: calc(100% + 3px);
+  left: 50%;
+  width: max-content;
+  padding: 0 0.4rem;
+  font-size: 0.7rem;
+  font-variant-numeric: tabular-nums;
   color: var(--muted);
-  background: var(--surface);
-  border-radius: 0.5rem;
+  background: color-mix(in srgb, var(--surface) 85%, transparent);
+  border-radius: 0.4rem;
+  transform: translateX(-50%);
+}
+
+/* Room for that line between the rows of a narrow window, and clear of the attribution. */
+.mode-stack.noted .button-row {
+  row-gap: 1.2rem;
+}
+
+.mode-stack.noted {
+  margin-bottom: 1.1rem;
 }
 
 .radar-note.stacked {

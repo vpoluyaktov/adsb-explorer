@@ -20,6 +20,7 @@ defineProps({
   // Undefined where there is no online source.
   online: { type: Boolean, default: undefined },
   onlineNote: { type: String, default: '' },
+  onlineQuota: { type: String, default: '' },
 });
 defineEmits(['update:mode', 'update:exaggeration', 'update:tiles', 'update:curtain',
   'update:online', 'reset']);
@@ -43,7 +44,7 @@ const proximity = ref(false);
           :value="exaggeration" @input="$emit('update:exaggeration', Number($event.target.value))">
       </label>
     </div>
-    <div class="mode-stack">
+    <div class="mode-stack" :class="{ noted: online && (onlineNote || onlineQuota) && mode !== 'raw' }">
       <div v-if="mode === '3d' && !phone" class="mode-switch curtain-switch" role="group"
         aria-label="Curtain">
         <span aria-hidden="true">Curtain</span>
@@ -52,9 +53,6 @@ const proximity = ref(false);
           {{ name[0].toUpperCase() + name.slice(1) }}
         </button>
       </div>
-      <p v-if="online && onlineNote && mode !== 'raw'" class="online-note" role="status">
-        {{ onlineNote }}
-      </p>
       <div class="button-row">
         <button v-if="mode !== 'raw'" type="button" class="map-button" @click="$emit('reset')">
           Reset view
@@ -63,10 +61,14 @@ const proximity = ref(false);
           @click="$emit('update:tiles', !tiles)">
           Map
         </button>
-        <button v-if="online !== undefined && mode !== 'raw'" type="button" class="map-button wide"
-          :aria-pressed="online" aria-label="Online aircraft" @click="$emit('update:online', !online)">
-          Online
-        </button>
+        <span v-if="online !== undefined && mode !== 'raw'" class="online-switch">
+          <button type="button" class="map-button wide" :aria-pressed="online"
+            aria-label="Online aircraft" @click="$emit('update:online', !online)">
+            Online
+          </button>
+          <small v-if="online && onlineNote" class="online-note" role="status">{{ onlineNote }}</small>
+          <small v-else-if="online && onlineQuota" class="online-note">{{ onlineQuota }}</small>
+        </span>
         <button v-if="mode !== 'raw'" type="button" class="map-button wide" aria-haspopup="dialog"
           @click="proximity = true">
           Proximity

@@ -114,3 +114,12 @@ export function onlineNote({ state, resumes } = {}, locale) {
   if (Number.isNaN(Date.parse(resumes))) return 'Paused: daily limit reached';
   return `Paused until ${formatClock(resumes, locale)}: daily limit reached`;
 }
+
+// The requests that may still be made until the next block, shown where there is no problem
+// to report; empty when the answer says nothing about them.
+export function onlineQuota({ state, quota } = {}, locale) {
+  const { limit, left, resets } = quota ?? {};
+  if (state === 'off' || !Number.isFinite(limit) || !Number.isFinite(left)) return '';
+  const until = Number.isNaN(Date.parse(resets)) ? '' : ` until ${formatClock(resets, locale)}`;
+  return `${left} of ${limit} calls left${until}`;
+}

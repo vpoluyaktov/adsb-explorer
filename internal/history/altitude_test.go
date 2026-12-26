@@ -126,6 +126,13 @@ func TestRepairAltitudes(t *testing.T) {
 		t.Fatal(err)
 	}
 	later := r.now.Add(time.Hour)
+	// Ids follow no particular order among flights written together.
+	var id, bare int64
+	for hex, target := range map[string]*int64{"a1": &id, "b2": &bare} {
+		if err := r.db().QueryRow("SELECT id FROM flights WHERE hex = ?", hex).Scan(target); err != nil {
+			t.Fatal(err)
+		}
+	}
 	dir := filepath.Dir(r.path)
 	copies := func() int {
 		found, err := filepath.Glob(filepath.Join(dir, "history-before-repair-*"))
@@ -135,7 +142,7 @@ func TestRepairAltitudes(t *testing.T) {
 		return len(found)
 	}
 
-	if _, _, err := history.RepairAltitudes(ctx, r.path, []int64{1}, later); !errors.Is(err, history.ErrInUse) {
+	if _, _, err := history.RepairAltitudes(ctx, r.path, []int64{id}, later); !errors.Is(err, history.ErrInUse) {
 		t.Errorf("while open: %v", err)
 	}
 	if err := r.s.Close(); err != nil {
@@ -145,22 +152,22 @@ func TestRepairAltitudes(t *testing.T) {
 		ids []int64
 		now time.Time
 	}{
-		"unknown":         {[]int64{1, 99}, later},
-		"no altitudes":    {[]int64{1, 2}, later},
-		"still recording": {[]int64{1}, r.now.Add(time.Minute)},
+		"unknown":         {[]int64{id, 99}, later},
+		"no altitudes":    {[]int64{id, bare}, later},
+		"still recording": {[]int64{id}, r.now.Add(time.Minute)},
 	} {
 		if _, backup, err := history.RepairAltitudes(ctx, r.path, tt.ids, tt.now); err == nil || backup != "" {
 			t.Errorf("%s: %q %v", name, backup, err)
 		}
 	}
-	if _, _, err := history.RepairAltitudes(ctx, filepath.Join(dir, "absent.db"), []int64{1}, later); err == nil {
+	if _, _, err := history.RepairAltitudes(ctx, filepath.Join(dir, "absent.db"), []int64{id}, later); err == nil {
 		t.Error("a database that does not exist")
 	}
 	if copies() != 0 {
 		t.Error("a copy was made for a refused repair")
 	}
 
-	repairs, backup, err := history.RepairAltitudes(ctx, r.path, []int64{1}, later)
+	repairs, backup, err := history.RepairAltitudes(ctx, r.path, []int64{id}, later)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -173,7 +180,7 @@ func TestRepairAltitudes(t *testing.T) {
 		t.Errorf("copy %q: %v", backup, err)
 	}
 	// The same second again: the copy is never overwritten.
-	if _, _, err := history.RepairAltitudes(ctx, r.path, []int64{1}, later); err == nil || copies() != 1 {
+	if _, _, err := history.RepairAltitudes(ctx, r.path, []int64{id}, later); err == nil || copies() != 1 {
 		t.Errorf("second run: %v", err)
 	}
 	r.reopen()

@@ -69,8 +69,19 @@ type Response struct {
 	Source  string `json:"source"`
 	// Resumes is when requests start again, in state "limit".
 	Resumes *time.Time `json:"resumes,omitempty"`
+	// Quota is absent in state "off" only.
+	Quota *Quota `json:"quota,omitempty"`
 	// Aircraft is sorted by hex and never nil.
 	Aircraft []Aircraft `json:"aircraft"`
+}
+
+// Quota is what all pages together have left of the day's requests.
+type Quota struct {
+	Limit int `json:"limit"`
+	Left  int `json:"left"`
+	// Resets is when the next day's quota starts, or later if the service says
+	// to wait longer.
+	Resets time.Time `json:"resets"`
 }
 
 // Off is the answer while the feature is not available.
@@ -182,7 +193,10 @@ func (s *Service) Get(ctx context.Context) Response {
 func (s *Service) start(now time.Time) {
 	if today := block(now); today > s.count.Block {
 		s.count = record{Block: today}
-		s.limited, s.retry, s.failures = false, time.Time{}, 0
+		// A wait the service asked for does not end with the day.
+		if !s.limited || !now.Before(s.retry) {
+			s.limited, s.retry, s.failures = false, time.Time{}, 0
+		}
 	}
 	if s.closed || s.pending != nil || s.count.Used >= s.opts.DailyLimit ||
 		now.Before(s.retry) || now.Sub(s.asked) < s.interval()-early {
@@ -287,12 +301,32 @@ func (s *Service) answer(now time.Time) Response {
 		State: StateOK, Time: now.UTC().Truncate(time.Second), Source: SourceName,
 		Refresh: int(s.interval() / time.Second), Aircraft: []Aircraft{},
 	}
+	// A count from an earlier day is not used up any more.
+	used, day := s.count.Used, s.count.Block
+	if today := block(now); today > day {
+		used, day = 0, today
+	}
+	nextDay := time.Unix((day+1)*blockSeconds, 0)
+	quota := Quota{Limit: s.opts.DailyLimit, Left: max(s.opts.DailyLimit-used, 0), Resets: nextDay}
+
 	var resumes time.Time
+	if used >= s.opts.DailyLimit && s.pending == nil {
+		resumes = nextDay
+	}
+	if s.limited && now.Before(s.retry) {
+		quota.Left = 0
+		// A wait beyond the day in which it was asked for outlasts the quota.
+		if s.retry.After(time.Unix((block(s.asked)+1)*blockSeconds, 0)) {
+			quota.Resets = s.retry
+		}
+		if resumes.IsZero() || s.retry.After(resumes) {
+			resumes = s.retry
+		}
+	}
+	quota.Resets = quota.Resets.UTC().Truncate(time.Second)
+	r.Quota = &quota
 	switch {
-	case s.count.Used >= s.opts.DailyLimit && s.pending == nil:
-		resumes = time.Unix((s.count.Block+1)*blockSeconds, 0)
-	case s.limited && now.Before(s.retry):
-		resumes = s.retry
+	case !resumes.IsZero():
 	case s.failures > 0:
 		r.State = StateUnavailable
 		if rest := s.retry.Sub(now); rest > 0 {
