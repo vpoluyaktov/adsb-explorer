@@ -121,18 +121,27 @@ export function wallQuad([ax, ay, az], [bx, by, bz]) {
   return [ax, ay, az, ax, ay, 0, bx, by, 0, ax, ay, az, bx, by, 0, bx, by, bz];
 }
 
+// The same for the six vertices of a wall's quad, from its two ends.
+export const quadFade = (a, b) => [a, a, b, a, b, b];
+
 // The wall below a trail: triangles, and line segments for the vertical folds. A fold
 // stands where the trail enters another square of a gap-sized ground grid, so that old
 // folds stay put while the trail grows and is pruned; gap / 2 keeps neighbors apart.
+// A fifth element of a point is its share of the opacity, returned per vertex.
 export function curtainGeometry(points, gap) {
   const wall = [];
   const posts = [];
+  const wallFade = [];
+  const postFade = [];
   let square;
   let post;
   points.forEach((point, i) => {
     const [x, y, z] = point;
     const previous = points[i - 1];
-    if (previous && (previous[2] > 0 || z > 0)) wall.push(...wallQuad(previous, point));
+    if (previous && (previous[2] > 0 || z > 0)) {
+      wall.push(...wallQuad(previous, point));
+      if (point[4] !== undefined) wallFade.push(...quadFade(previous[4], point[4]));
+    }
     // No fold at an estimated point, marked by a fourth element.
     if (point[3]) return;
     const here = `${Math.floor(x / gap)},${Math.floor(y / gap)}`;
@@ -141,8 +150,12 @@ export function curtainGeometry(points, gap) {
     if (z <= 0 || (post && Math.hypot(x - post[0], y - post[1]) < gap / 2)) return;
     post = point;
     posts.push(x, y, z, x, y, 0);
+    if (point[4] !== undefined) postFade.push(point[4], point[4]);
   });
-  return { wall, posts };
+  return wallFade.length || postFade.length
+    ? {
+      wall, posts, wallFade, postFade,
+    } : { wall, posts };
 }
 
 // Screen y where MapLibre's ground ends, which need not be where the camera's horizon is.

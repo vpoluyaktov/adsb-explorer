@@ -437,6 +437,10 @@ Every received aircraft can be found later, with filters and search, and its pas
 - "All-time farthest" is a link to its flight when stored.
 - **Times in the receiver's time zone** (owner request, 2026-12-25): everything about past flights and history (list, details, past flight bar, start and end marks, farthest contact, "Today" and "7 days", default custom dates) uses the server's time zone, whatever the device's zone, so that it agrees with the date filter and the daily counts. `/api/history` and `/api/flights` carry `"time_zone": "America/New_York"` (IANA name, omitted when unknown; the UI then uses the device's zone as before). When the device's clock differs from that zone, the history view says so once, for example "Times are Pacific Time". Raw and live times stay in the device's zone.
 
+## Fading tracks in 3D (owner request, 2026-12-26)
+
+In 3D the track shows its direction by transparency: at the aircraft, line and curtain are as opaque as before; toward the oldest point they fade evenly along the track's length to about 18 percent of that. It is one fade over the whole visible track, also when it has two colors (own and online parts) or gaps. The color itself does not change. The same holds for a past flight, from its start to its end. It must not cost additional redraws or rebuilds of unchanged tracks. 2D and Radar are unchanged.
+
 ## Placeholder callsigns (owner request, 2026-12-26)
 
 Some aircraft send a callsign nobody filled in, such as `00000000`. The server treats a callsign made only of zeros as missing, in every source (own receiver, adsb.lol, OpenSky) and when reading stored flights; the field `flight` is then empty or omitted like any unknown callsign, and no route is looked up for it. The Raw screen keeps showing what was really sent.

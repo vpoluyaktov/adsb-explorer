@@ -1,8 +1,9 @@
 // The three.js custom layer: aircraft, their vertical lines and trails.
 import {
   BufferGeometry, Camera, CircleGeometry, Color, DoubleSide, Float32BufferAttribute, Group,
-  InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, Object3D, PlaneGeometry, RingGeometry, Scene,
-  ShaderMaterial, Vector3, WebGLRenderer,
+  InstancedBufferAttribute, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, NotEqualStencilFunc,
+  Object3D, PlaneGeometry, ReplaceStencilOp, RingGeometry, Scene, ShaderMaterial, Vector3,
+  WebGLRenderer,
 } from 'three';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
@@ -26,8 +27,9 @@ import {
 import {
   AIRCRAFT_PX, GLIDE_MIN_MS, NM_TO_M, ONLINE_SHARE, PHONE_SCALE, RING_SHARE, aircraftScale, climbPitch,
   curtainGeometry, fillAltitudes, glideDelay, heightMeters, horizonY, isMoving,
-  modelScale, nextMotion, pickLabel, pickNearest, positionAt, thinLabels, wallQuad,
+  modelScale, nextMotion, pickLabel, pickNearest, positionAt, quadFade, thinLabels, wallQuad,
 } from './math.js';
+import { fadeAlong } from './fade.js';
 import { aircraftGeometry, outlineGeometry, rimGeometry } from './model.js';
 
 // Half the length of an aircraft in CSS pixels.
@@ -134,21 +136,46 @@ export function createAircraftLayer({
     material.customProgramCacheKey = () => `foot ${foot}`;
     return material;
   }
-  const wallLook = (options) => byFoot(new MeshBasicMaterial({
+  // Multiplies the opacity by a share given per vertex, or per end of a line's segment.
+  function byFade(material, declaration, value) {
+    const before = material.onBeforeCompile.bind(material);
+    const key = material.customProgramCacheKey.call(material);
+    material.onBeforeCompile = (shader) => {
+      before(shader);
+      shader.vertexShader = `${declaration}\nvarying float vFade;\n${
+        shader.vertexShader.replace(/}\s*$/, `  vFade = ${value};\n}`)}`;
+      shader.fragmentShader = `varying float vFade;\n${
+        shader.fragmentShader.replace(/}\s*$/, '  gl_FragColor.a *= vFade;\n}')}`;
+    };
+    material.customProgramCacheKey = () => `${key} fade`;
+    return material;
+  }
+  const fadedLine = (material) => byFade(material, 'attribute vec2 instanceFade;',
+    'position.y < 0.5 ? instanceFade.x : instanceFade.y');
+  const wallLook = (options) => byFade(byFoot(new MeshBasicMaterial({
     transparent: true, side: DoubleSide, depthWrite: false, ...options,
-  }), 'position.xy');
+  }), 'position.xy'), 'attribute float fade;', 'fade');
+  // Where the round ends of a line's segments overlap, a see-through line would show dark
+  // dots. So a pixel takes each track once: it is marked in the stencil with the track's ref.
+  const once = (material) => {
+    material.stencilWrite = true;
+    material.stencilFunc = NotEqualStencilFunc;
+    material.stencilZPass = ReplaceStencilOp;
+    material.depthWrite = false;
+    return material;
+  };
   // A fold is a vertical segment, so either end gives its foot.
   const foldLook = (options) => byFoot(lineMaterial({ depthWrite: false, ...options }),
     'instanceStart.xy');
   // A plane's foot mark lies on the ground, so each of its points is its own foot.
   shared.markMaterial = wallLook({ color: '#1c1a33', opacity: 0.45 });
   const lines = {
-    trail: lineMaterial({ vertexColors: true, opacity: 0.8 }),
-    edge: lineMaterial({ color: '#ffffff', opacity: 0.55, depthWrite: false }),
+    trail: once(fadedLine(lineMaterial({ vertexColors: true, opacity: 0.8 }))),
+    edge: once(fadedLine(lineMaterial({ color: '#ffffff', opacity: 0.55 }))),
     // A stem is one segment up from its foot, placed by the object's position.
     stem: foldLook({ color: '#6b6890', opacity: 0.75, depthWrite: true }),
-    onlineTrail: lineMaterial({ color: ONLINE_COLOR, opacity: 0.6, depthWrite: false }),
-    onlineFold: foldLook({ color: ONLINE_COLOR }),
+    onlineTrail: once(fadedLine(lineMaterial({ color: ONLINE_COLOR, opacity: 0.6 }))),
+    onlineFold: fadedLine(foldLook({ color: ONLINE_COLOR })),
     // Drawn before the bodies and without depth: they cover it, leaving a rim around them.
     outline: lineMaterial({ color: '#ffffff', transparent: false, depthWrite: false }),
     pairEdge: lineMaterial({ color: '#2a1200', depthWrite: false }),
@@ -161,6 +188,9 @@ export function createAircraftLayer({
   labels.prepend(ring);
   const planes = new Map();
   const trails = new Map();
+  // Stencil marks: 1 for the online lines, two for each own track (casing and line).
+  const ONLINE_REF = 1;
+  let tracks = 0;
   const walls = new Map();
   // The start and end marks of a past flight.
   let ends = [];
@@ -340,16 +370,34 @@ export function createAircraftLayer({
     onlinePaths = { key: [], objects: [] };
   }
 
+  function fadedSegments(object, shares) {
+    object.geometry.setAttribute('instanceFade',
+      new InstancedBufferAttribute(new Float32Array(shares), 2));
+    return object;
+  }
+
+  function marked(object, ref) {
+    object.onBeforeRender = (...args) => {
+      // LineSegments2 sets the resolution here.
+      Object.getPrototypeOf(object).onBeforeRender.apply(object, args);
+      object.material.stencilRef = ref;
+    };
+    return object;
+  }
+
   // Where the points of a drawn trail are. Heights are filled in over the whole trail, so
   // that both sources meet. An estimated point is marked by a fourth element.
   function placed(trail) {
     const points = trailRuns(trail).flatMap((run) => run.points);
     const feet = fillAltitudes(points);
     const heights = new Map(points.map((p, i) => [p, feet[i]]));
+    // One fade over the whole track, whichever source its parts are from.
+    const fades = fadeAlong(points.map((p) => frame.toLocal(p.lon, p.lat, 0)));
+    const shares = new Map(points.map((p, i) => [p, fades[i]]));
     const local = (p) => {
       const at = frame.toLocal(p.lon, p.lat,
         heightMeters(heights.get(p), false, state.exaggeration));
-      return p.estimated ? [...at, true] : at;
+      return [...at, Boolean(p.estimated), shares.get(p)];
     };
     return { feet, local };
   }
@@ -375,32 +423,47 @@ export function createAircraftLayer({
     const segments = [];
     const walls3d = [];
     const folds = [];
+    const segmentFades = [];
+    const wallFades = [];
+    const foldFades = [];
     for (const item of items) {
       const { feet, local } = placed(item.trail);
-      for (const run of onlineRuns(item.trail)) {
+      // The newest first, so that it stays on top where a track crosses itself.
+      for (const run of [...onlineRuns(item.trail)].reverse()) {
         const at = run.points.map(local);
-        for (let i = 1; i < at.length; i += 1) {
-          for (const [x, y, z] of [at[i - 1], at[i]]) segments.push(x, y, z);
+        for (let i = at.length - 1; i > 0; i -= 1) {
+          segments.push(...at[i - 1].slice(0, 3), ...at[i].slice(0, 3));
+          segmentFades.push(at[i - 1][4], at[i][4]);
         }
         if (feet[0] === null || !curtained(item)) continue;
-        const { wall, posts } = curtainGeometry(at, gap);
+        const {
+          wall, posts, wallFade = [], postFade = [],
+        } = curtainGeometry(at, gap);
         for (const value of wall) walls3d.push(value);
         for (const value of posts) folds.push(value);
+        for (const value of wallFade) wallFades.push(value);
+        for (const value of postFade) foldFades.push(value);
       }
     }
     const objects = [];
-    const lineObject = (positions, material, order) => objects.push(
-      addLines(new LineSegmentsGeometry().setPositions(positions), material, order),
-    );
+    const lineObject = (positions, shares, material, order) => {
+      const object = fadedSegments(
+        addLines(new LineSegmentsGeometry().setPositions(positions), material, order), shares,
+      );
+      objects.push(object);
+      return object;
+    };
     // Before the aircraft, so that a trail never covers the one it ends at.
-    if (segments.length) lineObject(segments, lines.onlineTrail, -2.1);
+    if (segments.length) {
+      marked(lineObject(segments, segmentFades, lines.onlineTrail, -2.1), ONLINE_REF);
+    }
     if (folds.length) {
       lines.onlineFold.opacity = ONLINE_FOLD_OPACITY[state.curtain];
-      lineObject(folds, lines.onlineFold, -2.6);
+      lineObject(folds, foldFades, lines.onlineFold, -2.6);
     }
     if (walls3d.length) {
       onlineWall.opacity = ONLINE_WALL_OPACITY[state.curtain];
-      const mesh = wallMesh(walls3d, onlineWall);
+      const mesh = wallMesh(walls3d, wallFades, onlineWall);
       mesh.renderOrder = -2.5;
       objects.push(mesh);
     }
@@ -676,23 +739,26 @@ export function createAircraftLayer({
     trail.objects = [];
   }
 
-  function buildTrail(received, color) {
+  function buildTrail(received, color, ref) {
     const { local } = placed(received);
     const positions = [];
     const colors = [];
+    const shares = [];
     const { r, g, b } = new Color(color);
-    for (const run of ownRuns(received)) {
+    for (const run of [...ownRuns(received)].reverse()) {
       const at = run.points.map(local);
-      for (let i = 1; i < at.length; i += 1) {
+      for (let i = at.length - 1; i > 0; i -= 1) {
         positions.push(...at[i - 1].slice(0, 3), ...at[i].slice(0, 3));
         colors.push(r, g, b, r, g, b);
+        shares.push(at[i - 1][4], at[i][4]);
       }
     }
     if (!positions.length) return [];
     const geometry = () => new LineSegmentsGeometry().setPositions(positions);
-    const main = addLines(geometry().setColors(colors), lines.trail, 1);
+    const faded = (object, mark) => marked(fadedSegments(object, shares), mark);
+    const main = faded(addLines(geometry().setColors(colors), lines.trail, 1), ref + 1);
     // A white casing sets the trails off from a dark ground.
-    return dark ? [addLines(geometry(), lines.edge, 0), main] : [main];
+    return dark ? [faded(addLines(geometry(), lines.edge, 0), ref), main] : [main];
   }
 
   // What has a trail now: the live aircraft, or the past flight being shown.
@@ -758,14 +824,17 @@ export function createAircraftLayer({
   function updateTrails() {
     const visible = drawnTrails();
     for (const [hex, { points, color }] of visible) {
-      if (!trails.has(hex)) trails.set(hex, { key: '', objects: [] });
+      if (!trails.has(hex)) {
+        trails.set(hex, { key: '', objects: [], ref: 2 + 2 * (tracks % 126) });
+        tracks += 1;
+      }
       const trail = trails.get(hex);
       const key = [points.length, points[0]?.t, points[points.length - 1]?.t, color,
         state.exaggeration, sources(points)].join();
       if (trail.key === key) continue;
       trail.key = key;
       removeTrail(trail);
-      if (points.length > 1) trail.objects = buildTrail(points, color);
+      if (points.length > 1) trail.objects = buildTrail(points, color, trail.ref);
     }
     for (const [hex, trail] of trails) {
       if (!visible.has(hex)) {
@@ -797,9 +866,10 @@ export function createAircraftLayer({
     walls.delete(hex);
   }
 
-  const wallMesh = (positions, material) => {
+  const wallMesh = (positions, shares, material) => {
     const geometry = new BufferGeometry();
     geometry.setAttribute('position', new Float32BufferAttribute(positions, 3));
+    geometry.setAttribute('fade', new Float32BufferAttribute(shares, 1));
     const mesh = addMesh(geometry, material);
     // Before the trails and everything else transparent, which then stay on top.
     mesh.renderOrder = -2;
@@ -814,6 +884,8 @@ export function createAircraftLayer({
     const material = wallLook({ color, opacity: WALL_OPACITY });
     const wall = [];
     const posts = [];
+    const wallFades = [];
+    const postFades = [];
     const objects = [];
     let head;
     let from;
@@ -824,19 +896,24 @@ export function createAircraftLayer({
       // if the trail ends in an own part.
       if (run === runs.at(-1)) {
         from = at[at.length - 2];
-        head = wallMesh(wallQuad(from, at[at.length - 1]), material);
+        // The aircraft end of it stays whole: it goes where the aircraft is drawn.
+        head = wallMesh(wallQuad(from, at[at.length - 1]), quadFade(from[4], 1), material);
         objects.push(head);
         at = at.slice(0, -1);
       }
       const geometry = curtainGeometry(at, gap);
       for (const value of geometry.wall) wall.push(value);
       for (const value of geometry.posts) posts.push(value);
+      for (const value of geometry.wallFade ?? []) wallFades.push(value);
+      for (const value of geometry.postFade ?? []) postFades.push(value);
     }
-    if (wall.length) objects.push(wallMesh(wall, material));
+    if (wall.length) objects.push(wallMesh(wall, wallFades, material));
     const fold = `fold-${hex}`;
     if (posts.length) {
-      lines[fold] = foldLook({ color, opacity: 0.45 });
-      objects.push(addLines(new LineSegmentsGeometry().setPositions(posts), lines[fold], -1));
+      lines[fold] = fadedLine(foldLook({ color, opacity: 0.45 }));
+      objects.push(fadedSegments(
+        addLines(new LineSegmentsGeometry().setPositions(posts), lines[fold], -1), postFades,
+      ));
     }
     return {
       objects, head, from, fold,
@@ -1079,6 +1156,10 @@ export function createAircraftLayer({
       placeLinkLines();
 
       renderer.resetState();
+      // MapLibre leaves its own marks there, which could hide parts of the tracks.
+      gl.stencilMask(0xff);
+      gl.clearStencil(0);
+      gl.clear(gl.STENCIL_BUFFER_BIT);
       renderer.setViewport(0, 0, viewport.width, viewport.height);
       placeSky(viewport.height / ratio);
       renderer.render(skyScene, camera);
