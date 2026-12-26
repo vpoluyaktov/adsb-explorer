@@ -106,6 +106,8 @@ export function createScene({
 
   let state;
   let layer;
+  // The device's own ratio unless capped.
+  let pixelRatio = null;
   let markers = [];
   let ringsKey = '';
   let gridKey = '';
@@ -292,8 +294,20 @@ export function createScene({
       map.removeLayer('osm');
       map.removeSource('osm');
     }
-    map.setLayoutProperty('grid', 'visibility', state.tiles ? 'none' : 'visible');
+    const visibility = state.tiles ? 'none' : 'visible';
+    // Setting it anew would draw a frame.
+    if (map.getLayoutProperty('grid', 'visibility') !== visibility) {
+      map.setLayoutProperty('grid', 'visibility', visibility);
+    }
     updateGrid();
+  }
+
+  // Drawing every pixel of a very dense screen only makes the device hot.
+  function applyPixelRatio() {
+    const wanted = window.devicePixelRatio > 2 ? 2 : null;
+    if (wanted === pixelRatio) return;
+    pixelRatio = wanted;
+    map.setPixelRatio(wanted);
   }
 
   // Keeps the live camera while past flights are looked at.
@@ -371,7 +385,10 @@ export function createScene({
   });
   map.on('error', (event) => console.warn('3D map:', event.error));
   map.on('webglcontextlost', () => { if (!destroyed) onFail('The 3D view lost its graphics context.'); });
-  const visible = () => { if (!document.hidden) map.triggerRepaint(); };
+  const visible = () => {
+    if (document.hidden) layer?.pause();
+    else map.triggerRepaint();
+  };
   document.addEventListener('visibilitychange', visible);
 
   // Shows two aircraft together; counts as the user's move, so Reset view goes back.
@@ -396,6 +413,7 @@ export function createScene({
     update(next) {
       const rescaled = state && next.exaggeration !== state.exaggeration;
       state = next;
+      applyPixelRatio();
       apply();
       // Automatic framing follows the new height; a camera the user moved stays as it is.
       if (rescaled && styled && !userMoved) frameView(true);

@@ -46,6 +46,8 @@ const props = defineProps({
   // Whether the map credit names the online source.
   credit: { type: Boolean, default: false },
   // The phone layout draws aircraft larger.
+  // Whether this view is the one shown.
+  active: { type: Boolean, default: true },
   phone: { type: Boolean, default: false },
   // The online service, whose name is given.
   source: { type: Object, default: () => sourceOf() },
@@ -888,14 +890,21 @@ onBeforeUnmount(() => {
   pairLayers.clear();
   map.remove();
 });
-watch(() => [props.view, props.selected, props.pairs], render);
 // New online data redraws only its own markers.
-watch(() => props.online, () => {
+function redrawOnline() {
   renderOnline();
   // Some of them have an own part behind them.
   renderTrails();
   renderOnlineTrails();
   placeLabels();
+}
+// Behind another view the map is left as it is, and drawn up to date when shown again.
+watch(() => [props.view, props.selected, props.pairs], () => { if (props.active) render(); });
+watch(() => props.online, () => { if (props.active) redrawOnline(); });
+watch(() => props.active, (active) => {
+  if (!active) return;
+  render();
+  redrawOnline();
 });
 watch(() => [props.credit, props.source], applyCredit);
 watch(() => props.phone, () => {

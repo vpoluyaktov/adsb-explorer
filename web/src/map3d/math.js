@@ -67,6 +67,22 @@ export function nextMotion(motion, target, now, jump = false) {
   return { from: positionAt(motion, now), to: target, start: now, duration: MOVE_MS, received: now };
 }
 
+// Gliding is drawn only as often as it can be seen.
+export const GLIDE_MIN_MS = 200;
+const GLIDE_STEP_PX = 1;
+
+// How long after a frame the next one of the gliding is due, or undefined for none. moving
+// has, per aircraft in sight: total, the pixels of its whole movement; left, the pixels still
+// to go; ms, the time left for them. The end of a movement that can be seen is always drawn.
+export function glideDelay(moving) {
+  let wait = Infinity;
+  for (const { total, left, ms } of moving) {
+    if (total < GLIDE_STEP_PX || !(left > 0) || !(ms > 0)) continue;
+    wait = Math.min(wait, left > GLIDE_STEP_PX ? (ms * GLIDE_STEP_PX) / left : ms);
+  }
+  return wait === Infinity ? undefined : Math.max(GLIDE_MIN_MS, wait);
+}
+
 // Altitudes of trail points in feet, gaps filled from the nearest known point; null if none is.
 export function fillAltitudes(points) {
   const before = [];

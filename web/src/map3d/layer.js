@@ -24,7 +24,8 @@ import {
   gapAnchor, gapText, keepWithin, PROXIMITY_COLOR,
 } from '../proximity.js';
 import {
-  AIRCRAFT_PX, NM_TO_M, ONLINE_SHARE, PHONE_SCALE, RING_SHARE, aircraftScale, climbPitch, curtainGeometry, fillAltitudes, heightMeters, horizonY, isMoving,
+  AIRCRAFT_PX, GLIDE_MIN_MS, NM_TO_M, ONLINE_SHARE, PHONE_SCALE, RING_SHARE, aircraftScale, climbPitch,
+  curtainGeometry, fillAltitudes, glideDelay, heightMeters, horizonY, isMoving,
   modelScale, nextMotion, pickLabel, pickNearest, positionAt, thinLabels, wallQuad,
 } from './math.js';
 import { aircraftGeometry, outlineGeometry, rimGeometry } from './model.js';
@@ -173,6 +174,8 @@ export function createAircraftLayer({
   let enlarged = 1;
   let labelBoxes = [];
   let dirty = false;
+  // The one pending frame of the gliding.
+  let glide;
 
   function addLines(geometry, material, order = 0) {
     const object = new LineSegments2(geometry, material);
@@ -872,26 +875,46 @@ export function createAircraftLayer({
     position.needsUpdate = true;
   }
 
-  // Positions everything for this frame and returns whether another one is needed.
+  // Where a position of the local frame is on screen, in CSS pixels; undefined behind the eye.
+  function onScreen(local, width, height) {
+    point.set(...local).applyMatrix4(view);
+    if (point.z >= 0) return undefined;
+    point.applyMatrix4(projection);
+    return { x: ((point.x + 1) / 2) * width, y: ((1 - point.y) / 2) * height };
+  }
+
+  // What is left of a plane's movement as seen, or undefined if none of it is in sight.
+  function glideOf(motion, now, at, width, height) {
+    const seen = (p) => p && p.x >= 0 && p.x <= width && p.y >= 0 && p.y <= height;
+    const from = onScreen(motion.from, width, height);
+    const to = onScreen(motion.to, width, height);
+    if (!at || !from || !to || !(seen(at) || seen(to))) return undefined;
+    return {
+      total: Math.hypot(to.x - from.x, to.y - from.y),
+      left: Math.hypot(to.x - at.x, to.y - at.y),
+      ms: motion.start + motion.duration - now,
+    };
+  }
+
+  // Positions everything for this frame and returns how long until the next one is due.
   function placePlanes(viewport) {
     const now = performance.now();
     const ratio = map.getPixelRatio();
     const focal = projection.elements[5];
     const unitLength = Math.hypot(...view.elements.slice(0, 3));
-    let animating = false;
+    const moving = [];
+    let beating = false;
     screen = [];
     enlarged = aircraftScale(viewport.width / ratio, viewport.height / ratio)
       * (state.phone ? PHONE_SCALE : 1);
     for (const [hex, plane] of planes) {
       const [x, y, z] = positionAt(plane.motion, now);
-      animating ||= isMoving(plane.motion, now);
       point.set(x, y, z).applyMatrix4(view);
       const depth = -point.z;
       const size = depth > 0
         ? modelScale(AIRCRAFT_PX * enlarged * ratio, depth, focal, viewport.height, unitLength) : 0;
       const emergency = Boolean(plane.item.emergency);
       const beat = emergency && !reducedMotion ? (now % 1200) / 1200 : 0;
-      animating ||= emergency && !reducedMotion;
       const emphasis = emergency ? 1.35 : 1;
       placeWallHead(hex, [x, y, z]);
       plane.body.position.set(x, y, z);
@@ -904,15 +927,25 @@ export function createAircraftLayer({
       plane.mark.scale.setScalar(size);
       plane.stem.position.set(x, y, 0);
       plane.stem.scale.set(1, 1, Math.max(z, 0.01));
-      point.applyMatrix4(projection);
-      plane.screen = depth > 0 ? {
-        x: ((point.x + 1) / 2) * (viewport.width / ratio),
-        y: ((1 - point.y) / 2) * (viewport.height / ratio),
-      } : undefined;
+      const [width, height] = [viewport.width / ratio, viewport.height / ratio];
+      plane.screen = onScreen([x, y, z], width, height);
       if (plane.screen) screen.push({ hex, ...plane.screen });
+      if (isMoving(plane.motion, now)) {
+        const left = glideOf(plane.motion, now, plane.screen, width, height);
+        if (left) moving.push(left);
+      }
+      // The pulse of an emergency is drawn at the fastest pace of the gliding.
+      beating ||= emergency && !reducedMotion && Boolean(plane.screen)
+        && plane.screen.x >= 0 && plane.screen.x <= width
+        && plane.screen.y >= 0 && plane.screen.y <= height;
     }
     placeOnline(viewport, ratio, focal, unitLength);
-    return animating;
+    return beating ? GLIDE_MIN_MS : glideDelay(moving);
+  }
+
+  // Every frame, also one of a gesture or of new data, sets the next one anew.
+  function pause() {
+    clearTimeout(glide);
   }
 
   // An emergency aircraft keeps only its red ring.
@@ -973,6 +1006,7 @@ export function createAircraftLayer({
   }
 
   function dispose() {
+    pause();
     ring.remove();
     removeEnds();
     for (const link of links.values()) removeLink(link);
@@ -1041,7 +1075,7 @@ export function createAircraftLayer({
 
       const ratio = map.getPixelRatio();
       for (const [name, material] of Object.entries(lines)) material.linewidth = (WIDTHS[name] ?? WIDTHS.fold) * ratio;
-      const animating = placePlanes(viewport);
+      const due = placePlanes(viewport);
       placeLinkLines();
 
       renderer.resetState();
@@ -1053,7 +1087,8 @@ export function createAircraftLayer({
       placeNearRings();
       placeLabels(viewport.width / ratio);
       placeEnds(viewport);
-      if (animating && !document.hidden) map.triggerRepaint();
+      pause();
+      if (due !== undefined && !document.hidden) glide = setTimeout(() => map.triggerRepaint(), due);
     },
 
     // New data is applied at the next frame, when the layer is certainly ready.
@@ -1087,6 +1122,7 @@ export function createAircraftLayer({
       online.hovered = next;
       map?.triggerRepaint();
     },
+    pause,
     dispose,
   };
   return api;

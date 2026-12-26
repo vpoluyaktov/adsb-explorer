@@ -1840,7 +1840,6 @@ button.record {
 }
 
 /* Nothing animates on the map behind another view. */
-.map-hidden .near::after,
 .map-hidden .emergency::before {
   animation: none;
 }
@@ -2307,7 +2306,8 @@ button.record {
   border: 2.5px solid #ff7a00;
   border-radius: 50%;
   box-shadow: 0 0 0 1.5px #2a1200, inset 0 0 0 1.5px #2a1200;
-  animation: near 1.4s ease-in-out infinite alternate;
+  /* Three pulses, then steady: close pairs are common around a large airport. */
+  animation: near 1.4s ease-in-out 6 alternate;
 }
 
 .plane .near::after {

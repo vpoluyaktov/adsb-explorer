@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import {
-  FEET_TO_M, NM_TO_M, RING_RADII_NM, aircraftPx, aircraftScale, circlePoints, climbPitch, fillAltitudes, heightMeters, isMoving,
+  FEET_TO_M, NM_TO_M, RING_RADII_NM, aircraftPx, aircraftScale, circlePoints, climbPitch, glideDelay, fillAltitudes, heightMeters, isMoving,
   fitCamera, makeFrame, mercator, modelScale, nextMotion, pickNearest, positionAt, thinLabels,
   worldOffset,
 } from '../src/map3d/math.js';
@@ -209,4 +209,21 @@ test('2D and 3D aircraft share their size: length on a phone and on a large map'
   close(2 * aircraftPx(390, 640, true), 19.55);
   close(2 * aircraftPx(390, 640, false), 17);
   close(2 * aircraftPx(1400, 900, false), 30.6);
+});
+
+test('the next glide frame is due when the fastest plane has moved a pixel', () => {
+  const plane = (total, left, ms) => ({ total, left, ms });
+  assert.equal(glideDelay([]), undefined);
+  // 2 px in a second: every half second; the faster one sets the pace.
+  assert.equal(glideDelay([plane(2, 2, 1000)]), 500);
+  assert.equal(glideDelay([plane(2, 2, 1000), plane(4, 4, 1000)]), 250);
+  // Never sooner than 200 ms.
+  assert.equal(glideDelay([plane(60, 60, 1000)]), 200);
+  // Too slow to see: only the data is drawn.
+  assert.equal(glideDelay([plane(0.4, 0.4, 1000), plane(0, 0, 1000)]), undefined);
+  // Less than a pixel to go of a movement that is seen: the end is still drawn.
+  assert.equal(glideDelay([plane(3, 0.5, 300)]), 300);
+  assert.equal(glideDelay([plane(3, 0.5, 40)]), 200);
+  // Arrived.
+  assert.equal(glideDelay([plane(3, 0, 300), plane(3, 1, 0)]), undefined);
 });

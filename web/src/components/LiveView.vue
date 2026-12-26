@@ -374,7 +374,7 @@ onBeforeUnmount(() => {
     <main class="stage">
       <div class="map-area">
         <div class="map2d" :class="{ 'map-hidden': mode !== '2d' }">
-          <MapView ref="map2d" :phone="isPhone" :view="mapView" :selected="marked" :flight="flights.drawing" :tiles="tiles" :pairs="pairs"
+          <MapView ref="map2d" :active="mode === '2d'" :phone="isPhone" :view="mapView" :selected="marked" :flight="flights.drawing" :tiles="tiles" :pairs="pairs"
             :online="joined.online" :credit="showsOnline" :source="source"
             :inset="isPhone ? sheetHeight : 0"
             :farthest-nm="farthestNm" :covered="isPhone ? sheetPeek : 0" @select="select"
