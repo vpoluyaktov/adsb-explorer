@@ -177,9 +177,6 @@ export function fitOwnLabels(items, {
   };
 }
 
-// How much larger aircraft are drawn in the phone layout; see also style.css.
-export const PHONE_SCALE = 1.15;
-
 // The square an aircraft symbol takes, half its size to each side.
 export const symbolBox = (at, half) => ({
   x: at.x - half, y: at.y - half, width: 2 * half, height: 2 * half,

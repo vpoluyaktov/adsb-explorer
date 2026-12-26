@@ -402,7 +402,7 @@ onBeforeUnmount(() => {
         <PhoneControls v-if="compact" :mode="mode" :inset="sheetShown ? sheetHeight : 0"
           :sheet="sheetStop" :moved="Boolean(moved[mode])" :tiles="tiles" :curtain="curtain"
           :exaggeration="exaggeration" :range="shownRange" :layers="layers" :filter="bounds"
-          :line="line" :online="onlineAvailable ? onlineOn : undefined" :online-note="feed.note.value" :online-quota="feed.quota.value"
+          :line="line" :online="onlineAvailable ? onlineOn : undefined" :online-note="feed.note.value" :online-quota="feed.quota.value" :online-source="source.name"
           :online-area="onlineArea" @update:online-area="setOnlineArea"
           @update:online="setOnline" @reset="resetView" @legend="radar?.openLegend?.($event)"
           @zoom="radar?.zoom?.($event)" @update:mode="setMode" @update:tiles="setTiles"
@@ -413,7 +413,7 @@ onBeforeUnmount(() => {
           :compact="isPhone && sheetStop !== 'peek'" :phone="isPhone"
           :inset="sheetShown ? sheetHeight : 0" @update:mode="setMode"
           @update:exaggeration="setExaggeration" :tiles="tiles" @update:tiles="setTiles"
-          :online="onlineAvailable ? onlineOn : undefined" :online-note="feed.note.value" :online-quota="feed.quota.value"
+          :online="onlineAvailable ? onlineOn : undefined" :online-note="feed.note.value" :online-quota="feed.quota.value" :online-source="source.name"
           :online-area="onlineArea" @update:online-area="setOnlineArea"
           @update:online="setOnline" @reset="resetView" />
       </div>

@@ -11,7 +11,7 @@ import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js
 import { EMERGENCY_COLOR, ONLINE_COLOR, colorOf } from '../colors.js';
 import { onlineLook, onlineRuns, ownLook, ownRuns, trailRuns } from '../join.js';
 import {
-  fitLabels, fitOwnLabels, PHONE_SCALE, symbolBox,
+  fitLabels, fitOwnLabels, symbolBox,
 } from '../labels.js';
 import { controlRects, labelSizer } from '../labelRoom.js';
 import {
@@ -24,13 +24,12 @@ import {
   gapAnchor, gapText, keepWithin, PROXIMITY_COLOR,
 } from '../proximity.js';
 import {
-  NM_TO_M, aircraftScale, climbPitch, curtainGeometry, fillAltitudes, heightMeters, horizonY, isMoving,
+  AIRCRAFT_PX, NM_TO_M, ONLINE_SHARE, PHONE_SCALE, RING_SHARE, aircraftScale, climbPitch, curtainGeometry, fillAltitudes, heightMeters, horizonY, isMoving,
   modelScale, nextMotion, pickLabel, pickNearest, positionAt, thinLabels, wallQuad,
 } from './math.js';
 import { aircraftGeometry, outlineGeometry, rimGeometry } from './model.js';
 
 // Half the length of an aircraft in CSS pixels.
-const AIRCRAFT_PX = 8.5;
 // The sky starts this far below the computed end of the ground, so that no edge shows.
 const HORIZON_DROP_PX = 5;
 // Where a curtain's foot may be, in shares of the map's height below the end of the drawn
@@ -45,13 +44,9 @@ const ONLINE_FOLD_OPACITY = { selected: 0.4, all: 0.22 };
 const FOLDS_PER_RADIUS = 30;
 const DEFAULT_RADIUS_NM = 25;
 const PICK_RADIUS_PX = 30;
-// Online aircraft are smaller, paler and have neither stem nor shadow.
-const ONLINE_SHARE = 0.9;
 // Half the width of the online rim, in the model's units.
 const RIM_HALF = 0.17;
 const CONTROLS_MS = 500;
-// Radius of the ring around the selected aircraft, as a share of the aircraft's size.
-const RING_SHARE = 1.3;
 // How far the haze reaches below the horizon and fades into the sky above it, as shares
 // of the view height.
 const HAZE_DEPTH = 0.16;

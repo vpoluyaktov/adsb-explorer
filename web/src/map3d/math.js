@@ -149,6 +149,19 @@ export function aircraftScale(width, height) {
   return 1 + 0.8 * t;
 }
 
+// Half the length of an own aircraft on screen, in CSS pixels, on a small map.
+export const AIRCRAFT_PX = 8.5;
+// Online aircraft are smaller.
+export const ONLINE_SHARE = 0.9;
+// The phone layout draws them a little larger.
+export const PHONE_SCALE = 1.15;
+// The ring around a selected aircraft, as a share of that half length.
+export const RING_SHARE = 1.3;
+
+// That half length for a map of this size; the 2D and 3D maps share it.
+export const aircraftPx = (width, height, phone) => AIRCRAFT_PX
+  * aircraftScale(width, height) * (phone ? PHONE_SCALE : 1);
+
 // Points of a ground circle as [lon, lat].
 export function circlePoints(center, radiusNm, steps = 72) {
   const angle = (radiusNm * NM_TO_M) / 6371008.8;

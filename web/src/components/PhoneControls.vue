@@ -23,6 +23,7 @@ const props = defineProps({
   online: { type: Boolean, default: undefined },
   onlineNote: { type: String, default: '' },
   onlineQuota: { type: String, default: '' },
+  onlineSource: { type: String, default: '' },
   onlineArea: { type: Number, required: true },
 });
 const emit = defineEmits(['reset', 'legend', 'zoom', 'update:mode', 'update:tiles',
@@ -123,7 +124,7 @@ onBeforeUnmount(() => {
     </div>
     <PhonePanel v-if="menu.open === 'settings'" :mode="mode" :page="menu.page" :tiles="tiles"
       :curtain="curtain" :exaggeration="exaggeration" :range="range" :layers="layers"
-      :filter="filter" :line="line" :online="online" :online-note="onlineNote" :online-quota="onlineQuota"
+      :filter="filter" :line="line" :online="online" :online-note="onlineNote" :online-quota="onlineQuota" :online-source="onlineSource"
       :online-area="onlineArea" @update:online-area="emit('update:onlineArea', $event)"
       @update:online="emit('update:online', $event)" @page="page" @legend="legend" @zoom="emit('zoom', $event)"
       @update:tiles="emit('update:tiles', $event)" @update:curtain="emit('update:curtain', $event)"

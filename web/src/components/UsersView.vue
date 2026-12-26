@@ -13,6 +13,7 @@ import { useMediaQuery } from '../composables/useMediaQuery.js';
 import { formatWhen } from '../flights.js';
 import OneTimePassword from './OneTimePassword.vue';
 import UserActions from './UserActions.vue';
+import '../styles/users.css';
 
 const emit = defineEmits(['close', 'own-password']);
 const me = inject('me');

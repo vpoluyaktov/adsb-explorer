@@ -1008,147 +1008,12 @@ tbody tr.emergency[aria-selected="true"] {
   border-radius: 8px;
 }
 
-.form-buttons {
-  display: flex;
-  justify-content: flex-end;
-  gap: 0.5rem;
-}
-
-.form-buttons button {
-  flex: 1;
-}
-
-.add-user {
-  margin-bottom: 0.75rem;
-}
-
-.add-form {
-  max-width: 26rem;
-  margin-bottom: 1rem;
-}
-
-.user-cards {
-  display: flex;
-  flex-direction: column;
-  gap: 0.6rem;
-}
-
-.user-cards li {
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-  padding: 0.75rem;
-  background: var(--raised);
-  border-left: 4px solid var(--accent);
-  border-radius: 12px;
-}
-
-.user-cards li.off {
-  border-left-color: var(--muted);
-}
-
-.user-name span {
-  flex: none;
-}
-
-.user-name strong {
-  min-width: 0;
-}
-
-.user-name {
-  display: flex;
-  justify-content: space-between;
-  gap: 0.5rem;
-  overflow-wrap: anywhere;
-  font-size: 1.05rem;
-}
-
-.user-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.4rem;
-}
-
-.user-cards .user-actions {
-  margin-top: 0.4rem;
-}
-
-.user-cards .user-actions > * {
-  flex: 1 1 40%;
-}
-
-.user-cards .user-actions > span {
-  flex: 0 0 auto;
-  margin-right: 0.5rem;
-}
-
-.user-actions button {
-  padding: 0 0.7rem;
-  font-weight: 700;
-  background: var(--surface);
-  border: 1px solid var(--line);
-}
-
-.user-actions select {
-  min-height: 44px;
-  background: var(--surface);
-  border-width: 1px;
-}
-
-.user-actions button:disabled {
-  opacity: 0.6;
-}
-
-.user-table {
-  width: 100%;
-  border-collapse: collapse;
-}
-
-.user-table th,
-.user-table td {
-  padding: 0.5rem 0.4rem;
-  text-align: left;
-  vertical-align: middle;
-  border-bottom: 1px solid var(--line);
-}
-
-.user-table td small {
-  display: block;
-  color: var(--muted);
-}
-
-.user-table tr.off td:not(:last-child) {
-  color: var(--muted);
-}
-
 .confirm p {
   overflow-wrap: anywhere;
 }
 
 .confirm .primary {
   color: #fff;
-}
-
-.one-time {
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-  max-width: 26rem;
-  margin: 0 auto;
-  text-align: center;
-}
-
-.one-time button {
-  flex: none;
-  min-height: 50px;
-  font-weight: 700;
-}
-
-.secret {
-  width: 100%;
-  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
-  text-align: center;
 }
 
 /* Lookup */
@@ -1518,58 +1383,6 @@ button.record {
   -webkit-touch-callout: none;
 }
 
-.radar-probe {
-  position: absolute;
-  visibility: hidden;
-  padding: 0 var(--safe-right) 0 var(--safe-left);
-}
-
-.radar-status,
-.radar-note {
-  position: absolute;
-  font: 11px/1.4 ui-monospace, "SF Mono", Menlo, monospace;
-  color: rgb(140 140 140);
-  pointer-events: none;
-}
-
-.radar-status {
-  top: 30px;
-  left: calc(34px + var(--safe-left));
-  right: calc(70px + var(--safe-right));
-}
-
-.radar-status p {
-  width: fit-content;
-  padding: 1px 4px;
-  background: #000;
-}
-
-.radar-status p span {
-  white-space: nowrap;
-}
-
-.radar-status .radar-filter {
-  padding: 1px 6px;
-  color: #fff;
-  border: 1px solid #fff;
-}
-
-.radar-note {
-  bottom: calc(var(--inset) + 4px);
-  right: 0;
-  left: 0;
-  width: fit-content;
-  max-width: calc(100% - 16px);
-  margin-inline: auto;
-  padding: 0 4px;
-  text-align: center;
-  background: rgb(0 0 0 / 70%);
-}
-
-.radar-note .old {
-  color: #ffbf00;
-}
-
 .radar-controls {
   position: absolute;
   right: calc(0.6rem + var(--safe-right));
@@ -1733,14 +1546,6 @@ button.record {
   background: #222226;
 }
 
-.legend-body {
-  display: flex;
-  flex-direction: column;
-  gap: 1.25rem;
-  padding: 0.8rem calc(0.8rem + var(--safe-right)) calc(1.5rem + var(--safe-bottom))
-    calc(0.8rem + var(--safe-left));
-}
-
 .legend h3 {
   margin: 0 0 0.5rem;
   color: #fff;
@@ -1771,32 +1576,6 @@ button.record {
   flex: none;
   background: #000;
   border-radius: 8px;
-}
-
-.sample-small {
-  width: 96px;
-  height: 40px;
-}
-
-.sample-big {
-  display: block;
-  width: 288px;
-  max-width: 100%;
-  height: 190px;
-  margin: 0 auto 0.75rem;
-}
-
-.legend-number {
-  display: inline-grid;
-  flex: none;
-  place-items: center;
-  width: 1.4rem;
-  height: 1.4rem;
-  color: #000;
-  font-size: 0.8rem;
-  font-weight: 800;
-  background: #ffd9a0;
-  border-radius: 50%;
 }
 
 @media (max-width: 359.98px) {
@@ -1926,488 +1705,16 @@ button.record {
 .k-other { --kind: #004272; }
 .raw .emergency { --kind: #c20f26; }
 
-.raw-head {
-  display: flex;
-  align-items: center;
-  gap: 0.4rem;
-}
-
-.raw-rate {
-  display: flex;
-  flex: none;
-  flex-direction: column;
-  width: 6.6rem;
-  line-height: 1.05;
-}
-
-.raw-rate strong {
-  font-size: 1.6rem;
-  font-variant-numeric: tabular-nums;
-}
-
-.raw-rate span {
-  color: var(--muted);
-  font-size: 0.65rem;
-}
-
-.raw-spark {
-  flex: 1;
-  min-width: 0;
-  height: 36px;
-}
-
-.raw-spark polyline {
-  fill: none;
-  stroke: var(--accent);
-  stroke-width: 2;
-  vector-effect: non-scaling-stroke;
-}
-
-.raw-toggle {
-  flex: none;
-  min-height: 44px;
-  padding: 0 0.6rem;
-  font-size: 0.75rem;
-  font-weight: 700;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 12px;
-}
-
-.raw-toggle.pause {
-  width: 6.2rem;
-}
-
-.raw-toggle[aria-pressed="true"] {
-  color: #fff;
-  background: var(--gradient);
-}
-
-.raw-toggle:disabled {
-  opacity: 0.45;
-}
-
-.raw-kinds {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 0.25rem;
-}
-
-.raw-kinds button:not([class]) {
-  --kind: var(--accent);
-}
-
-.raw-kinds button {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  min-height: 46px;
-  padding: 2px 2px 6px;
-  overflow: hidden;
-  background: var(--surface);
-  border: 2px solid transparent;
-  border-radius: 10px;
-}
-
-.raw-kinds span {
-  font-size: 0.7rem;
-  font-weight: 700;
-  white-space: nowrap;
-}
-
-.raw-kinds small {
-  color: var(--muted);
-  font-size: 0.7rem;
-  font-variant-numeric: tabular-nums;
-}
-
-.raw-kinds button[class^="k-"] span {
-  color: var(--text);
-}
-
-.raw-kinds button[aria-pressed="true"] {
-  border-color: var(--kind);
-  box-shadow: inset 0 0 0 40px color-mix(in srgb, var(--kind) 14%, transparent);
-}
-
-.raw-kinds svg {
-  position: absolute;
-  right: 6px;
-  bottom: 3px;
-  left: 6px;
-  width: calc(100% - 12px);
-  height: 4px;
-}
-
-.raw-kinds rect {
-  fill: var(--kind);
-}
-
-.raw-kinds rect.track {
-  fill: var(--line);
-}
-
-@media (prefers-color-scheme: dark) {
-  .raw-kinds rect:not(.track) {
-    fill: color-mix(in srgb, var(--kind) 70%, #fff);
-  }
-}
-
-/* A short screen gets the kinds in one row that scrolls, leaving the list some height. */
-@media (max-height: 639.98px) {
-  .raw-kinds {
-    display: flex;
-    flex: none;
-    overflow-x: auto;
-    scrollbar-width: none;
-  }
-
-  .raw-kinds button {
-    flex: 0 0 4.8rem;
-  }
-
-  .raw-foot,
-  .raw-rate span {
-    display: none;
-  }
-
-  .raw-rate {
-    width: 3.6rem;
-  }
-}
-
-@media (max-width: 359.98px) {
-  .raw-kinds span {
-    font-size: 0.64rem;
-  }
-}
-
-/* Over the list, so that nothing moves when a notice comes or goes. */
-.raw-strip {
-  position: absolute;
-  bottom: 0.4rem;
-  left: 50%;
-  padding: 0.3rem 0.8rem;
-  color: var(--muted);
-  font-size: 0.8rem;
-  white-space: nowrap;
-  pointer-events: none;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  transform: translateX(-50%);
-}
-
-.raw-body {
-  position: relative;
-  flex: 1;
-  min-height: 0;
-}
-
-.raw-list {
-  position: absolute;
-  inset: 0;
-  overflow: hidden auto;
-  overscroll-behavior: contain;
-  overflow-anchor: none;
-  background: var(--surface);
-  border-radius: 12px;
-}
-
-.raw-space {
-  position: relative;
-  overflow: hidden;
-}
-
-.raw-row {
-  position: absolute;
-  top: 0;
-  right: 0;
-  left: 0;
-  display: grid;
-  grid-template-areas: "chip text text" "who hex time";
-  grid-template-columns: 5.2rem minmax(0, 1fr) auto;
-  align-content: center;
-  align-items: center;
-  gap: 3px 0.5rem;
-  height: 62px;
-  padding: 0 0.5rem 0 0.4rem;
-  text-align: left;
-  background: transparent;
-  border-bottom: 1px solid var(--line);
-  border-left: 4px solid var(--kind);
-  border-radius: 0;
-}
-
-.raw-row.mine {
-  box-shadow: inset 0 0 0 100px color-mix(in srgb, var(--accent) 9%, transparent);
-}
-
-.raw-row.emergency {
-  box-shadow: inset 0 0 0 100px color-mix(in srgb, var(--kind) 16%, transparent);
-}
-
-.raw-row > * {
-  min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-.raw-chip {
-  grid-area: chip;
-  padding: 2px 4px;
-  color: #fff;
-  font-size: 0.68rem;
-  font-weight: 800;
-  text-align: center;
-  background: var(--kind);
-  border-radius: 6px;
-}
-
-.raw-row .raw-text {
-  grid-area: text;
-  display: -webkit-box;
-  padding-right: 1.6rem;
-  font-size: 0.85rem;
-  font-weight: 650;
-  line-height: 1.2;
-  white-space: normal;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-}
-
-.raw-who {
-  grid-area: who;
-  font-size: 0.75rem;
-  font-weight: 700;
-}
-
-.raw-time {
-  grid-area: time;
-  color: var(--muted);
-  font-size: 0.7rem;
-  font-variant-numeric: tabular-nums;
-}
-
-.raw-row .raw-hex {
-  grid-area: hex;
-  font-size: 0.68rem;
-}
-
-@media (max-width: 359.98px) {
-  .raw-row {
-    grid-template-columns: 5.2rem minmax(0, 1fr) 0;
-  }
-
-  .raw-time {
-    display: none;
-  }
-}
-
-.raw-hex {
-  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
-}
-
 .hex-format { color: var(--hex-format); }
 .hex-address { color: var(--hex-address); }
 .hex-data { color: var(--hex-data); }
 .hex-checksum { color: var(--hex-checksum); }
-
-.raw-row .raw-signal {
-  position: absolute;
-  top: 0.6rem;
-  right: 0.5rem;
-  display: flex;
-  align-items: flex-end;
-  gap: 2px;
-  height: 14px;
-}
-
-.raw-signal i {
-  width: 3px;
-  background: var(--line);
-  border-radius: 1px;
-}
-
-.raw-signal i:nth-child(1) { height: 5px; }
-.raw-signal i:nth-child(2) { height: 8px; }
-.raw-signal i:nth-child(3) { height: 11px; }
-.raw-signal i:nth-child(4) { height: 14px; }
 
 .bars-1 i:nth-child(-n + 1),
 .bars-2 i:nth-child(-n + 2),
 .bars-3 i:nth-child(-n + 3),
 .bars-4 i:nth-child(-n + 4) {
   background: var(--accent);
-}
-
-.wide .raw-row .raw-text {
-  display: block;
-  padding: 0;
-  white-space: nowrap;
-}
-
-.wide .raw-row .raw-signal {
-  position: static;
-  grid-area: signal;
-}
-
-.wide .raw-row {
-  grid-template-areas: "time chip who text signal hex";
-  grid-template-columns: 3.6rem 5.2rem 4.8rem minmax(0, 1fr) auto 12.2rem;
-  height: 40px;
-}
-
-.raw-quiet {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  padding: 1rem;
-  text-align: center;
-  pointer-events: none;
-}
-
-.raw-quiet p + p {
-  max-width: 24rem;
-  color: var(--muted);
-  font-size: 0.85rem;
-}
-
-.raw-jump {
-  position: absolute;
-  top: 0.4rem;
-  left: 50%;
-  min-height: 44px;
-  padding: 0 1rem;
-  color: #fff;
-  font-weight: 800;
-  white-space: nowrap;
-  background: var(--gradient);
-  border-radius: 22px;
-  box-shadow: 0 4px 16px rgb(20 10 70 / 35%);
-  transform: translateX(-50%);
-}
-
-.raw-foot {
-  color: var(--muted);
-  font-size: 0.65rem;
-  text-align: center;
-}
-
-.raw-detail {
-  position: fixed;
-  right: 0;
-  bottom: 0;
-  left: 0;
-  z-index: 1200;
-  display: flex;
-  flex-direction: column;
-  max-height: 85dvh;
-  padding: 0 var(--safe-right) var(--safe-bottom) var(--safe-left);
-  background: var(--surface);
-  border-radius: 22px 22px 0 0;
-  box-shadow: 0 -8px 30px rgb(20 10 70 / 45%);
-}
-
-@media (min-width: 800px) and (min-height: 500px) {
-  .raw-detail {
-    position: absolute;
-    top: 0;
-    left: auto;
-    width: min(26rem, 100%);
-    max-height: none;
-    border-radius: 22px 0 0 22px;
-  }
-
-  /* The list stays readable beside the breakdown. */
-  .raw.split {
-    padding-right: min(26.5rem, 50%);
-  }
-
-  .raw.split .raw-kinds {
-    grid-template-columns: repeat(5, minmax(0, 1fr));
-  }
-}
-
-.raw-detail header {
-  display: flex;
-  align-items: center;
-  gap: 0.6rem;
-  padding: 0.5rem 0.6rem 0.5rem 1rem;
-  border-bottom: 3px solid var(--kind);
-}
-
-.raw-detail header strong {
-  font-size: 1.2rem;
-}
-
-.raw-close {
-  width: 44px;
-  height: 44px;
-  margin-left: auto;
-  background: var(--raised);
-  border-radius: 12px;
-}
-
-.raw-detail-body {
-  overflow: auto;
-  overscroll-behavior: contain;
-  padding: 0.6rem 1rem 1rem;
-}
-
-.raw-meaning {
-  font-size: 1.15rem;
-  font-weight: 700;
-}
-
-.raw-detail-body > .raw-hex {
-  display: block;
-  margin-top: 0.6rem;
-  font-size: 1.1rem;
-  overflow-wrap: anywhere;
-}
-
-.raw-legend {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.2rem 0.8rem;
-  margin: 0.2rem 0 0.6rem;
-  padding: 0;
-  font-size: 0.72rem;
-  font-weight: 700;
-  list-style: none;
-}
-
-.raw-detail dl > div {
-  padding: 0.45rem 0;
-  border-top: 1px solid var(--line);
-}
-
-.raw-detail dt {
-  font-weight: 700;
-}
-
-.raw-detail dt small {
-  color: var(--muted);
-  font-weight: 400;
-}
-
-.raw-detail dd {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.2rem 0.7rem;
-  margin: 0;
-}
-
-.raw-detail dd code {
-  color: var(--accent);
-  overflow-wrap: anywhere;
 }
 
 /* Past flight */
@@ -2823,8 +2130,9 @@ button.record {
 }
 
 .plane svg {
-  width: 35px;
-  height: 35px;
+  /* Set by MapView from the size of the map. */
+  width: var(--plane);
+  height: var(--plane);
   overflow: visible;
   fill: var(--c);
   stroke: #14102b;
@@ -2832,7 +2140,7 @@ button.record {
   stroke-linejoin: round;
   /* Half of the edge shows, so that it stays thin and the shape keeps its size. */
   paint-order: stroke;
-  filter: drop-shadow(0 2px 2px rgb(0 0 0 / 40%));
+  filter: drop-shadow(0 1px 1px rgb(0 0 0 / 40%));
 }
 
 /* A dark edge alone is lost on a dark ground. */
@@ -2845,20 +2153,20 @@ button.record {
 .plane .selected::before,
 .plane .emergency::before {
   position: absolute;
-  inset: 0;
+  inset: calc(50% - var(--plane) * 0.625);
   content: "";
-  border: 3px solid var(--c);
+  border: 2px solid var(--c);
   border-radius: 50%;
 }
 
 .plane .emergency svg {
-  width: 44px;
-  height: 44px;
+  width: calc(var(--plane) * 1.35);
+  height: calc(var(--plane) * 1.35);
 }
 
 .plane .emergency::before {
-  inset: -4px;
-  border-width: 4px;
+  inset: calc(50% - var(--plane) * 0.85);
+  border-width: 3px;
   animation: pulse 1.2s ease-out infinite;
 }
 
@@ -2903,17 +2211,6 @@ button.record {
 
 @media (max-width: 799.98px),
   (orientation: landscape) and (max-height: 499.98px) and (pointer: coarse) {
-  /* Aircraft and their rings about 15% larger, as PHONE_SCALE in labels.js. */
-  .plane svg,
-  .plane div::before,
-  .plane div::after {
-    scale: 1.15;
-  }
-
-  .plane.online .plane-label:not(.placed) {
-    margin: 0 2px;
-  }
-
   .history {
     width: 100%;
     height: 100%;
@@ -3000,10 +2297,6 @@ button.record {
   }
 }
 
-.legend .nowrap {
-  white-space: nowrap;
-}
-
 /* Aircraft close to each other. Orange, so that red stays the emergency; every orange mark
    has a dark edge, which keeps it clear on light and dark ground. */
 .plane .near::after,
@@ -3015,6 +2308,10 @@ button.record {
   border-radius: 50%;
   box-shadow: 0 0 0 1.5px #2a1200, inset 0 0 0 1.5px #2a1200;
   animation: near 1.4s ease-in-out infinite alternate;
+}
+
+.plane .near::after {
+  inset: calc(50% - var(--plane) * 0.84);
 }
 
 .near3d {
@@ -3220,15 +2517,6 @@ button.record {
    the footer line, and the list gets the room. */
 .phone-controls.on-raw {
   --buttons: calc(var(--inset) + max(0.4rem, var(--safe-bottom) - var(--inset)));
-}
-
-.compact .raw-foot {
-  display: flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  height: 46px;
-  margin-right: 6rem;
 }
 
 .phone-buttons button[aria-expanded="true"] {
@@ -3472,14 +2760,6 @@ button.record {
   transform: translateX(-50%);
 }
 
-/* Range and filter at the bottom left of the scope, out of the notice's way. */
-.compact .radar-status {
-  top: auto;
-  right: 10.75rem;
-  bottom: calc(var(--inset) + 3.25rem);
-  left: calc(34px + var(--safe-left));
-}
-
 /* Inside the compass numbers at the right edge. */
 .live.scope .recenter {
   right: calc(var(--right) + 1.75rem);
@@ -3502,13 +2782,6 @@ button.record {
   border-radius: 14px;
 }
 
-/* Too narrow for the map hint beside the buttons: the notes go above them. */
-@media (max-width: 359.98px) {
-  .compact .radar-status {
-    bottom: calc(var(--inset) + 5rem);
-  }
-}
-
 /* Without a sheet the home indicator is below the row. */
 .compact .raw {
   padding-bottom: max(var(--inset), var(--safe-bottom));
@@ -3521,17 +2794,17 @@ button.record {
 
 /* Online aircraft: smaller than own ones and all in one color. */
 .plane.online svg {
-  width: 28px;
-  height: 28px;
+  width: calc(var(--plane) * 0.9);
+  height: calc(var(--plane) * 0.9);
 }
 
 .plane.online .selected::before {
-  inset: -3px;
+  inset: calc(50% - var(--plane) * 0.66);
 }
 
 .plane.online .plane-label {
   top: 50%;
-  left: calc(50% + 15px);
+  left: calc(50% + var(--plane) * 0.45 + 2px);
   width: max-content;
   line-height: 1.5;
   transform: translateY(-100%);
@@ -3539,7 +2812,7 @@ button.record {
 
 .plane.online .plane-label.flip {
   left: auto;
-  right: calc(50% + 15px);
+  right: calc(50% + var(--plane) * 0.45 + 2px);
 }
 
 .plane.online:hover .plane-label {
@@ -3620,6 +2893,10 @@ tr.list-heading th {
   color: var(--muted);
 }
 
+.online-row small + small {
+  margin-top: -0.3rem;
+}
+
 /* One line, whatever the numbers, so that the panel keeps its height. */
 .online-row small.quota {
   overflow: hidden;
@@ -3666,43 +2943,9 @@ tr.list-heading th {
 
 /* Room for the slider and that line between the rows of a narrow window, and clear of the attribution. */
 .mode-stack.noted .button-row {
-  row-gap: 5.6rem;
+  row-gap: 6.8rem;
 }
 
 .mode-stack.noted {
-  margin-bottom: 5.5rem;
-}
-
-.radar-note.stacked {
-  right: auto;
-  left: 6px;
-  margin: 0;
-  padding: 0;
-  text-align: left;
-}
-
-.radar-note.stacked > span {
-  display: block;
-  width: fit-content;
-  background: rgb(0 0 0 / 75%);
-}
-
-.radar-note.stacked .sep {
-  display: none;
-}
-
-/* With a larger target than the small text. */
-.radar-note a {
-  padding: 8px 2px;
-  margin: 0 -2px;
-  color: inherit;
-  pointer-events: auto;
-}
-
-/* The paper behind OpenSky, below its line in the Radar legend. */
-small.cite {
-  display: block;
-  margin-top: 0.2rem;
-  font-size: 0.7rem;
-  color: var(--muted);
+  margin-bottom: 6.7rem;
 }

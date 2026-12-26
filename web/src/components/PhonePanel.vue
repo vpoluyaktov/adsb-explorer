@@ -24,6 +24,7 @@ const props = defineProps({
   online: { type: Boolean, default: undefined },
   onlineNote: { type: String, default: '' },
   onlineQuota: { type: String, default: '' },
+  onlineSource: { type: String, default: '' },
   onlineArea: { type: Number, required: true },
 });
 defineEmits(['page', 'legend', 'zoom', 'update:tiles', 'update:curtain',
@@ -49,7 +50,7 @@ const sliding = ref('');
         @update:filter="$emit('update:filter', $event)" @done="$emit('page', '')" />
     </template>
     <template v-else>
-      <OnlineSwitch v-if="online !== undefined" :on="online" :note="onlineNote" :quota="onlineQuota"
+      <OnlineSwitch v-if="online !== undefined" :on="online" :note="onlineNote" :quota="onlineQuota" :source="onlineSource"
         :area="onlineArea" :slider="mode !== 'raw'" :held="sliding === 'area'"
         @change="$emit('update:online', $event)" @update:area="$emit('update:onlineArea', $event)"
         @slide="sliding = $event ? 'area' : ''" />

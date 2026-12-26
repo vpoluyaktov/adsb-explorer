@@ -1,0 +1,135 @@
+/* Styles of the lazily loaded users part, so that the first load does without them. */
+.form-buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}
+
+.form-buttons button {
+  flex: 1;
+}
+
+.add-user {
+  margin-bottom: 0.75rem;
+}
+
+.add-form {
+  max-width: 26rem;
+  margin-bottom: 1rem;
+}
+
+.user-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.user-cards li {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding: 0.75rem;
+  background: var(--raised);
+  border-left: 4px solid var(--accent);
+  border-radius: 12px;
+}
+
+.user-cards li.off {
+  border-left-color: var(--muted);
+}
+
+.user-name span {
+  flex: none;
+}
+
+.user-name strong {
+  min-width: 0;
+}
+
+.user-name {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+  overflow-wrap: anywhere;
+  font-size: 1.05rem;
+}
+
+.user-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.user-cards .user-actions {
+  margin-top: 0.4rem;
+}
+
+.user-cards .user-actions > * {
+  flex: 1 1 40%;
+}
+
+.user-cards .user-actions > span {
+  flex: 0 0 auto;
+  margin-right: 0.5rem;
+}
+
+.user-actions button {
+  padding: 0 0.7rem;
+  font-weight: 700;
+  background: var(--surface);
+  border: 1px solid var(--line);
+}
+
+.user-actions select {
+  min-height: 44px;
+  background: var(--surface);
+  border-width: 1px;
+}
+
+.user-actions button:disabled {
+  opacity: 0.6;
+}
+
+.user-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.user-table th,
+.user-table td {
+  padding: 0.5rem 0.4rem;
+  text-align: left;
+  vertical-align: middle;
+  border-bottom: 1px solid var(--line);
+}
+
+.user-table td small {
+  display: block;
+  color: var(--muted);
+}
+
+.user-table tr.off td:not(:last-child) {
+  color: var(--muted);
+}
+
+.one-time {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  max-width: 26rem;
+  margin: 0 auto;
+  text-align: center;
+}
+
+.one-time button {
+  flex: none;
+  min-height: 50px;
+  font-weight: 700;
+}
+
+.secret {
+  width: 100%;
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  text-align: center;
+}

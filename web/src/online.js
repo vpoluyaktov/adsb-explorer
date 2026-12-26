@@ -27,6 +27,9 @@ const SOURCES = {
 // The service the server names; adsb.lol where it names none.
 export const sourceOf = (name) => (name === 'OpenSky' ? SOURCES.OpenSky : SOURCES['adsb.lol']);
 
+// Which service the aircraft come from, as Settings says it.
+export const sourceLine = (name) => `Source: ${sourceOf(name).name}`;
+
 export const creditHtml = ({ url, title, licence }) => (
   `<a href="${url}" target="_blank" rel="noopener">${title}</a>${licence}`);
 

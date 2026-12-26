@@ -4,7 +4,7 @@ import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { colorOf, ONLINE_COLOR } from '../colors.js';
 import { gridColors } from '../grid.js';
 import {
-  fitLabels, fitOwnLabels, flipsLeft, LABEL_MARGIN_PX, labelText, PHONE_SCALE, pickLabel,
+  fitLabels, fitOwnLabels, flipsLeft, LABEL_MARGIN_PX, labelText, pickLabel,
   placeLabel, symbolBox,
   thinLabels,
 } from '../labels.js';
@@ -15,6 +15,9 @@ import {
 } from '../lib.js';
 import { onlineLook, onlineRuns, ownLook, ownRuns } from '../join.js';
 import { creditHtml, sourceOf } from '../online.js';
+import {
+  AIRCRAFT_PX, ONLINE_SHARE, RING_SHARE, aircraftPx,
+} from '../map3d/math.js';
 import {
   forgetView, loadView, onLeave, saveView,
 } from '../prefs.js';
@@ -62,8 +65,8 @@ const PLANE_PATH = 'M0 -12.5C.9 -12.5 1.55 -10.8 1.55 -8.2L1.55 -3.4L2.7 -2.4L2.
   + 'L-4.1 -3.2C-4.1 -4.1 -2.7 -4.1 -2.7 -3.2L-2.7 -2.4L-1.55 -3.4L-1.55 -8.2'
   + 'C-1.55 -10.8 -.9 -12.5 0 -12.5Z';
 const DOT_PATH = 'M0-6A6 6 0 1 1 0 6A6 6 0 1 1 0-6Z';
-// Room around a symbol, which is larger on a phone.
-const sized = (px) => px * (props.phone ? PHONE_SCALE : 1);
+// Half the length of an own aircraft in CSS pixels, by the same rule as in 3D.
+let half = AIRCRAFT_PX;
 
 const container = ref();
 const markers = new Map();
@@ -203,7 +206,7 @@ function createOnline(item) {
   }).on('click', (event) => choose(event, item.hex))
     .on('mouseover', () => text.classList.toggle('flip', flipsLeft(
       map.latLngToContainerPoint(marker.getLatLng()),
-      { width: text.offsetWidth, height: text.offsetHeight }, map.getSize().x, sized(17))))
+      { width: text.offsetWidth, height: text.offsetHeight }, map.getSize().x, half * ONLINE_SHARE + 5)))
     .addTo(map);
   return { marker, body, svg, text };
 }
@@ -351,6 +354,24 @@ function renderPairs() {
   }
 }
 
+// How far from its aircraft an own label starts: clear of the symbol and its rings.
+function clearOf({ emergency, body }, hex) {
+  let share = 1;
+  // As the rings in style.css: emergency, near, selected.
+  if (emergency) share = 1.35 * RING_SHARE;
+  else if (body.classList.contains('near')) share = RING_SHARE + 0.45;
+  else if (hex === props.selected) share = RING_SHARE;
+  return half * share + 4;
+}
+
+// The symbols take their size from that of the map; style.css draws them from it.
+function fitSymbols() {
+  const { x, y } = map.getSize();
+  half = aircraftPx(x, y, props.phone);
+  // The path is 25 units long in a box of 26.
+  map.getContainer().style.setProperty('--plane', `${((2 * half * 26) / 25).toFixed(2)}px`);
+}
+
 // The gap labels, which other labels then keep clear of.
 function placeGaps() {
   return props.pairs.flatMap(({ key }) => {
@@ -387,11 +408,11 @@ function placeLabels() {
     if (!entry.size.width) entry.size = { width: text.offsetWidth, height: text.offsetHeight };
     const anchor = map.latLngToContainerPoint(marker.getLatLng());
     entry.shown = false;
-    taken.push(symbolBox(anchor, sized(16)));
+    taken.push(symbolBox(anchor, half));
     if (anchor.x >= 0 && anchor.x <= width && anchor.y >= 0 && anchor.y <= height) {
       const selected = hex === props.selected;
       const forced = selected || Boolean(entry.emergency);
-      const box = placeLabel(anchor, entry.size, width, sized(forced ? 28 : 20));
+      const box = placeLabel(anchor, entry.size, width, clearOf(entry, hex));
       // Leaflet stacks markers by screen height, plus the offset.
       const order = anchor.y + marker.options.zIndexOffset;
       if (forced) {
@@ -401,7 +422,7 @@ function placeLabels() {
         });
       } else {
         others.push({
-          hex, anchor, size: entry.size, clear: sized(20), home: box, order, text,
+          hex, anchor, size: entry.size, clear: clearOf(entry, hex), home: box, order, text,
         });
       }
     }
@@ -410,7 +431,7 @@ function placeLabels() {
   if (chosen?.tag) {
     const anchor = map.latLngToContainerPoint(chosen.marker.getLatLng());
     const box = placeLabel(anchor,
-      { width: chosen.label.offsetWidth, height: chosen.label.offsetHeight }, width, sized(20));
+      { width: chosen.label.offsetWidth, height: chosen.label.offsetHeight }, width, half * RING_SHARE + 4);
     chosen.label.style.transform = `translate(${box.x - anchor.x}px, ${box.y - anchor.y}px)`;
     chosen.label.style.visibility = 'inherit';
     boxes.push({
@@ -418,7 +439,7 @@ function placeLabels() {
     });
   }
   for (const { marker } of onlineMarkers.values()) {
-    taken.push(symbolBox(map.latLngToContainerPoint(marker.getLatLng()), sized(13)));
+    taken.push(symbolBox(map.latLngToContainerPoint(marker.getLatLng()), half * ONLINE_SHARE));
   }
   if (receiver) taken.push(symbolBox(map.latLngToContainerPoint([receiver.lat, receiver.lon]), 9));
   // Forced and gap labels first, then the own ones in the room they leave.
@@ -463,7 +484,7 @@ function placeOnlineLabels(controls) {
   const { receiver } = props.view;
   const taken = [...labelBoxes, ...controls];
   const at = (marker) => map.latLngToContainerPoint(marker.getLatLng());
-  for (const { marker } of markers.values()) taken.push(symbolBox(at(marker), sized(16)));
+  for (const { marker } of markers.values()) taken.push(symbolBox(at(marker), half));
   if (receiver) taken.push(symbolBox(map.latLngToContainerPoint([receiver.lat, receiver.lon]), 9));
   const items = [];
   for (const item of props.online) {
@@ -471,13 +492,13 @@ function placeOnlineLabels(controls) {
     if (!entry) continue;
     const anchor = at(entry.marker);
     if (anchor.x < 0 || anchor.x > width || anchor.y < 0 || anchor.y > height) continue;
-    taken.push(symbolBox(anchor, sized(13)));
+    taken.push(symbolBox(anchor, half * ONLINE_SHARE));
     if (item.hex === props.selected) continue;
     items.push({
       hex: item.hex,
       anchor,
       size: sizeOfLabel(labelText(item)),
-      clear: sized(16),
+      clear: half * ONLINE_SHARE + 3,
       rank: item.emergency ? -1
         : (receiver ? map.distance([receiver.lat, receiver.lon], [item.lat, item.lon]) : 0),
     });
@@ -841,6 +862,8 @@ onMounted(() => {
   map.on('moveend', remember);
   stopLeaving = onLeave(remember);
   map.on('zoomend', showRingLabels);
+  // Before the labels are placed around the new size.
+  map.on('resize', fitSymbols);
   map.on('moveend zoomend resize', placeLabels);
   container.value.addEventListener('keydown', pressed);
   observer = new ResizeObserver(() => {
@@ -849,6 +872,7 @@ onMounted(() => {
   });
   observer.observe(container.value);
   applyInset();
+  fitSymbols();
   render();
   applyCredit();
   if (props.flight) changeFlight(props.flight);
@@ -874,7 +898,10 @@ watch(() => props.online, () => {
   placeLabels();
 });
 watch(() => [props.credit, props.source], applyCredit);
-watch(() => props.phone, () => placeLabels());
+watch(() => props.phone, () => {
+  fitSymbols();
+  placeLabels();
+});
 watch(() => [props.farthestNm, props.covered], centerMap);
 watch(() => props.inset, applyInset);
 watch(() => props.tiles, applyGround);

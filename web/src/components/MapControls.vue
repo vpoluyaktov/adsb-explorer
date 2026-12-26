@@ -1,9 +1,11 @@
 <script setup>
-import { ref } from 'vue';
+import { defineAsyncComponent, provide, ref } from 'vue';
+import { loadPart } from '../lazy.js';
 import {
   CURTAINS, EXAGGERATION, MODES, ONLINE_AREA,
 } from '../prefs.js';
-import ProximitySettings from './ProximitySettings.vue';
+import { sourceLine } from '../online.js';
+import LoadFailed from './LoadFailed.vue';
 
 const MODE_NAMES = {
   '2d': '2D', '3d': '3D', radar: 'Radar', raw: 'Raw',
@@ -23,11 +25,18 @@ defineProps({
   online: { type: Boolean, default: undefined },
   onlineNote: { type: String, default: '' },
   onlineQuota: { type: String, default: '' },
+  onlineSource: { type: String, default: '' },
   onlineArea: { type: Number, required: true },
 });
 defineEmits(['update:mode', 'update:exaggeration', 'update:tiles', 'update:curtain',
   'update:online', 'reset', 'update:onlineArea']);
 const proximity = ref(false);
+// Loaded when first opened.
+const ProximitySettings = defineAsyncComponent({
+  loader: () => loadPart('proximity', () => import('./ProximitySettings.vue')),
+  errorComponent: LoadFailed,
+});
+provide('lazyScreen', { part: 'proximity', close: () => { proximity.value = false; } });
 </script>
 
 <template>
@@ -76,6 +85,7 @@ const proximity = ref(false);
                 :step="ONLINE_AREA.step" :value="onlineArea" aria-label="Online area"
                 @input="$emit('update:onlineArea', Number($event.target.value))">
             </label>
+            <small class="online-note">{{ sourceLine(onlineSource) }}</small>
             <small v-if="onlineNote" class="online-note" role="status">{{ onlineNote }}</small>
             <small v-else-if="onlineQuota" class="online-note">{{ onlineQuota }}</small>
           </span>

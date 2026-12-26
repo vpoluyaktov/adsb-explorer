@@ -5,7 +5,7 @@ import { colorOf, EMERGENCY_COLOR, ONLINE_COLOR } from '../src/colors.js';
 import { defaultSort, nextSelection, sortAircraft } from '../src/lib.js';
 import {
   attachedTrail, extendOnlineTrails, mergeOnlineTrails, onlineNote, onlineQuota, received, refreshSeconds,
-  splitOnline, thinPath, stillFresh, creditHtml, sourceOf,
+  splitOnline, thinPath, stillFresh, creditHtml, sourceOf, sourceLine,
 } from '../src/online.js';
 
 const at = (hex, lat = 10, more = {}) => ({
@@ -174,4 +174,10 @@ test('the texts name the service that the server names', () => {
     '<a href="https://opensky-network.org" target="_blank" rel="noopener">The OpenSky Network</a>');
   assert.match(sourceOf(source).paper, /Bringing Up OpenSky/);
   assert.equal(sourceOf('adsb.lol').paper, undefined);
+});
+
+test('Settings names where the online aircraft come from', () => {
+  assert.equal(sourceLine('OpenSky'), 'Source: OpenSky');
+  assert.equal(sourceLine('adsb.lol'), 'Source: adsb.lol');
+  assert.equal(sourceLine(undefined), 'Source: adsb.lol');
 });

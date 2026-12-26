@@ -29,6 +29,7 @@ import {
 } from '../prefs.js';
 import { knownTypes } from '../types.js';
 import RadarLegend from './RadarLegend.vue';
+import '../styles/radar.css';
 
 const props = defineProps({
   view: { type: Object, required: true },

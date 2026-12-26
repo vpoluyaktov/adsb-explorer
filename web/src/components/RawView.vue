@@ -11,6 +11,7 @@ import {
   signalBars, splitHex, timeText,
 } from '../raw/format.js';
 import HexParts from './HexParts.vue';
+import '../styles/raw.css';
 
 const props = defineProps({
   view: { type: Object, required: true },

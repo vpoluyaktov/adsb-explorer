@@ -1,4 +1,5 @@
 <script setup>
+import { sourceLine } from '../online.js';
 import { ONLINE_AREA } from '../prefs.js';
 
 defineProps({
@@ -8,6 +9,8 @@ defineProps({
   // The calls left, shown while nothing is in the way. It changes with every answer, so
   // unlike the note it is not announced.
   quota: { type: String, default: '' },
+  // The service's name.
+  source: { type: String, default: '' },
   area: { type: Number, required: true },
   // Left out where no aircraft are shown.
   slider: { type: Boolean, default: true },
@@ -23,6 +26,7 @@ defineEmits(['change', 'update:area', 'slide']);
       <span>Online aircraft</span>
       <input type="checkbox" role="switch" class="switch" aria-label="Online aircraft"
         :checked="on" :aria-checked="on" @change="$emit('change', $event.target.checked)">
+      <small v-if="on">{{ sourceLine(source) }}</small>
       <small v-if="on && note" role="status">{{ note }}</small>
       <small v-else-if="on && quota" class="quota">{{ quota }}</small>
     </label>

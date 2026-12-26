@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import {
-  FEET_TO_M, NM_TO_M, RING_RADII_NM, aircraftScale, circlePoints, climbPitch, fillAltitudes, heightMeters, isMoving,
+  FEET_TO_M, NM_TO_M, RING_RADII_NM, aircraftPx, aircraftScale, circlePoints, climbPitch, fillAltitudes, heightMeters, isMoving,
   fitCamera, makeFrame, mercator, modelScale, nextMotion, pickNearest, positionAt, thinLabels,
   worldOffset,
 } from '../src/map3d/math.js';
@@ -203,4 +203,10 @@ test('aircraft grow with the area of the map, from phone size to 1.8 times', () 
     assert.ok(scale >= previous && scale <= 1.8, `${side}: ${scale}`);
     previous = scale;
   }
+});
+
+test('2D and 3D aircraft share their size: length on a phone and on a large map', () => {
+  close(2 * aircraftPx(390, 640, true), 19.55);
+  close(2 * aircraftPx(390, 640, false), 17);
+  close(2 * aircraftPx(1400, 900, false), 30.6);
 });
