@@ -8,6 +8,9 @@ import (
 	"adsb-explorer/internal/feed"
 )
 
+// trailMaxAge is shorter than for own trails, which keep feed.TrailMaxAge.
+const trailMaxAge = 3 * time.Minute
+
 // maxTrails bounds the memory should the service report absurd numbers.
 const maxTrails = 5000
 
@@ -41,7 +44,7 @@ func (s *Service) extendTrails(now time.Time) {
 
 // pruneTrails requires s.mu.
 func (s *Service) pruneTrails(now time.Time) {
-	oldest := now.Add(-feed.TrailMaxAge).Unix()
+	oldest := now.Add(-trailMaxAge).Unix()
 	for hex, points := range s.trails {
 		// The points are in order of time.
 		keep := slices.IndexFunc(points, func(p feed.Point) bool { return p.T >= oldest })

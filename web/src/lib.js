@@ -109,9 +109,9 @@ function addPoint(points, point) {
   if (points.length > TRAIL_MAX_POINTS) points.shift();
 }
 
-export function pruneTrails(trails, now) {
+export function pruneTrails(trails, now, maxAge = TRAIL_MAX_AGE_S) {
   for (const [hex, points] of trails) {
-    const recent = points.filter((point) => now - point.t <= TRAIL_MAX_AGE_S);
+    const recent = points.filter((point) => now - point.t <= maxAge);
     if (recent.length === 0) trails.delete(hex);
     else trails.set(hex, recent);
   }
@@ -142,7 +142,7 @@ export function visibleTrails(trails, aircraft) {
 }
 
 // trails is a Map of hex to points; now is Unix seconds.
-export function extendTrails(trails, aircraft, now) {
+export function extendTrails(trails, aircraft, now, maxAge) {
   for (const item of aircraft) {
     if (!hasPosition(item)) continue;
     if (!trails.has(item.hex)) trails.set(item.hex, []);
@@ -155,11 +155,11 @@ export function extendTrails(trails, aircraft, now) {
     if (known(item.current_track)) point.track = item.current_track;
     addPoint(trails.get(item.hex), point);
   }
-  pruneTrails(trails, now);
+  pruneTrails(trails, now, maxAge);
 }
 
 // Combines the server's trails with points received while they were loading.
-export function mergeTrails(loaded, local, now) {
+export function mergeTrails(loaded, local, now, maxAge) {
   const merged = new Map(Object.entries(loaded).map(([hex, points]) => [hex, [...points]]));
   for (const [hex, points] of local) {
     if (!merged.has(hex)) merged.set(hex, []);
@@ -168,7 +168,7 @@ export function mergeTrails(loaded, local, now) {
       if (target.length === 0 || point.t > target[target.length - 1].t) addPoint(target, point);
     }
   }
-  pruneTrails(merged, now);
+  pruneTrails(merged, now, maxAge);
   return merged;
 }
 

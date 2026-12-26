@@ -40,6 +40,9 @@ const (
 	// early lets a page whose timer runs slightly short still start the
 	// request. The quota is counted, so it cannot be exceeded by this.
 	early = 500 * time.Millisecond
+	// Low aircraft that stop reporting have most likely landed, so their
+	// positions expire sooner: feet and seconds.
+	lowAltitude, lowMaxAge = 1000, 20
 )
 
 // Aircraft is one aircraft reported by the service. Seen and SeenPos are ages
@@ -278,11 +281,14 @@ func (s *Service) enter(state string, err error) {
 	s.opts.Logger.Info("online aircraft available again")
 }
 
-// nearby drops what is outside the wanted circle around the real position.
+// nearby drops what is outside the wanted circle around the real position, and
+// low aircraft with an old position. Ages are those the service reported: the
+// time until the next answer does not count.
 func (s *Service) nearby(list []Aircraft) []Aircraft {
 	out := make([]Aircraft, 0, len(list))
 	for _, a := range list {
-		if distanceNM(s.opts.Lat, s.opts.Lon, a.Lat, a.Lon) <= float64(s.opts.Radius) {
+		landed := a.Altitude != nil && *a.Altitude < lowAltitude && a.SeenPos > lowMaxAge
+		if !landed && distanceNM(s.opts.Lat, s.opts.Lon, a.Lat, a.Lon) <= float64(s.opts.Radius) {
 			out = append(out, a)
 		}
 	}

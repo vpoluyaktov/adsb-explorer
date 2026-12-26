@@ -315,8 +315,9 @@ onBeforeUnmount(() => {
       <span class="pill" :class="live ? 'good' : 'bad'" role="status">
         <span class="dot" aria-hidden="true"></span>{{ connectionText }}
       </span>
-      <button type="button" class="count" :aria-haspopup="isPhone ? 'dialog' : undefined"
-        :aria-label="`${live ? view.aircraft.length : 'Unknown number of'} aircraft${live && online.listed.length ? `, ${online.listed.length} more online` : ''}. Open history`"
+      <button type="button" class="count" :class="{ 'with-online': online.listed.length }"
+        :aria-haspopup="isPhone ? 'dialog' : undefined"
+        :aria-label="`${live ? view.aircraft.length : 'Unknown number of'} aircraft${online.listed.length ? `, ${online.listed.length} more online` : ''}. Open history`"
         @click="showHistory">
         <span class="count-number">
           <strong>{{ live ? view.aircraft.length : '–' }}</strong>
@@ -324,8 +325,8 @@ onBeforeUnmount(() => {
             <path fill="currentColor" d="M0 6h3v6H0zM4.5 0h3v12h-3zM9 3h3v9H9z" />
           </svg>
         </span>
-        <span>aircraft<span v-if="live && online.listed.length" class="count-online">
-          +{{ online.listed.length }}</span></span>
+        <span class="count-label">aircraft<span v-if="online.listed.length" class="count-online">
+          +{{ online.listed.length }} online</span></span>
       </button>
       <div class="actions">
         <DecoderControl v-if="admin" :decoder="view.decoder" @failed="controlError = $event"

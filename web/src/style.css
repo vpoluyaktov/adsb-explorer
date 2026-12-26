@@ -237,6 +237,22 @@ button {
   font-size: 1.1rem;
 }
 
+/* Under the word, in the height the button has. Wide enough for three digits, so that the
+   button keeps its width from one answer to the next. */
+.count-label {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  line-height: 1.15;
+}
+
+.count-online {
+  min-width: 11ch;
+  font-variant-numeric: tabular-nums;
+  text-align: left;
+  opacity: 0.8;
+}
+
 .actions {
   display: flex;
   flex: none;
@@ -2899,7 +2915,7 @@ button.record {
   }
 }
 
-@media (max-width: 519.98px) {
+@media (max-width: 579.98px) {
   .topbar h1 {
     position: absolute;
     width: 1px;
@@ -2918,7 +2934,8 @@ button.record {
     display: none;
   }
 
-  .count {
+  /* With a second count the number stays beside the words: three lines would not fit. */
+  .count:not(.with-online) {
     flex-direction: column;
     justify-content: center;
     gap: 0;
@@ -3638,16 +3655,4 @@ tr.list-heading th {
   margin: 0 -2px;
   color: inherit;
   pointer-events: auto;
-}
-
-.count-online {
-  margin-left: 0.25rem;
-  opacity: 0.75;
-}
-
-/* Below this the top bar of an admin has no room for it. */
-@media (max-width: 429.98px) {
-  .count-online {
-    display: none;
-  }
 }

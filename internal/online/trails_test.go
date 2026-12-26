@@ -54,15 +54,72 @@ func TestTrails(t *testing.T) {
 
 	// Failing and pausing leave what is still valid; age removes it.
 	r.src.set(errors.New("down"))
-	r.clock.add(9 * time.Minute)
+	r.clock.add(2 * time.Minute)
 	r.get()
 	calls := r.src.calls.Load()
-	if got := r.Trails()["abc123"]; len(got) != 2 || got[0].Lat != 10.4 {
-		t.Errorf("after 9 minutes: %v", got)
+	if got := r.Trails()["abc123"]; len(got) != 2 {
+		t.Errorf("after 2 minutes: %v", got)
 	}
-	r.clock.add(2 * time.Minute)
+	r.clock.add(55 * time.Second)
+	if got := r.Trails()["abc123"]; len(got) != 1 || got[0].Lat != 10.5 {
+		t.Errorf("after 3 minutes: %v", got)
+	}
+	r.clock.add(10 * time.Second)
 	if got := r.Trails(); len(got) != 0 || len(r.trails) != 0 || r.src.calls.Load() != calls {
 		t.Errorf("expired: %v", got)
+	}
+}
+
+func TestTrailAgeBoundary(t *testing.T) {
+	t.Parallel()
+	if feed.TrailMaxAge != 10*time.Minute {
+		t.Errorf("own trails keep %v", feed.TrailMaxAge)
+	}
+	r := newRig(t, 500)
+	r.answerWith(0, Aircraft{Hex: "abc123", Lat: 10.1, Lon: 20.7})
+	r.clock.add(3 * time.Minute)
+	if got := r.Trails(); len(got) != 1 {
+		t.Errorf("at 3 minutes: %v", got)
+	}
+	r.clock.add(time.Second)
+	if got := r.Trails(); len(got) != 0 {
+		t.Errorf("past 3 minutes: %v", got)
+	}
+}
+
+func TestLowAircraftWithOldPositions(t *testing.T) {
+	t.Parallel()
+	r := newRig(t, 500)
+	craft := func(hex string, alt, age float64) Aircraft {
+		a := Aircraft{Hex: hex, Lat: 10.2, Lon: 20.7, SeenPos: age}
+		if alt >= -1000 {
+			a.Altitude = &alt
+		}
+		return a
+	}
+	const unknown = -9999
+	r.answerWith(0,
+		craft("000001", 999, 20), craft("000002", 999, 20.1), craft("000003", 1000, 60),
+		craft("000004", unknown, 60), craft("000005", -50, 21), craft("000006", 500, 1))
+	hexes := func(got Response) (out string) {
+		for _, a := range got.Aircraft {
+			out += a.Hex[5:]
+		}
+		return out
+	}
+	r.mu.Lock()
+	first := r.answer(r.clock.Now())
+	r.mu.Unlock()
+	// 3 and 4 are exactly 60 s old; 2 and 5 are low and over 20 s.
+	if got := hexes(first); got != "1346" {
+		t.Errorf("listed %s", got)
+	}
+	// Between answers only the 60 s rule counts, also for low aircraft.
+	r.mu.Lock()
+	later := r.answer(r.clock.Now().Add(39 * time.Second))
+	r.mu.Unlock()
+	if got := hexes(later); got != "16" {
+		t.Errorf("39 s later %s", got)
 	}
 }
 

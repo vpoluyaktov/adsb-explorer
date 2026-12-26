@@ -5,6 +5,8 @@ import { smoothPath } from './smooth.js';
 
 // Older than this, a reported position is gone.
 export const MAX_AGE_S = 60;
+// Shorter than own trails: planes long out of view clutter the map.
+export const TRAIL_AGE_S = 180;
 export const DEFAULT_REFRESH_S = 10;
 const MIN_REFRESH_S = 2;
 export const ONLINE_CREDIT = '<a href="https://adsb.lol" target="_blank" rel="noopener">adsb.lol</a> (ODbL)';
@@ -32,11 +34,13 @@ export const received = (aircraft, at, time) => (Array.isArray(aircraft) ? aircr
 // The store of online trails, apart from the own one, is extended by the rules the server
 // follows: a point for each new position, with the direction as reported.
 export function extendOnlineTrails(store, items, now) {
-  extendTrails(store, items.map((item) => ({ ...item, current_track: item.track })), now);
+  extendTrails(store, items.map((item) => ({ ...item, current_track: item.track })), now,
+    TRAIL_AGE_S);
 }
 
 // Adds what the server kept to what has come in meanwhile, without going back in time.
-export const mergeOnlineTrails = (loaded, store, now) => mergeTrails(loaded ?? {}, store, now);
+export const mergeOnlineTrails = (loaded, store, now) => mergeTrails(loaded ?? {}, store, now,
+  TRAIL_AGE_S);
 
 // The trail that ends where the aircraft is drawn: none of it lies ahead of the marker.
 export function attachedTrail(points = [], item) {
