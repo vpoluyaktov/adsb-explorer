@@ -93,6 +93,8 @@ The FAA publishes new data every 56 days, so run the command again about that of
 
 The download is always of the whole country, so your position is not sent to the FAA. The app cuts out the area within 150 nm of the receiver itself. Without a location there are no maps.
 
+The status block on the scope also shows the pressure (altimeter setting, inHg) at the primary airport: the largest major airport within 60 nm, class B before class C. It comes from the public file of all current reports of the [Aviation Weather Center](https://aviationweather.gov) (about 260 KB, no key). The app always downloads the whole file, so the request names no station or area; it happens only while a page asks, at most every 10 minutes. A report older than 2 hours is not shown. Set `WEATHER_ENABLED=false` (in `config.json`, `"weather_enabled": false`) to turn the download off.
+
 ## Hardware setup
 
 You need an RTL2832U-based dongle, a 1090 MHz antenna, and Ubuntu or Debian. Developed on Ubuntu 24.04 amd64.
@@ -159,6 +161,7 @@ Edit `.env`, then run `docker compose up -d` to apply the change. Git ignores `.
 | `STATS_DAYS` | `365` | Days to keep daily statistics; `0` keeps them all |
 | `LOOKUPS` | `true` | Look up aircraft and routes online. See [Lookups and privacy](#lookups-and-privacy) |
 | `ONLINE`, `ONLINE_API_KEY`, `OPENSKY_CLIENT_ID`, `OPENSKY_CLIENT_SECRET`, `ONLINE_DAILY_LIMIT`, `ONLINE_RADIUS_NM` | | Aircraft from adsb.lol. See [Online aircraft](#online-aircraft) |
+| `WEATHER_ENABLED` | `true` | Pressure on the Radar screen. See [Radar screen maps](#radar-screen-maps) |
 | `DATA_DIR` | `./data` | Folder for the database and login. It must belong to user id 10001 |
 
 Docker opens published ports past host firewalls such as `ufw`. Use `127.0.0.1:` in `PORT` if other computers must not reach the app directly.
@@ -339,14 +342,15 @@ The configured location is sent to every signed-in browser, also to [viewers](#u
 
 ## Lookups and privacy
 
-The app uses two outside services. Lookups happen only when someone opens an aircraft's details, never in the background.
+The app uses a few outside services. Lookups happen only when someone opens an aircraft's details, never in the background.
 
 | Service | Contacted by | When | What it receives |
 |---|---|---|---|
 | [adsbdb](https://www.adsbdb.com) | the server | details opened, answer not cached | the aircraft's hex address and callsign, and the server's public IP address |
 | [OpenStreetMap](https://www.openstreetmap.org) | the viewer's browser | street map shown, in 2D or 3D | the map area being viewed, the viewer's IP address, and what browsers normally send, including the address you open the app at (such as `http://<host>:8095`) |
+| [Aviation Weather Center](https://aviationweather.gov) | the server | Radar open, at most every 10 minutes | a request for the whole file of current reports, and the server's public IP address |
 
-Neither is sent your configured location, username or password. The aircraft you look up and the map area you view can still hint at roughly where you are.
+None of them is sent your configured location, username or password. The aircraft you look up and the map area you view can still hint at roughly where you are.
 
 For what adsb.lol or OpenSky receive, see [Online aircraft](#online-aircraft).
 
@@ -445,6 +449,7 @@ Edit `config.json` in the repository folder, then run `systemctl restart adsb-ex
 | `data_dir` | `data` (the installer sets `/var/lib/adsb-explorer`) | Accounts, sign-ins and `history.db`. The service can write only under `/var/lib/adsb-explorer`, and a relative path is taken from there |
 | `location` | not set | Receiver position: centers the map, and enables range rings, distances, bearings and the farthest contact in the history |
 | `lookups` | `true` | Look up aircraft and routes online with adsbdb. See [Lookups and privacy](#lookups-and-privacy) |
+| `weather_enabled` | `true` | Pressure on the Radar screen. See [Radar screen maps](#radar-screen-maps) |
 | `history_days` | `30` | Days to keep flights and their tracks; `0` keeps everything. Lowering it deletes older flights |
 | `stats_days` | `365` | Days to keep daily statistics; `0` keeps everything. Lowering it deletes older days |
 | `allowed_origins` | `[]` | Extra origins allowed to open the WebSocket, for unusual proxy setups |

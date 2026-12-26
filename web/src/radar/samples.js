@@ -1,8 +1,9 @@
 // The legend's pictures, drawn by the scope's own functions.
 import {
-  AREA_STYLES, COLORS, drawAirportRing, drawCross, drawFix, drawFlight, drawNavaid, drawTraffic,
+  AREA_STYLES, COLORS, drawAirportRing, drawApproach, drawCross, drawFix, drawFlight, drawNavaid, drawTraffic,
   FONT,
 } from './draw.js';
+import { approachLines } from './approach.js';
 import { PARTS, SAMPLE, SAMPLE_TYPE } from './legend.js';
 import { blockAt } from './placement.js';
 import { tagLines, targetSymbol } from './tags.js';
@@ -120,6 +121,16 @@ export const drawMark = (mark) => (context, width, height) => {
     context.lineTo(x + 22, y - 10);
     context.moveTo(x + 4, y + 13);
     context.lineTo(x + 36, y - 6);
+    context.stroke();
+  } else if (mark === 'approach') {
+    const screen = { at: ([e, n]) => ({ x: width / 2 + e * 7, y: height / 2 - n * 7 }) };
+    const lines = approachLines([[[-0.6, 0], [0.6, 0]]]);
+    drawApproach(context, screen, lines, 15);
+    context.strokeStyle = COLORS.map;
+    context.lineWidth = 2;
+    context.beginPath();
+    context.moveTo(width / 2 - 4, height / 2);
+    context.lineTo(width / 2 + 4, height / 2);
     context.stroke();
   } else if (mark === 'navaid') {
     drawNavaid(context, x, y);

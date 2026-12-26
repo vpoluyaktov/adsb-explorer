@@ -1,6 +1,7 @@
 // Canvas drawing of the radar: the map, which changes only with the view and the layers, and
 // the traffic over it. Colors from DOT/FAA/TC-08/15, table 1.
 import { PROXIMITY_COLOR } from '../proximity.js';
+import { shownTicks } from './approach.js';
 import { compass, edgePoint, layerOf } from './features.js';
 import { LEADER_GAP } from './placement.js';
 import { ringStep } from './projection.js';
@@ -74,6 +75,27 @@ export function drawFix(context, x, y) {
   context.lineTo(x + 4, y + 3);
   context.lineTo(x - 4, y + 3);
   context.closePath();
+  context.stroke();
+}
+
+// Dashed center lines with a tick across each mile, longer every 5.
+export function drawApproach(context, screen, lines, range) {
+  context.strokeStyle = COLORS.map;
+  context.lineWidth = 1;
+  context.setLineDash([4, 4]);
+  context.beginPath();
+  for (const { from, to } of lines) trace(context, screen, [from, to]);
+  context.stroke();
+  context.setLineDash([]);
+  context.beginPath();
+  for (const { normal: [e, n], ticks } of lines) {
+    for (const { at, long } of shownTicks(ticks, range)) {
+      const { x, y } = screen.at(at);
+      const half = long ? 6 : 3;
+      context.moveTo(x - e * half, y + n * half);
+      context.lineTo(x + e * half, y - n * half);
+    }
+  }
   context.stroke();
 }
 
@@ -182,6 +204,8 @@ export function drawMap(context, {
     }
   }
 
+  if (layers.approach) drawApproach(context, screen, data.approaches, view.range);
+
   if (layers.airports) {
     // Small airports and fixes only near in, where they do not turn into noise.
     const all = view.range <= 30;
@@ -221,7 +245,8 @@ export function drawMap(context, {
     drawCross(context, x, y);
   }
   drawCompass(context, rect, magVar, write, covered);
-  return labels;
+  // Nothing is written half under what covers the scope.
+  return labels.filter((label) => !covered.some((box) => overlaps(box, label.box)));
 }
 
 function drawSymbol(context, symbol, x, y, color) {

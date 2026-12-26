@@ -3,6 +3,7 @@ import {
   computed, onBeforeUnmount, onMounted, reactive, ref, watch,
 } from 'vue';
 import { useAirspace } from '../composables/useAirspace.js';
+import { useWeather } from '../composables/useWeather.js';
 import { thinLabels } from '../labels.js';
 import { hasPosition } from '../lib.js';
 import { sourceOf } from '../online.js';
@@ -11,7 +12,7 @@ import {
   COLORS, drawFlight, drawGap, drawMap, drawPairLine, drawTraffic, FONT, gapBox,
 } from '../radar/draw.js';
 import {
-  directionOffset, filterActive, filterText, historyDots, mapAgeDays, passesFilter, STALE_MAP_DAYS,
+  directionOffset, historyDots, mapAgeDays, passesFilter, STALE_MAP_DAYS,
 } from '../radar/features.js';
 import { fitBlocks, placeBlocks } from '../radar/placement.js';
 import {
@@ -20,6 +21,7 @@ import {
 import {
   alternatePhase, emergencyCode, isDimmed, tagColumns, tagLines, targetSymbol,
 } from '../radar/tags.js';
+import { statusLines } from '../radar/status.js';
 import { gapAnchor, gapText, keepWithin } from '../proximity.js';
 import { pickNearest } from '../map3d/math.js';
 import { EMERGENCY_COLOR } from '../colors.js';
@@ -76,6 +78,16 @@ const legend = ref();
 const size = reactive({ width: 0, height: 0 });
 const { data, error } = useAirspace(() => emit('signed-out'));
 const blinkQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+const { weather } = useWeather(() => emit('signed-out'));
+// The time on the scope, moved on once a second; the canvases are not redrawn for it.
+const clockNow = ref(Math.floor(Date.now() / 1000) * 1000);
+const block = computed(() => statusLines({
+  now: clockNow.value,
+  weather: weather.value,
+  range: props.shownRange || props.range,
+  filter: props.filter,
+  past: Boolean(props.flight),
+}));
 
 // The live view and, while a past flight is shown, its own; panning one leaves the other.
 const saved = loadView('radar');
@@ -374,8 +386,8 @@ function paint() {
       layers: props.layers,
       receiver: receiver.value,
       magVar: data.value?.mag_var,
-      // Compass numbers under the two buttons are left out.
-      covered: controlBoxes('.phone-buttons, .radar-note.stacked'),
+      // Compass numbers and names under these are left out.
+      covered: controlBoxes('.phone-buttons, .radar-note.stacked, .radar-block'),
     });
     // For checking that traffic updates leave the map alone.
     root.value.dataset.mapDraws = Number(root.value.dataset.mapDraws || 0) + 1;
@@ -528,8 +540,10 @@ function measure() {
 
 // Alternating fields and the blink change between updates; neither places anything again.
 function tick() {
-  if (document.hidden || !placement) return;
+  if (document.hidden) return;
   const now = Date.now();
+  clockNow.value = Math.floor(now / 1000) * 1000;
+  if (!placement) return;
   const phase = alternatePhase(now);
   const blinks = props.pairs.length > 0
     || [...props.view.aircraft, ...props.online].some((item) => item.emergency);
@@ -562,11 +576,14 @@ onBeforeUnmount(() => {
   document.removeEventListener('visibilitychange', visible);
 });
 
-watch(() => [props.view, props.selected, props.filter, props.line, props.pairs, props.online],
+watch(() => [props.view, props.selected, props.line, props.pairs, props.online],
   () => redraw());
+// The lines of the status block change the room it takes.
+watch(() => block.value.map(({ key }) => key).join(), () => redraw(true));
 // A new receiver position moves the map too.
 watch(() => `${receiver.value?.lat},${receiver.value?.lon}`, () => redraw(true));
-watch(() => [props.layers, props.covered, props.inset, props.phone, props.credit, data.value],
+watch(() => [props.layers, props.covered, props.inset, props.phone, props.credit, data.value,
+  props.filter],
   () => redraw(true));
 watch(() => [props.flight?.id, props.flight?.points.length], () => {
   if (!props.flight) past = undefined;
@@ -598,8 +615,9 @@ defineExpose({
       @wheel.prevent="wheel"></canvas>
     <span ref="probe" class="radar-probe" aria-hidden="true"></span>
     <div class="radar-status">
-      <p v-if="compact" class="radar-scale">{{ Math.round(shownRange) }} nm</p>
-      <p v-if="filterActive(filter)" class="radar-filter">{{ filterText(filter) }}</p>
+      <p class="radar-block">
+        <span v-for="line in block" :key="line.key">{{ line.text }}</span>
+      </p>
       <p v-if="!receiver">No receiver location is set, so the scope has no center.</p>
       <p v-else-if="error">{{ error }}</p>
       <p v-else-if="data && !hasMap">No airspace map data.<br>Run <span>adsb-explorer -fetch-maps</span></p>

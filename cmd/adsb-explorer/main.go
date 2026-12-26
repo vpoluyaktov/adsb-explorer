@@ -31,6 +31,7 @@ import (
 	"adsb-explorer/internal/online"
 	"adsb-explorer/internal/rawfeed"
 	"adsb-explorer/internal/server"
+	"adsb-explorer/internal/weather"
 	"adsb-explorer/web"
 )
 
@@ -42,6 +43,7 @@ var (
 	decoderExecutable = decoder.DefaultExecutable
 	mapService        = airspace.BaseURL
 	onlineService     = online.BaseURL
+	weatherFile       = weather.FileURL
 	// Empty means the real addresses of OpenSky.
 	openSkyAuth, openSkyAPI string
 )
@@ -145,7 +147,17 @@ func run() error {
 
 	// The map is cut around the receiver, so it needs the location.
 	if l := cfg.Location; l != nil {
-		options.Airspace = airspace.NewService(cfg.DataDir, l.Lat, l.Lon, nil)
+		maps := airspace.NewService(cfg.DataDir, l.Lat, l.Lon, nil)
+		options.Airspace = maps
+		// The pressure is that of the primary airport, which the map names.
+		if cfg.WeatherEnabled {
+			reports := weather.New(weather.Options{
+				URL:     weatherFile,
+				Station: func() string { return maps.Response().Primary },
+			})
+			options.Weather = reports
+			defer reports.Close()
+		}
 	}
 
 	lookups := lookup.Options{}

@@ -29,6 +29,7 @@ func TestDefaults(t *testing.T) {
 		StatsDays:      365,
 		DecoderMode:    "systemd",
 		Online:         true,
+		WeatherEnabled: true,
 		OnlineRadiusNM: 100,
 	}
 	missing := filepath.Join(t.TempDir(), "config.json")

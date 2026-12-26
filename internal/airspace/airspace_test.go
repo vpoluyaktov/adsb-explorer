@@ -94,6 +94,13 @@ func TestFetchAndCut(t *testing.T) {
 		t.Fatalf("airports %+v", got.Airports)
 	}
 	a := got.Airports[0]
+	// The fetched file has no mark of its own: it is chosen when served.
+	if a.Major != a.Primary || (response.Primary != "") != a.Primary || a.Primary && response.Primary != a.ID {
+		t.Errorf("primary %q, airport %+v", response.Primary, a)
+	}
+	if !a.Primary {
+		t.Error("no primary airport")
+	}
 	if a.ID != "KXXX" || !a.Major || *a.Elev != 433 || len(a.Runways) != 1 {
 		t.Fatalf("airport %+v", a)
 	}

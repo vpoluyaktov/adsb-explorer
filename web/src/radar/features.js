@@ -8,7 +8,8 @@ export const STALE_MAP_DAYS = 56;
 
 export const LAYERS = [
   ['bcd', 'Class B / C / D', true], ['e', 'Class E', false], ['special', 'Special use', true],
-  ['airports', 'Airports and runways', true], ['fixes', 'Fixes', false], ['navaids', 'Navaids', true],
+  ['airports', 'Airports and runways', true], ['approach', 'Approach lines', true],
+  ['fixes', 'Fixes', false], ['navaids', 'Navaids', true],
   ['airways', 'Airways', false], ['artcc', 'Center boundary', false], ['rings', 'Range rings', true],
 ];
 

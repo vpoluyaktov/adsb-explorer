@@ -2,12 +2,13 @@
 import { nextTick, ref } from 'vue';
 import { LAYERS, STALE_MAP_DAYS } from '../radar/features.js';
 import {
-  AREAS, EMERGENCIES, LAYER_TEXT, MARKS, PARTS, SAMPLE, SYMBOLS, TAG_FORMS,
+  AREAS, EMERGENCIES, LAYER_TEXT, MARKS, PARTS, SAMPLE, STATUS_SAMPLE, STATUS_TEXT, SYMBOLS, TAG_FORMS,
 } from '../radar/legend.js';
 import {
   drawArea, drawLabel, drawLarge, drawMark, drawPast, drawSmall, drawSymbolOnly,
 } from '../radar/samples.js';
 import { COLORS } from '../radar/draw.js';
+import { statusLines } from '../radar/status.js';
 import { DIM_AFTER_S } from '../radar/tags.js';
 import LegendSample from './LegendSample.vue';
 import { sourceOf } from '../online.js';
@@ -39,6 +40,7 @@ function closed() {
 const symbolItem = (symbol) => ({
   hex: 'a00000', squawk: { '*': '4521', V: '1200' }[symbol],
 });
+const status = statusLines(STATUS_SAMPLE);
 const emergencyItem = ({ emergency, squawk }) => ({ ...SAMPLE, emergency, squawk });
 
 defineExpose({ open });
@@ -108,6 +110,16 @@ defineExpose({ open });
               <LegendSample class="sample-small"
                 :draw="drawSmall({ item: emergencyItem(item), emergency: true, color: COLORS.emergency })" />
               <span>Red, {{ item.text }}</span>
+            </li>
+          </ul>
+        </section>
+
+        <section>
+          <h3>Top left corner</h3>
+          <ul>
+            <li v-for="{ key, text } in status" :key="key">
+              <span class="radar-block radar-chip sample-small">{{ text }}</span>
+              <span>{{ STATUS_TEXT[key] }}</span>
             </li>
           </ul>
         </section>

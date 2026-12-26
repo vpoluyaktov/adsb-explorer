@@ -74,6 +74,8 @@ type Config struct {
 	OnlineDailyLimit int `json:"online_daily_limit"`
 	// OnlineRadiusNM is the radius around the receiver, 10 to 200.
 	OnlineRadiusNM int `json:"online_radius_nm"`
+	// WeatherEnabled downloads the weather reports for the pressure on Radar.
+	WeatherEnabled bool `json:"weather_enabled"`
 	// SDRDevice is the serial number of the dongle in process mode; empty takes
 	// the first one. Only the SDR_DEVICE environment variable sets it.
 	SDRDevice string `json:"-"`
@@ -88,6 +90,7 @@ func Default() Config {
 		AllowedOrigins: []string{},
 		Lookups:        true,
 		Online:         true,
+		WeatherEnabled: true,
 		OnlineRadiusNM: 100,
 		HistoryDays:    30,
 		StatsDays:      365,

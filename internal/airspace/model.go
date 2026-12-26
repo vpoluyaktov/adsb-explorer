@@ -51,6 +51,8 @@ type Airport struct {
 	Lon   float64  `json:"lon"`
 	Elev  *float64 `json:"elev,omitempty"`
 	Major bool     `json:"major"`
+	// Primary marks at most one airport of a response; it is not stored.
+	Primary bool `json:"primary,omitempty"`
 	// Runways is never nil.
 	Runways []Runway `json:"runways"`
 }

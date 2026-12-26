@@ -61,6 +61,10 @@ export const AREAS = [
 export const MARKS = [
   { mark: 'airport', text: 'Airport with its code. Zoomed in, its runways are drawn.' },
   { mark: 'runway', text: 'Runways.' },
+  {
+    mark: 'approach',
+    text: 'Approach lines: the runways of the main airport nearby, extended 15 nm both ways, with a tick every nautical mile and a longer one every 5 (zoomed out, only the longer ones). They do not show which direction is in use.',
+  },
   { mark: 'navaid', text: 'Navaid: a radio beacon on the ground that pilots navigate by.' },
   { mark: 'fix', text: 'Fix: a named point in the sky used to describe routes.' },
   { mark: 'airway', text: 'Airway: a marked route, like a highway in the sky.' },
@@ -68,12 +72,29 @@ export const MARKS = [
   { mark: 'center', text: 'The cross is your antenna.' },
 ];
 
+// The corner block; the sample is written by the scope's own function.
+export const STATUS_SAMPLE = {
+  now: Date.UTC(2026, 0, 1, 18, 5, 42),
+  weather: {
+    available: true, station: 'KXXX', altimeter: 29.92,
+  },
+  range: 40,
+  filter: { low: 0, high: 120 },
+};
+export const STATUS_TEXT = {
+  time: 'The time in UTC (hours, minutes / seconds), as used in aviation.',
+  pressure: 'The airport code and its air pressure (inches of mercury), which pilots set their altimeters to. Left out when unknown.',
+  range: 'The range: how far from the middle you see.',
+  filter: 'The altitude filter, lowest and highest, in hundreds of feet. Only while it is on.',
+};
+
 // Which switch under Layers shows what, and whether it starts on.
 export const LAYER_TEXT = {
   bcd: 'Class B, C and D and the Mode C rings.',
   e: 'The dotted class E lines.',
   special: 'Restricted, prohibited, military, warning, alert and security areas.',
   airports: 'Airport codes and runway lines.',
+  approach: 'The dashed lines out from the runways of the main airport.',
   fixes: 'The small triangles, when zoomed in.',
   navaids: 'The radio beacons.',
   airways: 'The marked routes.',

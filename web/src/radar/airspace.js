@@ -1,4 +1,5 @@
 // The map data of GET /api/airspace, projected once for drawing. No DOM access.
+import { approachLines } from './approach.js';
 import { altitudeLabel, labelPoint } from './features.js';
 
 function boundsOf(lines) {
@@ -17,7 +18,7 @@ function boundsOf(lines) {
 }
 
 export const emptyMap = () => ({
-  areas: [], airports: [], fixes: [], navaids: [], airways: [],
+  areas: [], airports: [], fixes: [], navaids: [], airways: [], approaches: [],
 });
 
 // project is (lat, lon) => [e, n]; the data gives [lon, lat].
@@ -25,7 +26,9 @@ export function prepareMap(data, project) {
   if (!data?.available) return emptyMap();
   const line = (points) => points.map(([lon, lat]) => project(lat, lon));
   const placed = (item) => ({ ...item, at: project(item.lat, item.lon) });
+  const primary = (data.airports || []).find((airport) => airport.primary);
   return {
+    approaches: approachLines((primary?.runways || []).map((runway) => line(runway.ends || []))),
     areas: (data.areas || []).map((area) => {
       const rings = area.rings.map(line);
       const text = area.kind === 'B' || area.kind === 'C' ? altitudeLabel(area) : '';

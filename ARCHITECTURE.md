@@ -480,6 +480,29 @@ A view-only imitation of the STARS display of US approach controllers, with FAA 
 - **Legend** (owner request, 2026-12-24): for this screen only, never floating on the scope (desktop: in the control bar; phones: a row in Settings), it opens a pop-up explaining it in plain words, most useful first: an example target with every part named, symbols, colors, emergencies, map lines and numbers, the buttons. The samples are drawn by the same code, colors and dash patterns as the scope, so they cannot differ from it. It never opens by itself.
 - iPhone: canvas fills the screen above the sheet; controls as in "Phone controls"; the range is written small on the scope; the note line has the dark backing of the data blocks; touch targets at least 44 px; safe areas; no page zoom while pinching. The surrounding controls become dark on this screen. Loaded only when opened. Draw on updates and gestures, not continuously.
 
+### Status block and approach lines (owner request, 2026-12-26)
+
+**Primary airport.** The server marks at most one airport in `GET /api/airspace` with `"primary": true` (omitted otherwise). Candidates are `major` airports within 60 nm of the receiver; those in a class B surface area come first, then class C, then the rest; within a group the largest total runway length wins, then the smaller distance, then the id. No candidate: no primary, no approach lines, no pressure.
+
+**Pressure.** `internal/weather` reads the altimeter setting of the primary airport from the Aviation Weather Center's public file with all current reports, `https://aviationweather.gov/data/cache/metars.cache.csv.gz` (no key, about 260 KB).
+
+- **Privacy:** always the whole file, never a request for one station or area. User-Agent `flight-map/1.0`. The station is picked on the server.
+- Fetched only when a client asks and the last attempt is at least 10 minutes old, successful or not; one fetch at a time; conditional with `If-None-Match`; timeout 20 s; at most 4 MB compressed and 32 MB unpacked. A request never waits for the fetch: it gets what is known now.
+- Columns are found by header name (`station_id`, `observation_time`, `altim_in_hg`). A row without a pressure, or outside 25 to 32 inHg, is ignored; of several rows for a station the newest wins. A failed fetch keeps the last value and is logged once per change of state.
+- A report older than 2 hours is not shown. Reports dated more than 10 minutes in the future are ignored. Setting `weather_enabled` (env `WEATHER_ENABLED`, default true) turns the download off.
+
+`GET /api/weather` (auth), `Cache-Control: no-store`, always `200`:
+
+```json
+{"available": true, "station": "KXXX", "altimeter": 29.92, "observed_at": 1767268800, "source": "Aviation Weather Center"}
+```
+
+`{"available": false}` when disabled, without a primary airport, before the first report, or when the report is too old.
+
+**Status block**, top left on the scope as on STARS, monospace, same green as the tags, never covered by tags: line 1 the UTC time `HHMM/SS`; line 2 the station and its pressure, `XXX 29.92`, without the leading K of US codes; line 3 the range `40NM`; line 4 the altitude filter `000 120`, only while one is active. An unavailable pressure is left out, never guessed. The range and filter notes elsewhere on the scope go away. The clock ticks once per second by redrawing only what is needed, and only while the page is visible. The page asks for `/api/weather` when Radar opens or becomes visible again, once more 10 s later (the first answer may be empty or old, because it does not wait for the download), and then every 5 minutes while it is visible. Hidden for past flights except the range.
+
+**Approach lines**: for each runway of the primary airport, from both ends outward along the extended center line, 15 nm, dashed, map gray; a short tick every 1 nm and a longer one every 5 nm. They do not claim which direction is in use. Layer "Approach lines", on by default, remembered like the others. Near parallel lines may merge when zoomed out; ticks are thinned to every 5 nm above a range of 30 nm. Both have entries in the legend, which says that the time is UTC and what the pressure is for.
+
 ## Proximity (owner request, 2026-12-24)
 
 Marks pairs of aircraft that are close to each other, in 2D, 3D, Radar and the list. Computed in the browser from the live snapshot, by one shared module without DOM access.

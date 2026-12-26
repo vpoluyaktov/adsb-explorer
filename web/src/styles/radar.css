@@ -25,14 +25,34 @@
   background: #000;
 }
 
-.radar-status p span {
+.radar-status p:not(.radar-block) span {
   white-space: nowrap;
 }
 
-.radar-status .radar-filter {
-  padding: 1px 6px;
-  color: #fff;
-  border: 1px solid #fff;
+.radar-block {
+  color: rgb(0 255 0);
+  font: 13px/1.3 ui-monospace, "SF Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace;
+  background: #000;
+}
+
+.radar-status .radar-block {
+  padding: 2px 5px;
+}
+
+.compact .radar-block {
+  font-size: 14px;
+}
+
+.radar-block span {
+  display: block;
+}
+
+.radar-chip {
+  display: grid;
+  flex: none;
+  place-items: center;
+  white-space: nowrap;
+  border-radius: 8px;
 }
 
 .radar-note {
@@ -87,20 +107,6 @@
 
 .legend .nowrap {
   white-space: nowrap;
-}
-
-/* Range and filter at the bottom left of the scope, out of the notice's way. */
-.compact .radar-status {
-  top: auto;
-  right: 10.75rem;
-  bottom: calc(var(--inset) + 3.25rem);
-  left: calc(34px + var(--safe-left));
-}
-
-@media (max-width: 359.98px) {
-.compact .radar-status {
-    bottom: calc(var(--inset) + 5rem);
-  }
 }
 
 .radar-note.stacked {

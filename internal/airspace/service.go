@@ -25,6 +25,8 @@ const Radius = 150
 type Response struct {
 	Gzip []byte
 	ETag string
+	// Primary is the id of the primary airport, empty without one.
+	Primary string
 }
 
 type area struct {
@@ -117,11 +119,17 @@ func (s *Service) load() (Response, error) {
 	}
 	var body bytes.Buffer
 	z := gzip.NewWriter(&body)
-	if err := errors.Join(json.NewEncoder(z).Encode(cut(d, s.lat, s.lon)), z.Close()); err != nil {
+	around := cut(d, s.lat, s.lon)
+	id := ""
+	if i := primary(around.Airports, d.Areas, s.lat, s.lon); i >= 0 {
+		around.Airports[i].Primary = true
+		id = around.Airports[i].ID
+	}
+	if err := errors.Join(json.NewEncoder(z).Encode(around), z.Close()); err != nil {
 		return Response{}, fmt.Errorf("encode map: %w", err)
 	}
 	sum := sha256.Sum256(body.Bytes())
-	return Response{Gzip: bytes.Clone(body.Bytes()), ETag: fmt.Sprintf(`W/"%x"`, sum[:16])}, nil
+	return Response{Gzip: bytes.Clone(body.Bytes()), ETag: fmt.Sprintf(`W/"%x"`, sum[:16]), Primary: id}, nil
 }
 
 // round keeps about ten metres, which is finer than the simplification.

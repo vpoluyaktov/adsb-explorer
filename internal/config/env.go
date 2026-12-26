@@ -184,6 +184,13 @@ func (c *Config) ApplyEnv(getenv func(string) string) error {
 		c.OnlineRadiusNM = n
 	}
 
+	if v := get("WEATHER_ENABLED"); v != "" {
+		if v != "true" && v != "false" {
+			return invalid("WEATHER_ENABLED", "true or false")
+		}
+		c.WeatherEnabled = v == "true"
+	}
+
 	// Go falls back to UTC silently, which would shift the daily statistics.
 	// Only checked for the container, where .env sets it.
 	if v := get("TZ"); v != "" && c.DecoderMode == DecoderProcess && !strings.HasPrefix(v, "/") {

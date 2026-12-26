@@ -19,6 +19,7 @@ services:
       HISTORY_DAYS: "${HISTORY_DAYS:-30}"
       STATS_DAYS: "${STATS_DAYS:-365}"
       LOOKUPS: "${LOOKUPS:-true}"
+      WEATHER_ENABLED: "${WEATHER_ENABLED:-true}"
       ONLINE: "${ONLINE:-true}"
       ONLINE_API_KEY: "${ONLINE_API_KEY:-}"
       OPENSKY_CLIENT_ID: "${OPENSKY_CLIENT_ID:-}"

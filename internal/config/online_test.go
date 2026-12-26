@@ -56,3 +56,16 @@ func TestOpenSkySettings(t *testing.T) {
 		t.Errorf("%v", err)
 	}
 }
+
+func TestWeatherSetting(t *testing.T) {
+	c := Default()
+	if !c.WeatherEnabled {
+		t.Error("off by default")
+	}
+	if err := c.ApplyEnv(func(n string) string { return map[string]string{"WEATHER_ENABLED": "false"}[n] }); err != nil || c.WeatherEnabled {
+		t.Errorf("%v %t", err, c.WeatherEnabled)
+	}
+	if err := c.ApplyEnv(func(n string) string { return map[string]string{"WEATHER_ENABLED": "no"}[n] }); err == nil {
+		t.Error("an invalid value")
+	}
+}

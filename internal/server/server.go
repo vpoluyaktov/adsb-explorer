@@ -63,6 +63,8 @@ type Options struct {
 	Flights FlightHistory
 	// Airspace is optional; without it there is no map.
 	Airspace AirspaceProvider
+	// Weather is optional; without it no pressure is known.
+	Weather WeatherProvider
 	// Online is optional; without it the feature is off.
 	Online OnlineAircraft
 	// Raw is optional; without it there is no raw data.
@@ -130,6 +132,7 @@ func New(opts Options) (*Server, error) {
 	mux.HandleFunc("GET /api/online", s.requireAuth(s.handleOnline))
 	mux.HandleFunc("GET /api/online/trails", s.requireAuth(s.handleOnlineTrails))
 	mux.HandleFunc("GET /api/airspace", s.requireAuth(s.handleAirspace))
+	mux.HandleFunc("GET /api/weather", s.requireAuth(s.handleWeather))
 	mux.HandleFunc("GET /ws/raw", s.requireAuth(s.handleRawSocket))
 	mux.HandleFunc("GET /ws", s.requireAuth(s.handleWebSocket))
 	if err := s.routeUIFiles(mux); err != nil {

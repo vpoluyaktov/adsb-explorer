@@ -37,6 +37,7 @@ func TestMain(m *testing.M) {
 			mapService = "http://127.0.0.1:1"
 		}
 		onlineService = "http://127.0.0.1:1"
+		weatherFile = "http://127.0.0.1:1"
 		openSkyAuth, openSkyAPI = "http://127.0.0.1:1", "http://127.0.0.1:1"
 		main()
 		os.Exit(0)

@@ -39,6 +39,7 @@ export const fetchHistory = () => request('api/history');
 export const fetchFlights = (url) => request(url);
 export const fetchFlight = (id) => request(`api/flights/${encodeURIComponent(id)}`);
 export const fetchAirspace = () => request('api/airspace');
+export const fetchWeather = () => request('api/weather');
 export const setDecoder = (action) => request('api/decoder', {
   method: 'POST',
   headers: JSON_HEADERS,
