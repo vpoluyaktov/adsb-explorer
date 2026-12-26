@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 
+	"adsb-explorer/internal/aircraft"
 	"adsb-explorer/internal/auth"
 	"adsb-explorer/internal/history"
 	"adsb-explorer/internal/lookup"
@@ -25,6 +26,8 @@ func (s *Server) handleLookup(w http.ResponseWriter, r *http.Request, _ string, 
 		s.writeError(w, http.StatusBadRequest, "invalid request")
 		return
 	}
+	// No route for a placeholder.
+	callsign = aircraft.Callsign(callsign)
 	if s.opts.Lookup == nil {
 		s.writeJSON(w, http.StatusOK, lookup.Disabled())
 		return

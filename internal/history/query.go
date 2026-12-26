@@ -1,6 +1,7 @@
 package history
 
 import (
+	"adsb-explorer/internal/aircraft"
 	"context"
 	"database/sql"
 	"encoding/base64"
@@ -221,7 +222,7 @@ func searchSQL(q Query, maxDuration int64) (string, []any, error) {
 		end := func(prefix string) string { return prefix + string(utf8.MaxRune) }
 		hex := strings.ToLower(key)
 		add(`f.id IN (
-			SELECT id FROM flights WHERE call_key >= ? AND call_key < ?
+			SELECT id FROM flights WHERE call_key >= ? AND call_key < ? AND trim(call_key, '0') <> ''
 			UNION SELECT id FROM flights WHERE hex >= ? AND hex < ?
 			UNION SELECT r.id FROM aircraft_cache a CROSS JOIN flights r ON r.hex = a.hex
 				WHERE a.reg_key >= ? AND a.reg_key < ?)`,
@@ -339,6 +340,8 @@ func (s *Store) queryFlights(ctx context.Context, statement string, args ...any)
 			&f.Emergency, &f.Points, &cached); err != nil {
 			return nil, err
 		}
+		// Stored before placeholders counted as missing.
+		f.Flight = aircraft.Callsign(f.Flight)
 		f.First, f.Last = time.Unix(first, 0).UTC(), time.Unix(last, 0).UTC()
 		f.MinAlt, f.MaxAlt = known(minAlt, noAltitude), known(maxAlt, noAltitude)
 		f.MinNM, f.MaxNM = known(minNM, noDistance), known(maxNM, noDistance)

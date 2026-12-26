@@ -76,6 +76,7 @@ func (s *Store) loadOpenFlights(ctx context.Context) (err error) {
 			&f.minNM, &f.maxNM, &f.maxNMTime, &f.emergency, &f.saved); err != nil {
 			return errors.Join(fmt.Errorf("load open flights: %w", err), rows.Close())
 		}
+		f.flight = aircraft.Callsign(f.flight)
 		f.altitude.stored = f.minAlt != noAltitude
 		s.active[f.hex] = f
 	}

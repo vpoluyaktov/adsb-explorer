@@ -452,3 +452,17 @@ func TestOpenSkyRefusedCredentials(t *testing.T) {
 		t.Errorf("%+v", got)
 	}
 }
+
+func TestPlaceholderCallsignsFromBothSources(t *testing.T) {
+	t.Parallel()
+	for sent, want := range map[string]string{"0": "", "00000000": "", "0000 ": "", "N100": "N100", "0A1": "0A1"} {
+		s, ok := parseState(json.RawMessage(strings.Replace(row("abc123", 1, 1000, false), "TEST1   ", sent, 1)), 1000)
+		if !ok || s.aircraft.Flight != want {
+			t.Errorf("OpenSky %q: %q", sent, s.aircraft.Flight)
+		}
+		a, ok := parseEntry([]byte(`{"hex":"abc123","flight":"` + sent + `","lat":10,"lon":20,"seen_pos":1}`))
+		if !ok || a.Flight != want {
+			t.Errorf("adsb.lol %q: %q", sent, a.Flight)
+		}
+	}
+}

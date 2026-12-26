@@ -161,6 +161,7 @@ func (s *Store) loadRecord(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("load record: %w", err)
 	}
+	c.flight = aircraft.Callsign(c.flight)
 	c.time = time.Unix(at, 0)
 	s.record = &c
 	return nil

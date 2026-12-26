@@ -437,6 +437,12 @@ Every received aircraft can be found later, with filters and search, and its pas
 - "All-time farthest" is a link to its flight when stored.
 - **Times in the receiver's time zone** (owner request, 2026-12-25): everything about past flights and history (list, details, past flight bar, start and end marks, farthest contact, "Today" and "7 days", default custom dates) uses the server's time zone, whatever the device's zone, so that it agrees with the date filter and the daily counts. `/api/history` and `/api/flights` carry `"time_zone": "America/New_York"` (IANA name, omitted when unknown; the UI then uses the device's zone as before). When the device's clock differs from that zone, the history view says so once, for example "Times are Pacific Time". Raw and live times stay in the device's zone.
 
+## Placeholder callsigns (owner request, 2026-12-26)
+
+Some aircraft send a callsign nobody filled in, such as `00000000`. The server treats a callsign made only of zeros as missing, in every source (own receiver, adsb.lol, OpenSky) and when reading stored flights; the field `flight` is then empty or omitted like any unknown callsign, and no route is looked up for it. The Raw screen keeps showing what was really sent.
+
+Everywhere an aircraft is named, the page uses the callsign, else the registration if already known (from the source, a stored flight or an earlier lookup), else the hex. No additional lookups are made for names. In the Radar tag the registration is written without its dash.
+
 ## Radar screen (owner request, 2026-12-23)
 
 A view-only imitation of the STARS display of US approach controllers, with FAA airspace maps. Third choice next to 2D and 3D: **Radar**. The owner chose true controller colors here, so the one-color-per-aircraft rule does not apply on this screen.

@@ -3,6 +3,7 @@ import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { loadPart } from '../lazy.js';
 import LoadFailed from './LoadFailed.vue';
 import { sourceOf } from '../online.js';
+import { knownRegistrations } from '../types.js';
 
 const props = defineProps({
   view: { type: Object, required: true },
@@ -99,7 +100,7 @@ onBeforeUnmount(() => {
 watch(() => [props.view, props.selected, props.farthestNm, props.covered, props.exaggeration,
   props.tiles, props.curtain, props.flight, props.pairs,
   props.online, props.credit,
-  props.source, props.phone], () => scene?.update(state()));
+  props.source, props.phone, knownRegistrations.size], () => scene?.update(state()));
 
 defineExpose({ reset: () => scene?.reset(), frame: (hexes) => scene?.frame(hexes) });
 </script>

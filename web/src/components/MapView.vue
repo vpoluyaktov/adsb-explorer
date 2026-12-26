@@ -25,6 +25,7 @@ import {
   gapAnchor, gapText, keepWithin, PROXIMITY_COLOR,
 } from '../proximity.js';
 import { smoothPath } from '../smooth.js';
+import { knownRegistrations } from '../types.js';
 // Time to cross from an aircraft to its thinned-out label.
 const LABEL_LINGER_MS = 200;
 
@@ -907,6 +908,13 @@ watch(() => props.active, (active) => {
   redrawOnline();
 });
 watch(() => [props.credit, props.source], applyCredit);
+// A lookup has named an aircraft.
+watch(() => knownRegistrations.size, () => {
+  for (const entry of onlineMarkers.values()) entry.item = undefined;
+  if (!props.active) return;
+  render();
+  redrawOnline();
+});
 watch(() => props.phone, () => {
   fitSymbols();
   placeLabels();

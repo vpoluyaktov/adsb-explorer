@@ -138,7 +138,7 @@ func parseAircraft(entry json.RawMessage) (a Aircraft, keep bool, err error) {
 	}
 	a = Aircraft{
 		Hex:       hex,
-		Flight:    strings.TrimSpace(r.Flight),
+		Flight:    Callsign(r.Flight),
 		Squawk:    r.Squawk,
 		Emergency: emergencies[r.Squawk],
 		Altitude:  feet,

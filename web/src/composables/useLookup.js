@@ -1,7 +1,7 @@
 import { onScopeDispose, reactive, watch } from 'vue';
 import { fetchLookup } from '../api.js';
 import { lookupUrl } from '../lookup.js';
-import { knownTypes } from '../types.js';
+import { knownRegistrations, knownTypes } from '../types.js';
 
 // Looks up the aircraft shown in the details. item is a getter.
 export function useLookup(item) {
@@ -32,6 +32,7 @@ export function useLookup(item) {
     }
     if (id !== request) return;
     if (body.aircraft.icao_type) knownTypes.set(hex, body.aircraft.icao_type);
+    if (body.aircraft.registration) knownRegistrations.set(hex, body.aircraft.registration);
     state.loading = false;
     // A failed refresh for a new callsign keeps the details already shown.
     if (body.aircraft.status !== 'unavailable' || state.aircraft?.status !== 'ok') {

@@ -12,6 +12,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"adsb-explorer/internal/aircraft"
 )
 
 // The OpenSky Network, the other source; see
@@ -375,7 +377,7 @@ func parseState(row json.RawMessage, now float64) (state, bool) {
 	}
 	a.Lat, a.Lon, a.SeenPos, s.position = *lat, *lon, *seenPos, true
 	if callsign != nil {
-		a.Flight = short(*callsign, 8)
+		a.Flight = aircraft.Callsign(short(*callsign, 8))
 	}
 	if squawk != nil {
 		a.Squawk = short(*squawk, 4)

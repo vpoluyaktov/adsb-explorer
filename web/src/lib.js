@@ -1,5 +1,7 @@
 // Pure logic for the UI: no DOM access.
 
+import { registrationOf } from './types.js';
+
 export const UNKNOWN = '–';
 export const TRAIL_MAX_AGE_S = 600;
 export const TRAIL_MAX_POINTS = 600;
@@ -38,7 +40,7 @@ export function bearingDeg(from, to) {
   return ((Math.atan2(y, x) * 180) / Math.PI + 360) % 360;
 }
 
-export const label = (item) => item.flight || item.hex;
+export const label = (item) => item.flight || registrationOf(item) || item.hex;
 export const emergencyMeaning = (item) => EMERGENCIES[item.emergency];
 
 export function formatAltitude(item) {

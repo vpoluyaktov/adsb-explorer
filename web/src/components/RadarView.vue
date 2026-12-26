@@ -29,7 +29,7 @@ import { smoothPath } from '../smooth.js';
 import {
   forgetView, loadView, onLeave, saveView,
 } from '../prefs.js';
-import { knownTypes } from '../types.js';
+import { knownRegistrations, knownTypes } from '../types.js';
 import RadarLegend from './RadarLegend.vue';
 import '../styles/radar.css';
 
@@ -580,6 +580,8 @@ watch(() => [props.view, props.selected, props.line, props.pairs, props.online],
   () => redraw());
 // The lines of the status block change the room it takes.
 watch(() => block.value.map(({ key }) => key).join(), () => redraw(true));
+// A lookup has named an aircraft.
+watch(() => knownRegistrations.size, () => redraw());
 // A new receiver position moves the map too.
 watch(() => `${receiver.value?.lat},${receiver.value?.lon}`, () => redraw(true));
 watch(() => [props.layers, props.covered, props.inset, props.phone, props.credit, data.value,

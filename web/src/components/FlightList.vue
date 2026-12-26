@@ -38,8 +38,12 @@ onMounted(() => {
 onBeforeUnmount(() => observer.disconnect());
 watch(() => flights.items, watchMore);
 
-const subtitle = (flight) => [flight.registration, flight.type,
-  flight.flight ? flight.hex : ''].filter(Boolean).join(' · ');
+// What the title does not already say.
+const subtitle = (flight) => {
+  const name = label(flight);
+  return [flight.registration, flight.type, flight.hex]
+    .filter((value) => value && value !== name).join(' · ');
+};
 </script>
 
 <template>

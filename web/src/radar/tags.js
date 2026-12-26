@@ -1,5 +1,7 @@
 // What a target on the radar shows: symbol and data block. No DOM access.
 
+import { registrationOf } from '../types.js';
+
 export const ALTERNATE_MS = 4000;
 // Without a position for this long a target is dimmed.
 export const DIM_AFTER_S = 15;
@@ -33,7 +35,9 @@ export function tagLines(item, {
   const code = emergencyCode(item);
   if (item.squawk === VFR_SQUAWK && !selected && !code && !near) return [data];
   // CA marks an aircraft close to another, after the emergency code.
-  const name = [item.flight || item.hex, code, near ? 'CA' : ''].filter(Boolean).join(' ');
+  // The radar writes a registration without its dash.
+  const own = item.flight || registrationOf(item)?.replaceAll('-', '') || item.hex;
+  const name = [own, code, near ? 'CA' : ''].filter(Boolean).join(' ');
   return [name, data];
 }
 
