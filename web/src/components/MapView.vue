@@ -4,7 +4,8 @@ import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { colorOf, ONLINE_COLOR } from '../colors.js';
 import { gridColors } from '../grid.js';
 import {
-  fitLabels, fitOwnLabels, flipsLeft, LABEL_MARGIN_PX, labelText, pickLabel, placeLabel, symbolBox,
+  fitLabels, fitOwnLabels, flipsLeft, LABEL_MARGIN_PX, labelText, PHONE_SCALE, pickLabel,
+  placeLabel, symbolBox,
   thinLabels,
 } from '../labels.js';
 import { controlRects, labelSizer } from '../labelRoom.js';
@@ -41,6 +42,8 @@ const props = defineProps({
   online: { type: Array, default: () => [] },
   // Whether the map credit names the online source.
   credit: { type: Boolean, default: false },
+  // The phone layout draws aircraft larger.
+  phone: { type: Boolean, default: false },
   // The online service, whose name is given.
   source: { type: Object, default: () => sourceOf() },
 });
@@ -59,6 +62,8 @@ const PLANE_PATH = 'M0 -12.5C.9 -12.5 1.55 -10.8 1.55 -8.2L1.55 -3.4L2.7 -2.4L2.
   + 'L-4.1 -3.2C-4.1 -4.1 -2.7 -4.1 -2.7 -3.2L-2.7 -2.4L-1.55 -3.4L-1.55 -8.2'
   + 'C-1.55 -10.8 -.9 -12.5 0 -12.5Z';
 const DOT_PATH = 'M0-6A6 6 0 1 1 0 6A6 6 0 1 1 0-6Z';
+// Room around a symbol, which is larger on a phone.
+const sized = (px) => px * (props.phone ? PHONE_SCALE : 1);
 
 const container = ref();
 const markers = new Map();
@@ -198,7 +203,7 @@ function createOnline(item) {
   }).on('click', (event) => choose(event, item.hex))
     .on('mouseover', () => text.classList.toggle('flip', flipsLeft(
       map.latLngToContainerPoint(marker.getLatLng()),
-      { width: text.offsetWidth, height: text.offsetHeight }, map.getSize().x, 17)))
+      { width: text.offsetWidth, height: text.offsetHeight }, map.getSize().x, sized(17))))
     .addTo(map);
   return { marker, body, svg, text };
 }
@@ -382,11 +387,11 @@ function placeLabels() {
     if (!entry.size.width) entry.size = { width: text.offsetWidth, height: text.offsetHeight };
     const anchor = map.latLngToContainerPoint(marker.getLatLng());
     entry.shown = false;
-    taken.push(symbolBox(anchor, 16));
+    taken.push(symbolBox(anchor, sized(16)));
     if (anchor.x >= 0 && anchor.x <= width && anchor.y >= 0 && anchor.y <= height) {
       const selected = hex === props.selected;
       const forced = selected || Boolean(entry.emergency);
-      const box = placeLabel(anchor, entry.size, width, forced ? 28 : 20);
+      const box = placeLabel(anchor, entry.size, width, sized(forced ? 28 : 20));
       // Leaflet stacks markers by screen height, plus the offset.
       const order = anchor.y + marker.options.zIndexOffset;
       if (forced) {
@@ -396,7 +401,7 @@ function placeLabels() {
         });
       } else {
         others.push({
-          hex, anchor, size: entry.size, clear: 20, home: box, order, text,
+          hex, anchor, size: entry.size, clear: sized(20), home: box, order, text,
         });
       }
     }
@@ -405,7 +410,7 @@ function placeLabels() {
   if (chosen?.tag) {
     const anchor = map.latLngToContainerPoint(chosen.marker.getLatLng());
     const box = placeLabel(anchor,
-      { width: chosen.label.offsetWidth, height: chosen.label.offsetHeight }, width, 20);
+      { width: chosen.label.offsetWidth, height: chosen.label.offsetHeight }, width, sized(20));
     chosen.label.style.transform = `translate(${box.x - anchor.x}px, ${box.y - anchor.y}px)`;
     chosen.label.style.visibility = 'inherit';
     boxes.push({
@@ -413,7 +418,7 @@ function placeLabels() {
     });
   }
   for (const { marker } of onlineMarkers.values()) {
-    taken.push(symbolBox(map.latLngToContainerPoint(marker.getLatLng()), 13));
+    taken.push(symbolBox(map.latLngToContainerPoint(marker.getLatLng()), sized(13)));
   }
   if (receiver) taken.push(symbolBox(map.latLngToContainerPoint([receiver.lat, receiver.lon]), 9));
   // Forced and gap labels first, then the own ones in the room they leave.
@@ -458,7 +463,7 @@ function placeOnlineLabels(controls) {
   const { receiver } = props.view;
   const taken = [...labelBoxes, ...controls];
   const at = (marker) => map.latLngToContainerPoint(marker.getLatLng());
-  for (const { marker } of markers.values()) taken.push(symbolBox(at(marker), 16));
+  for (const { marker } of markers.values()) taken.push(symbolBox(at(marker), sized(16)));
   if (receiver) taken.push(symbolBox(map.latLngToContainerPoint([receiver.lat, receiver.lon]), 9));
   const items = [];
   for (const item of props.online) {
@@ -466,13 +471,13 @@ function placeOnlineLabels(controls) {
     if (!entry) continue;
     const anchor = at(entry.marker);
     if (anchor.x < 0 || anchor.x > width || anchor.y < 0 || anchor.y > height) continue;
-    taken.push(symbolBox(anchor, 13));
+    taken.push(symbolBox(anchor, sized(13)));
     if (item.hex === props.selected) continue;
     items.push({
       hex: item.hex,
       anchor,
       size: sizeOfLabel(labelText(item)),
-      clear: 16,
+      clear: sized(16),
       rank: item.emergency ? -1
         : (receiver ? map.distance([receiver.lat, receiver.lon], [item.lat, item.lon]) : 0),
     });
@@ -869,6 +874,7 @@ watch(() => props.online, () => {
   placeLabels();
 });
 watch(() => [props.credit, props.source], applyCredit);
+watch(() => props.phone, () => placeLabels());
 watch(() => [props.farthestNm, props.covered], centerMap);
 watch(() => props.inset, applyInset);
 watch(() => props.tiles, applyGround);

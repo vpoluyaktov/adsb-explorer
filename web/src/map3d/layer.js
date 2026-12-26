@@ -10,7 +10,9 @@ import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js
 
 import { EMERGENCY_COLOR, ONLINE_COLOR, colorOf } from '../colors.js';
 import { onlineLook, onlineRuns, ownLook, ownRuns, trailRuns } from '../join.js';
-import { fitLabels, fitOwnLabels, symbolBox } from '../labels.js';
+import {
+  fitLabels, fitOwnLabels, PHONE_SCALE, symbolBox,
+} from '../labels.js';
 import { controlRects, labelSizer } from '../labelRoom.js';
 import {
   distanceNm, fitRadiusNm, hasPosition,
@@ -883,7 +885,8 @@ export function createAircraftLayer({
     const unitLength = Math.hypot(...view.elements.slice(0, 3));
     let animating = false;
     screen = [];
-    enlarged = aircraftScale(viewport.width / ratio, viewport.height / ratio);
+    enlarged = aircraftScale(viewport.width / ratio, viewport.height / ratio)
+      * (state.phone ? PHONE_SCALE : 1);
     for (const [hex, plane] of planes) {
       const [x, y, z] = positionAt(plane.motion, now);
       animating ||= isMoving(plane.motion, now);

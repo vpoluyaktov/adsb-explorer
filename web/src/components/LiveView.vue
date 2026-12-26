@@ -374,13 +374,13 @@ onBeforeUnmount(() => {
     <main class="stage">
       <div class="map-area">
         <div class="map2d" :class="{ 'map-hidden': mode !== '2d' }">
-          <MapView ref="map2d" :view="mapView" :selected="marked" :flight="flights.drawing" :tiles="tiles" :pairs="pairs"
+          <MapView ref="map2d" :phone="isPhone" :view="mapView" :selected="marked" :flight="flights.drawing" :tiles="tiles" :pairs="pairs"
             :online="joined.online" :credit="showsOnline" :source="source"
             :inset="isPhone ? sheetHeight : 0"
             :farthest-nm="farthestNm" :covered="isPhone ? sheetPeek : 0" @select="select"
             @moved="setMoved('2d', $event)" />
         </div>
-        <Map3D v-if="mode === '3d'" ref="map3d" :view="mapView" :selected="marked" :flight="flights.drawing"
+        <Map3D v-if="mode === '3d'" ref="map3d" :phone="isPhone" :view="mapView" :selected="marked" :flight="flights.drawing"
           :farthest-nm="farthestNm" :covered="isPhone ? sheetPeek : 0"
           :inset="isPhone ? sheetHeight : 0" :exaggeration="exaggeration" :tiles="tiles"
           :curtain="curtain" :pairs="pairs" :online="joined.online" :credit="showsOnline" :source="source"

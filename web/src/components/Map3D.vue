@@ -22,6 +22,8 @@ const props = defineProps({
   pairs: { type: Array, required: true },
   online: { type: Array, default: () => [] },
   credit: { type: Boolean, default: false },
+  // The phone layout draws aircraft larger.
+  phone: { type: Boolean, default: false },
   // The online service, whose name is given.
   source: { type: Object, default: () => sourceOf() },
 });
@@ -47,6 +49,7 @@ const state = () => ({
   pairs: props.pairs,
   online: props.online,
   credit: props.credit,
+  phone: props.phone,
   source: props.source,
 });
 
@@ -96,7 +99,7 @@ onBeforeUnmount(() => {
 watch(() => [props.view, props.selected, props.farthestNm, props.covered, props.exaggeration,
   props.tiles, props.curtain, props.flight, props.pairs,
   props.online, props.credit,
-  props.source], () => scene?.update(state()));
+  props.source, props.phone], () => scene?.update(state()));
 
 defineExpose({ reset: () => scene?.reset(), frame: (hexes) => scene?.frame(hexes) });
 </script>
