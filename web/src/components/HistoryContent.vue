@@ -16,6 +16,7 @@ const props = defineProps({
 const emit = defineEmits(['signed-out']);
 
 const flights = inject('flights');
+const openReplay = inject('openReplay');
 const TABS = [['summary', 'Summary'], ['flights', 'Flights']];
 const history = ref();
 const error = ref('');
@@ -118,6 +119,8 @@ onBeforeUnmount(() => clearInterval(timer));
             <button type="button" aria-label="Next day" :disabled="picked === days.length - 1"
               @click="pick(picked + 1)">›</button>
           </div>
+          <button type="button" class="replay-day" :disabled="!day.aircraft"
+            @click="openReplay(day.day)">Replay this day</button>
           <div class="chart">
             <button v-for="(entry, i) in days" :key="entry.day" type="button"
               :aria-label="`${formatDay(entry.day)}: ${entry.aircraft} aircraft`"

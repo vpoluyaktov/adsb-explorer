@@ -102,7 +102,11 @@ watch(() => [props.view, props.selected, props.farthestNm, props.covered, props.
   props.online, props.credit,
   props.source, props.phone, knownRegistrations.size], () => scene?.update(state()));
 
-defineExpose({ reset: () => scene?.reset(), frame: (hexes) => scene?.frame(hexes) });
+defineExpose({
+  reset: () => scene?.reset(),
+  frame: (hexes) => scene?.frame(hexes),
+  pixelsPerNm: () => scene?.pixelsPerNm(),
+});
 </script>
 
 <template>

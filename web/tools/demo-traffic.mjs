@@ -192,8 +192,99 @@ Object.assign(flights[9], { max_nm: 142.6, max_alt: 36000 });
 const track = trail(PAST, 330, PAST_SECONDS, NOW - 5400 + PAST_SECONDS);
 const ZONE = 'America/Los_Angeles';
 
-// The answer to a GET of the app's API, or undefined.
-export function answer(route) {
+// Replay: the same invented routes flown over and over for the last three days, but for two
+// quiet hours each night.
+const DAY = 86400;
+const STORED_FROM = NOW - 3 * DAY;
+const EMERGENCY_HEX = 'aff903';
+const QUIET_UTC = [9 * 3600, 11 * 3600];
+const REPLAYED = [
+  ...OWN,
+  ...[['aff601', 'QBA601', 0, 0.05, -0.09], ['aff602', 'QTX602', 7, -0.06, 0.07]]
+    .map(([hex, flight, i, dLat, dLon]) => ({
+      ...OWN[i], hex, flight, line: OWN[i].line.map((p) => ({ ...p, lat: p.lat + dLat, lon: p.lon + dLon })),
+    })),
+].map((plane, i) => {
+  const seconds = Math.floor((plane.line.at(-1).nm * 3600) / plane.speed / 5) * 5;
+  return {
+    ...plane, seconds, period: seconds + 20, offset: (i * 137) % (seconds + 20),
+  };
+});
+
+const quietAt = (t) => t % DAY >= QUIET_UTC[0] && t % DAY < QUIET_UTC[1];
+
+// The flights with a time inside the range, as [plane, number, first].
+function takeoffs(from, to) {
+  const [low, high] = [Math.max(from, STORED_FROM), Math.min(to, NOW)];
+  return REPLAYED.flatMap((plane) => {
+    const found = [];
+    for (let n = Math.floor((low - plane.offset - plane.seconds) / plane.period);
+      n * plane.period + plane.offset < high; n += 1) {
+      const first = n * plane.period + plane.offset;
+      if (first + plane.seconds >= low && !quietAt(first) && !quietAt(first + plane.seconds)) {
+        found.push([plane, n, first]);
+      }
+    }
+    return found;
+  });
+}
+
+function replayFlights(from, to) {
+  return takeoffs(from, to).map(([plane, n, first]) => {
+    const points = [];
+    const start = Math.max(0, Math.floor((from - first) / 5) - 1);
+    const end = Math.min(plane.seconds / 5, Math.ceil((Math.min(to, NOW) - first) / 5) + 1);
+    for (let i = start; i <= end; i += 1) {
+      // There and back by turns, so that no route starts where its last did not end.
+      const back = Math.abs(n % 2) === 1;
+      const flown = (plane.speed * i * 5) / 3600;
+      const {
+        lat, lon, alt, track,
+      } = at(plane.line, back ? plane.line.at(-1).nm - flown : flown);
+      points.push([first + i * 5, +lat.toFixed(5), +lon.toFixed(5), alt,
+        Math.round(back ? track + 180 : track) % 360]);
+    }
+    return {
+      id: (n % 1000000) * 100 + REPLAYED.indexOf(plane),
+      hex: plane.hex,
+      flight: plane.flight,
+      registration: '',
+      type: plane.type,
+      emergency: plane.hex === EMERGENCY_HEX && Math.floor(first / 3600) % 3 === 0 ? 'general' : '',
+      source: 'receiver',
+      first: iso(first),
+      last: iso(first + plane.seconds),
+      points,
+    };
+  }).filter((flight) => flight.points.length).sort((a, b) => a.points[0][0] - b.points[0][0]);
+}
+
+function replayActivity(from, to) {
+  const flying = takeoffs(from, to);
+  const counts = Array.from({ length: Math.ceil((to - from) / 300) }, (_, i) => flying
+    .filter(([plane, , first]) => first < from + (i + 1) * 300 && first + plane.seconds >= from + i * 300)
+    .length);
+  return {
+    from: iso(from), to: iso(to), step: 300, counts, first: iso(STORED_FROM), last: iso(NOW - 5), time_zone: ZONE,
+  };
+}
+
+// The answer to a GET of the app's API, or undefined. query is what follows the route.
+export function answer(route, query = new URLSearchParams()) {
+  const [from, to] = ['from', 'to'].map((name) => Math.floor(Date.parse(query.get(name)) / 1000));
+  if (route === '/api/replay') {
+    return {
+      from: iso(from), to: iso(to), time_zone: ZONE, flights: replayFlights(from, to),
+    };
+  }
+  if (route === '/api/replay/activity') return replayActivity(from, to);
+  if (route === '/api/replay/days') {
+    const days = [3, 2, 1, 0].map((ago) => new Date((NOW - ago * DAY) * 1000)
+      .toLocaleDateString('en-CA', { timeZone: ZONE }));
+    return {
+      days, first: iso(STORED_FROM), last: iso(NOW - 5), time_zone: ZONE,
+    };
+  }
   if (route === '/api/me') {
     return {
       username: 'demo', role: 'admin', must_change_password: false, online: true, online_source: 'adsb.lol',
@@ -221,7 +312,11 @@ export function answer(route) {
       },
       today: { day: iso(NOW).slice(0, 10), aircraft: 214, farthest_nm: 96.4 },
       recording: true,
-      days: [{ day: iso(NOW).slice(0, 10), aircraft: 214, farthest_nm: 96.4 }],
+      days: [3, 2, 1, 0].map((ago) => ({
+        day: new Date((NOW - ago * DAY) * 1000).toLocaleDateString('en-CA', { timeZone: ZONE }),
+        aircraft: 214 - ago * 17,
+        farthest_nm: 96.4,
+      })),
     };
   }
   if (route === '/api/flights') {

@@ -125,7 +125,7 @@ function remember() {
 
 function userMove() {
   userMoved.value = true;
-  if (!props.flight) unsaved = true;
+  if (!props.flight && !props.view.replay) unsaved = true;
 }
 
 // Shows a thinned-out label while the pointer is on the aircraft or on the label.
@@ -827,6 +827,12 @@ function reset() {
   centerMap();
 }
 
+// The scale of the map, for the replay to tell whether anything moved.
+function pixelsPerNm() {
+  const { lat } = map.getCenter();
+  return (1852 * 256 * 2 ** map.getZoom()) / (40075016.7 * Math.cos((lat * Math.PI) / 180));
+}
+
 // Shows two aircraft together; counts as the user's move, so Reset view goes back.
 function frame(hexes) {
   const points = hexes.flatMap((hex) => markers.get(hex)?.marker.getLatLng() ?? []);
@@ -932,7 +938,7 @@ watch(() => props.inset, applyInset);
 watch(() => props.tiles, applyGround);
 watch(() => props.flight, changeFlight);
 
-defineExpose({ reset, frame });
+defineExpose({ reset, frame, pixelsPerNm });
 </script>
 
 <template>

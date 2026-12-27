@@ -15,26 +15,30 @@ const props = defineProps({
   status: { type: String, default: '' },
   // Only where closing leads somewhere: the phone goes back to the list.
   closable: { type: Boolean, default: false },
+  lookUp: { type: Boolean, default: true },
   // The online service, whose name is given.
   source: { type: Object, default: () => sourceOf() },
 });
 defineEmits(['close']);
 
+// Speed and climb of a replay are worked out from the positions.
+const calculated = computed(() => (props.item.calculated ? ' (calculated)' : ''));
 const tiles = computed(() => [
   ['Altitude', formatAltitude(props.item)],
-  ['Ground speed', formatSpeed(props.item.speed)],
+  [`Ground speed${calculated.value}`, formatSpeed(props.item.speed)],
   ['Distance', formatDistance(distanceNm(props.receiver, props.item))],
-  ['Vertical rate', formatVertRate(props.item.vert_rate)],
+  [`Vertical rate${calculated.value}`, formatVertRate(props.item.vert_rate)],
 ]);
 const fields = computed(() => [
   ['Callsign', formatText(props.item.flight)],
   ['Hex', props.item.hex],
-  ['Squawk', formatText(props.item.squawk)],
+  // Not stored, so left out of a replay rather than shown as unknown.
+  ...(props.item.replay ? [] : [['Squawk', formatText(props.item.squawk)]]),
   ['Track', formatDegrees(props.item.track)],
   ['Bearing', formatDegrees(bearingDeg(props.receiver, props.item))],
   ['Position', formatPosition(props.item)],
   // Neither is known of an aircraft that the antenna does not hear.
-  ...(props.item.online ? [] : [
+  ...(props.item.online || props.item.replay ? [] : [
     ['Signal', formatSignal(props.item.rssi)],
     ['Messages', formatText(props.item.messages)],
   ]),
@@ -49,13 +53,17 @@ const fields = computed(() => [
       <h2>{{ label(item) }}</h2>
       <button v-if="closable" type="button" aria-label="Close details" @click="$emit('close')">✕</button>
     </div>
-    <p v-if="item.emergency" class="details-alert">
+    <p v-if="item.emergency && item.replay" class="details-alert">
+      Emergency during this flight: {{ emergencyMeaning(item) || item.emergency }}
+    </p>
+    <p v-else-if="item.emergency" class="details-alert">
       Squawk {{ formatText(item.squawk) }}: {{ emergencyMeaning(item) || item.emergency }}
     </p>
     <p v-if="status" class="details-status" role="status">{{ status }}</p>
     <p v-if="item.online" class="details-source">From {{ source.name }}, not received by your antenna</p>
     <div class="details-body">
-      <AircraftLookup :item="item" :stored="item.online ? item : undefined" />
+      <AircraftLookup v-if="lookUp" :item="item" :stored="item.online ? item : undefined" />
+      <p v-else class="muted">Select this aircraft to look it up.</p>
       <div>
         <dl class="tiles">
           <div v-for="[name, value] in tiles" :key="name">

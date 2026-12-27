@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref } from 'vue';
+import { computed, inject, ref } from 'vue';
 import { colorOf } from '../colors.js';
 import { useKeepFocus } from '../composables/useKeepFocus.js';
 import {
@@ -31,6 +31,7 @@ const CHIPS = [
 
 const list = ref();
 useKeepFocus(list);
+const replaying = inject('replaying', ref(false));
 </script>
 
 <template>
@@ -63,12 +64,12 @@ useKeepFocus(list);
               <span class="visually-hidden">{{ climb(item).spoken }}</span>
             </span>
             <span>{{ formatSpeed(item.speed) }}</span>
-            <span>sq {{ formatText(item.squawk) }}</span>
+            <span v-if="!item.replay">sq {{ formatText(item.squawk) }}</span>
             <span class="card-seen">{{ formatSeen(item.seen) }}</span>
           </span>
         </button>
       </li>
     </ul>
-    <p v-if="!aircraft.length" class="empty muted">No aircraft received right now.</p>
+    <p v-if="!aircraft.length" class="empty muted">{{ replaying ? 'No aircraft at this time.' : 'No aircraft received right now.' }}</p>
   </div>
 </template>

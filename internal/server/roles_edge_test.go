@@ -33,7 +33,7 @@ var routes = map[string]access{
 	"POST /api/logout": session, "POST /api/password": session, "GET /api/me": session,
 	"GET /api/snapshot": member, "GET /api/trails": member, "GET /api/lookup/{hex}": member,
 	"GET /api/history": member, "GET /api/flights": member, "GET /api/flights/{id}": member,
-	"GET /api/airspace": member, "GET /api/weather": member, "GET /api/online": member,
+	"GET /api/airspace": member, "GET /api/replay": member, "GET /api/replay/activity": member, "GET /api/replay/days": member, "GET /api/weather": member, "GET /api/online": member,
 	"GET /api/online/trails": member, "GET /ws": member, "GET /ws/raw": member,
 	"GET /api/users": admin, "POST /api/users": admin, "PATCH /api/users/{username}": admin,
 	"POST /api/users/{username}/password": admin, "DELETE /api/users/{username}": admin,

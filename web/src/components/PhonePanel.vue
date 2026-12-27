@@ -29,7 +29,8 @@ const props = defineProps({
 });
 defineEmits(['page', 'legend', 'zoom', 'update:tiles', 'update:curtain',
   'update:exaggeration', 'update:layers', 'update:filter', 'update:line', 'update:online',
-  'update:onlineArea']);
+  'update:onlineArea',
+  'replay']);
 
 const TITLES = { layers: 'Layers', filter: 'Altitude filter' };
 const rows = computed(() => SETTINGS_ROWS[props.mode]);
@@ -110,6 +111,10 @@ const sliding = ref('');
         <div v-else-if="row === 'proximity'" class="near-settings">
           <ProximityFields compact />
         </div>
+        <button v-else-if="row === 'replay'" type="button" class="panel-row"
+          @click="$emit('replay')">
+          <span>Replay</span><span aria-hidden="true">›</span>
+        </button>
         <button v-else-if="row === 'legend'" type="button" class="panel-row" @click="$emit('legend')">
           <span>Legend</span><span aria-hidden="true">›</span>
         </button>

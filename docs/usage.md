@@ -64,9 +64,23 @@ They never count in your history, statistics or warnings. When your antenna hear
 On a computer it is at the bottom of the side panel; on a phone, tap the aircraft count in the top bar.
 
 - **Summary** shows the farthest aircraft ever received, today's figures, and a chart of the last 30 days with data. Distances need the receiver location.
-- **Flights** lists every flight received. Search by callsign, registration or hex, and filter by date, altitude, distance or emergency. Select a flight to see its track on the map; **Back to live** returns.
+- **Flights** lists every flight received. Search by callsign, registration or hex, and filter by date, altitude, distance or emergency. Select a flight to see its track on the map; **Back to live** returns. **Replay this day**, under Summary, [replays](#replay) the chosen day.
 
 Times in the history are in the receiver's time zone.
+
+## Replay
+
+Plays stored flights again, as if live, on 2D, 3D and Radar. Open it with **Replay** in Settings, or with **Replay this day** in the history. Everyone with an account can use it.
+
+- **Choose** a day that has flights, and the times from and to, in the receiver's time zone. **Last hour**, **Today**, **Yesterday** and **Whole day** fill them in. It plays at most up to the newest stored data.
+- **The bar** at the bottom shows the date and time being played: play and pause (also the space bar), back and forward 1 minute, a slider with a picture of how busy the range was (the arrow keys move it), the speed (1, 5, 20, 60 or 300 times), the calendar button to choose again, and **Back to live**. Reloading the page returns to live too.
+- **Skip quiet times** jumps over stretches of more than a minute without any aircraft. It is on at first.
+- **Gaps:** where nothing was received for more than a minute, the aircraft disappears until the next received position.
+- **What is missing:** only aircraft your antenna received are replayed. Squawk, signal and message count are not stored. Ground speed and vertical rate are calculated from the positions and marked so. An emergency is stored per flight, so the aircraft is red for the whole flight.
+- Online aircraft and proximity warnings are off during a replay. An emergency happening now still shows, marked **Live now**.
+- **Raw** has no replay; going there pauses it.
+
+On the smallest phones held sideways the list is hidden during a replay. Tap an aircraft for its details; they take the place of the replay bar until closed.
 
 ## Release the dongle
 

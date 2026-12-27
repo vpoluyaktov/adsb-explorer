@@ -8,10 +8,10 @@ import { MODES } from '../src/prefs.js';
 test('each view gets its own rows, Raw none', () => {
   assert.deepEqual(VIEWS.map(([mode]) => mode), MODES);
   assert.deepEqual(Object.keys(SETTINGS_ROWS).sort(), [...MODES].sort());
-  assert.deepEqual(SETTINGS_ROWS['2d'], ['street', 'proximity']);
-  assert.deepEqual(SETTINGS_ROWS['3d'], ['street', 'curtain', 'height', 'proximity']);
+  assert.deepEqual(SETTINGS_ROWS['2d'], ['replay', 'street', 'proximity']);
+  assert.deepEqual(SETTINGS_ROWS['3d'], ['replay', 'street', 'curtain', 'height', 'proximity']);
   assert.deepEqual(SETTINGS_ROWS.radar,
-    ['range', 'layers', 'filter', 'line', 'proximity', 'legend']);
+    ['replay', 'range', 'layers', 'filter', 'line', 'proximity', 'legend']);
   assert.deepEqual(SETTINGS_ROWS.raw, []);
 });
 

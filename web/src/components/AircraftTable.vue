@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref } from 'vue';
+import { computed, inject, ref } from 'vue';
 import { colorOf } from '../colors.js';
 import { useKeepFocus } from '../composables/useKeepFocus.js';
 import {
@@ -36,6 +36,7 @@ const ariaSort = (sort, key) => {
   if (sort.key !== key) return 'none';
   return sort.direction > 0 ? 'ascending' : 'descending';
 };
+const replaying = inject('replaying', ref(false));
 </script>
 
 <template>
@@ -70,5 +71,5 @@ const ariaSort = (sort, key) => {
       </template>
     </tbody>
   </table>
-  <p v-if="!aircraft.length" class="empty muted">No aircraft received right now.</p>
+  <p v-if="!aircraft.length" class="empty muted">{{ replaying ? 'No aircraft at this time.' : 'No aircraft received right now.' }}</p>
 </template>

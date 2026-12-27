@@ -1,6 +1,7 @@
 <script setup>
 import {
-  computed, defineAsyncComponent, inject, nextTick, onBeforeUnmount, onMounted, provide, ref, watch,
+  computed, defineAsyncComponent, inject, nextTick, onBeforeUnmount, onMounted, provide, ref,
+  shallowRef, watch,
 } from 'vue';
 import { isAdmin } from '../account.js';
 import { useFarthest } from '../composables/useFarthest.js';
@@ -26,6 +27,7 @@ import {
 } from '../prefs.js';
 import { sourceOf, splitOnline, withinArea } from '../online.js';
 import { nearestByHex } from '../proximity.js';
+import { replaySelection } from '../replay/selection.js';
 import { parseBound, parseLayers, parseLine } from '../radar/features.js';
 import { RANGE } from '../radar/projection.js';
 import AccountMenu from './AccountMenu.vue';
@@ -54,6 +56,7 @@ const lazy = (part, load) => defineAsyncComponent({
 });
 const RadarView = lazy('radar', () => import('./RadarView.vue'));
 const RawView = lazy('raw', () => import('./RawView.vue'));
+const ReplaySession = lazy('replay', () => import('./ReplaySession.vue'));
 // The raw list ends above its footer, which is on one row with the View button.
 const RAW_PX = 6;
 
@@ -79,7 +82,6 @@ const sheetHeight = ref(0);
 const sheetPeek = ref(0);
 const controlError = ref('');
 const historyOpen = ref(false);
-const mode = ref(parseMode(load('mode')));
 const exaggeration = ref(parseExaggeration(load('exaggeration')));
 const curtain = ref(parseCurtain(load('curtain')));
 const tiles = ref(parseTiles(load('tiles')));
@@ -92,7 +94,6 @@ const line = ref(parseLine(load('radar.line')));
 // The scope keeps its own saved view; this is its range for the controls.
 const range = ref(loadView('radar')?.range ?? RANGE.initial);
 const mapError = ref('');
-const sheetShown = computed(() => isPhone.value && !(mode.value === 'raw' && isShort.value));
 // The desktop pane starts open only where it leaves room for the other two.
 const historyExpanded = ref(window.innerHeight >= 900);
 
@@ -101,6 +102,26 @@ const onlineChosen = ref(load('online') === 'on');
 const onlineArea = ref(parseArea(load('onlineArea')));
 const onlineAvailable = computed(() => Boolean(me.value?.online));
 const onlineOn = computed(() => onlineAvailable.value && onlineChosen.value);
+
+const mode = ref(parseMode(load('mode')));
+// A replay: what was asked of the chooser, what it shows in place of the live data, and the
+// height of its bar.
+const replayAsked = shallowRef();
+const replayView = shallowRef();
+// The same for the list, the details and the count, which change once a second at most.
+const replayList = shallowRef();
+function showReplay(next, figures) {
+  replayView.value = next;
+  if (figures || !next) replayList.value = next;
+}
+const replayHeight = ref(0);
+const replayPart = ref();
+// Raw is live only; the replay waits behind it.
+const replaying = computed(() => mode.value !== 'raw' && Boolean(replayView.value));
+provide('replaying', replaying);
+// What the maps and lists show: the replay while there is one.
+const shown = computed(() => (mode.value === 'raw' ? view.value
+  : replayList.value ?? view.value));
 
 const flights = useFlights({
   onUnauthorized: () => emit('signed-out'),
@@ -114,15 +135,41 @@ const flights = useFlights({
   },
 });
 provide('flights', flights);
+function openReplay(day) {
+  flights.close();
+  historyOpen.value = false;
+  if (mode.value === 'raw') mode.value = '2d';
+  sheetStop.value = 'peek';
+  replayAsked.value = { day };
+}
+provide('openReplay', openReplay);
+function closeReplay() {
+  replayAsked.value = undefined;
+}
+watch(() => flights.past, (past) => { if (past) closeReplay(); });
+// Room at the foot of the views: the sheet's and the bar's.
+const inset = computed(() => (isPhone.value ? sheetHeight.value : 0) + replayHeight.value);
+const covered = computed(() => (isPhone.value && sheetShown.value ? sheetPeek.value : 0)
+  + replayHeight.value);
+// Every snapshot brings a new object for the same place.
+let place;
+const station = computed(() => {
+  const next = view.value.receiver;
+  if (next?.lat !== place?.lat || next?.lon !== place?.lon) place = next;
+  return place;
+});
+const scale = () => ({ '2d': map2d, '3d': map3d, radar })[mode.value]?.value?.pixelsPerNm?.();
+
 const marked = computed(() => (flights.past ? undefined : selectedHex.value));
 const page = computed(() => (flights.past ? `past-${flights.past.id}` : selectedHex.value));
 
-const pairs = useProximity(view, () => Boolean(flights.past));
+const pairs = useProximity(view, () => Boolean(flights.past) || replaying.value);
 const near = computed(() => nearestByHex(pairs.value));
 
 // Raw messages and past flights have none. Kept apart from view, so that trails, proximity,
 // zoom, automatic selection, the banner and the saved view never see them.
-const showsOnline = computed(() => onlineOn.value && mode.value !== 'raw' && !flights.past);
+const showsOnline = computed(() => onlineOn.value && mode.value !== 'raw' && !flights.past
+  && !replaying.value);
 const feed = useOnline(() => showsOnline.value);
 // Whose name the credit, the legend and the details give.
 const source = computed(() => sourceOf(feed.source.value || me.value?.online_source));
@@ -130,11 +177,13 @@ const source = computed(() => sourceOf(feed.source.value || me.value?.online_sou
 watch(() => feed.aircraft.value, (aircraft) => paintOnline(onlineOn.value
   ? [...new Set([...aircraft.map((item) => item.hex), ...feed.history().keys()])] : []));
 // Narrowed to the chosen area here, so that every view and count agrees.
-const online = computed(() => splitOnline(view.value.aircraft, showsOnline.value
-  ? withinArea(feed.aircraft.value, view.value.receiver, onlineArea.value) : []));
+// Always the same during a replay, which the live data must not redraw.
+const NOTHING = { drawn: [], listed: [] };
+const online = computed(() => (replaying.value ? NOTHING : splitOnline(view.value.aircraft,
+  showsOnline.value ? withinArea(feed.aircraft.value, view.value.receiver, onlineArea.value) : [])));
 // Trails with the parts of both sources, for drawing only.
 const trailMemory = new Map();
-const joined = computed(() => (showsOnline.value ? joinSources({
+const joined = computed(() => (replaying.value ? { online: NOTHING.drawn } : showsOnline.value ? joinSources({
   own: view.value.trails,
   aircraft: view.value.aircraft,
   drawn: online.value.drawn,
@@ -144,26 +193,31 @@ const joined = computed(() => (showsOnline.value ? joinSources({
 // The live aircraft are hidden while a past flight is shown.
 const mapView = computed(() => {
   if (flights.past) return { ...view.value, aircraft: [], trails: new Map() };
+  if (replayView.value) return replayView.value;
   return showsOnline.value ? { ...view.value, trails: joined.value.trails } : view.value;
 });
 
-const sort = computed(() => userSort.value || defaultSort(view.value.receiver));
+const sort = computed(() => userSort.value || defaultSort(shown.value.receiver));
 const onlineSorted = computed(() => sortAircraft(online.value.listed, sort.value,
   view.value.receiver));
-const sorted = computed(() => sortAircraft(view.value.aircraft, sort.value, view.value.receiver));
+const sorted = computed(() => sortAircraft(shown.value.aircraft, sort.value, shown.value.receiver));
 const notice = computed(() => decoderNotice(view.value.decoder, admin.value));
 const live = computed(() => view.value.connection === 'live');
 const emergencies = computed(() => view.value.aircraft.filter((item) => item.emergency));
-const current = computed(() => view.value.aircraft.find((item) => item.hex === selectedHex.value)
+const replayEmergencies = computed(() => replayList.value?.aircraft
+  .filter((item) => item.emergency) ?? []);
+const current = computed(() => shown.value.aircraft.find((item) => item.hex === selectedHex.value)
   ?? online.value.listed.find((item) => item.hex === selectedHex.value));
 // Whether an aircraft missing from the list has really gone.
-const fresh = computed(() => live.value && Boolean(view.value.decoder?.ok));
+const fresh = computed(() => replaying.value
+  || (live.value && Boolean(view.value.decoder?.ok)));
 const selected = computed(() => {
   if (!selectedHex.value) return undefined;
   return current.value || selectedLast.value || { hex: selectedHex.value };
 });
 const lost = computed(() => {
   if (current.value) return '';
+  if (replaying.value) return 'Not in the replay at this time. Showing the last values.';
   return `${live.value ? 'Not receiving' : 'Disconnected'}. Showing last received values.`;
 });
 const connectionText = computed(() => (
@@ -171,19 +225,29 @@ const connectionText = computed(() => (
 ));
 
 // Whether the selection was made here rather than by the user.
-let automatic = false;
+const automatic = ref(false);
+// A replay passes through hundreds of aircraft, so that it looks up only one the user picks.
+const lookUp = replaySelection(replaying, automatic, selectedHex);
+
+// On the smallest phone on its side the replay bar and the sheet leave no map, so that the sheet
+// comes only with a picked aircraft, and then in place of the bar.
+const isTiny = useMediaQuery('(max-height: 359.98px)');
+const tinyReplay = computed(() => isPhone.value && isTiny.value && replaying.value);
+const picked = computed(() => Boolean(selectedHex.value) && !automatic.value);
+const sheetShown = computed(() => isPhone.value && !(mode.value === 'raw' && isShort.value)
+  && !(tinyReplay.value && !picked.value));
 
 // Keeps the latest values, to show if the aircraft stops being reported.
 function show(hex) {
   selectedHex.value = hex;
-  const item = view.value.aircraft.find((other) => other.hex === hex)
+  const item = shown.value.aircraft.find((other) => other.hex === hex)
     ?? online.value.listed.find((other) => other.hex === hex);
   if (item || selectedLast.value?.hex !== hex) selectedLast.value = item;
 }
 
 function select(hex, { raise = true } = {}) {
   if (hex) flights.close();
-  automatic = false;
+  automatic.value = false;
   show(hex);
   if (hex && raise && sheetStop.value === 'peek') sheetStop.value = 'half';
 }
@@ -197,17 +261,23 @@ function autoSelect() {
   }
   const next = nextSelection(selectedHex.value, sorted.value,
     { phone: isPhone.value, fresh: fresh.value });
-  if (next !== selectedHex.value) automatic = true;
+  if (next !== selectedHex.value) automatic.value = true;
   show(next);
 }
 
-watch(view, autoSelect, { immediate: true });
+watch(shown, autoSelect, { immediate: true });
+// A live emergency chosen during a replay is shown live.
+function selectLive(hex) {
+  closeReplay();
+  showReplay();
+  select(hex);
+}
 watch(online, () => {
   if (selectedHex.value) show(selectedHex.value);
 });
 watch(isPhone, (phone) => {
   // The phone shows the list until the user picks an aircraft.
-  if (phone && automatic) select(undefined);
+  if (phone && automatic.value) select(undefined);
   autoSelect();
 });
 
@@ -221,7 +291,10 @@ async function showPair({ a, b }) {
 function setMode(next) {
   mapError.value = '';
   // Raw messages are live only.
-  if (next === 'raw') flights.close();
+  if (next === 'raw') {
+    flights.close();
+    replayPart.value?.pause?.();
+  }
   mode.value = next;
   save('mode', next);
 }
@@ -324,19 +397,20 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="live" :class="{ scope: mode === 'radar' }">
+  <div class="live" :class="{ scope: mode === 'radar', 'in-replay': replaying, 'replay-picked': tinyReplay && picked }">
     <header class="topbar">
       <img :src="'icon.svg'" alt="" width="32" height="32">
       <h1>ADS-B Explorer</h1>
-      <span class="pill" :class="live ? 'good' : 'bad'" role="status">
+      <span v-if="replaying" class="pill replaying" role="status">Replay</span>
+      <span v-else class="pill" :class="live ? 'good' : 'bad'" role="status">
         <span class="dot" aria-hidden="true"></span>{{ connectionText }}
       </span>
       <button type="button" class="count" :class="{ 'with-online': online.listed.length }"
         :aria-haspopup="isPhone ? 'dialog' : undefined"
-        :aria-label="`${live ? view.aircraft.length : 'Unknown number of'} aircraft${online.listed.length ? `, ${online.listed.length} more online` : ''}. Open history`"
+        :aria-label="`${live ? shown.aircraft.length : 'Unknown number of'} aircraft${online.listed.length ? `, ${online.listed.length} more online` : ''}. Open history`"
         @click="showHistory">
         <span class="count-number">
-          <strong>{{ live ? view.aircraft.length : '–' }}</strong>
+          <strong>{{ live || replaying ? shown.aircraft.length : '–' }}</strong>
           <svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true">
             <path fill="currentColor" d="M0 6h3v6H0zM4.5 0h3v12h-3zM9 3h3v9H9z" />
           </svg>
@@ -356,11 +430,19 @@ onBeforeUnmount(() => {
     <p v-if="trailNotice" class="strip warn" role="alert">{{ trailNotice }}</p>
     <p v-if="mapError" class="strip warn" role="alert">{{ mapError }}</p>
     <div v-if="emergencies.length" class="emergency-banner" role="alert">
-      <button v-for="item in emergencies" :key="item.hex" type="button" @click="select(item.hex)">
-        ⚠ {{ label(item) }}: squawk {{ formatText(item.squawk) }},
+      <button v-for="item in emergencies" :key="item.hex" type="button"
+        @click="replaying ? selectLive(item.hex) : select(item.hex)">
+        ⚠ {{ replaying ? 'Live now: ' : '' }}{{ label(item) }}: squawk {{ formatText(item.squawk) }},
         {{ emergencyMeaning(item) || item.emergency }}
       </button>
       <small>This is the received squawk code, which can be set in error.</small>
+    </div>
+
+    <div v-if="replayEmergencies.length && replaying" class="emergency-banner">
+      <button v-for="item in replayEmergencies" :key="item.hex" type="button"
+        @click="select(item.hex)">
+        ⚠ Replay: {{ label(item) }}, emergency during this flight
+      </button>
     </div>
 
     <PastFlightBar v-if="flights.past" :past="flights.past" @retry="flights.retry()"
@@ -371,26 +453,26 @@ onBeforeUnmount(() => {
         <div class="map2d" :class="{ 'map-hidden': mode !== '2d' }">
           <MapView ref="map2d" :active="mode === '2d'" :phone="isPhone" :view="mapView" :selected="marked" :flight="flights.drawing" :tiles="tiles" :pairs="pairs"
             :online="joined.online" :credit="showsOnline" :source="source"
-            :inset="isPhone ? sheetHeight : 0"
-            :farthest-nm="farthestNm" :covered="isPhone ? sheetPeek : 0" @select="select"
+            :inset="inset"
+            :farthest-nm="farthestNm" :covered="covered" @select="select"
             @moved="setMoved('2d', $event)" />
         </div>
         <Map3D v-if="mode === '3d'" ref="map3d" :phone="isPhone" :view="mapView" :selected="marked" :flight="flights.drawing"
-          :farthest-nm="farthestNm" :covered="isPhone ? sheetPeek : 0"
-          :inset="isPhone ? sheetHeight : 0" :exaggeration="exaggeration" :tiles="tiles"
+          :farthest-nm="farthestNm" :covered="covered"
+          :inset="inset" :exaggeration="exaggeration" :tiles="tiles"
           :curtain="curtain" :pairs="pairs" :online="joined.online" :credit="showsOnline" :source="source"
           @select="select" @failed="failed3d" @moved="setMoved('3d', $event)" />
         <RawView v-if="mode === 'raw'" :view="view" :selected="selectedHex" :can-control="admin"
           :inset="(sheetShown ? sheetHeight : 0) + RAW_PX" @select="select($event, { raise: false })"
           @signed-out="emit('signed-out')" />
         <RadarView v-if="mode === 'radar'" ref="radar" :view="mapView" :selected="marked"
-          :flight="flights.drawing" :covered="isPhone ? sheetPeek : 0"
-          :inset="isPhone ? sheetHeight : 0" :layers="layers" :filter="bounds" :line="line"
+          :flight="flights.drawing" :covered="covered"
+          :inset="inset" :layers="layers" :filter="bounds" :line="line"
           :range="range" :phone="isPhone" :pairs="pairs" :online="joined.online" :online-available="onlineAvailable" :credit="showsOnline" :source="source" :shown-range="shownRange"
           @moved="setMoved('radar', $event)" @update:range="setRange" @shown="shownRange = $event" @select="select"
           @signed-out="emit('signed-out')" />
         <ProximityNotice v-show="mode !== 'raw'" :pairs="pairs" :class="`in-${mode}`" @choose="showPair" />
-        <PhoneControls :mode="mode" :inset="sheetShown ? sheetHeight : 0"
+        <PhoneControls :mode="mode" :inset="(sheetShown ? sheetHeight : 0) + replayHeight"
           :sheet="sheetStop" :moved="Boolean(moved[mode])" :tiles="tiles" :curtain="curtain"
           :exaggeration="exaggeration" :range="shownRange" :layers="layers" :filter="bounds"
           :line="line" :online="onlineAvailable ? onlineOn : undefined" :online-note="feed.note.value" :online-quota="feed.quota.value" :online-source="source.name"
@@ -398,27 +480,32 @@ onBeforeUnmount(() => {
           @update:online="setOnline" @reset="resetView" @legend="radar?.openLegend?.($event)"
           @zoom="radar?.zoom?.($event)" @update:mode="setMode" @update:tiles="setTiles"
           @update:curtain="setCurtain" @update:exaggeration="setExaggeration"
-          @update:layers="setLayers" @update:filter="setBounds" @update:line="setLine" />
+          @update:layers="setLayers" @update:filter="setBounds" @update:line="setLine"
+          @replay="openReplay()" />
+        <ReplaySession v-if="replayAsked" ref="replayPart" :request="replayAsked" :mode="mode"
+          :receiver="station" :colors="view.colors" :scale="scale"
+          :bottom="sheetShown ? sheetHeight : 0" @view="showReplay"
+          @height="replayHeight = $event" @close="closeReplay" @signed-out="emit('signed-out')" />
       </div>
 
       <BottomSheet v-if="sheetShown" v-model:stop="sheetStop" :page="page" @resize="sheetHeight = $event"
         @peek="sheetPeek = $event">
         <FlightDetails v-if="flights.past" :past="flights.past" />
-        <AircraftDetails :source="source" :colors="view.colors" v-else-if="selected" :item="selected" :receiver="view.receiver"
+        <AircraftDetails :look-up="lookUp" :source="source" :colors="shown.colors" v-else-if="selected" :item="selected" :receiver="shown.receiver"
           :status="lost" closable @close="close" />
-        <AircraftCards :colors="view.colors" :near="mode === 'raw' ? NONE : near" v-show="!selected && !flights.past" :aircraft="sorted" :receiver="view.receiver"
+        <AircraftCards :colors="shown.colors" :near="mode === 'raw' ? NONE : near" v-show="!selected && !flights.past" :aircraft="sorted" :receiver="shown.receiver"
           :online="onlineSorted" :sort="sort" :selected="selectedHex" @select="select" @sort="changeSort" />
       </BottomSheet>
       <SidePanel v-else-if="!isPhone" v-model:history-open="historyExpanded" :selected="page"
         :browsing="flights.tab === 'flights'" :past="Boolean(flights.past)"
         @signed-out="emit('signed-out')">
         <template #list>
-          <AircraftTable :colors="view.colors" :near="mode === 'raw' ? NONE : near" :aircraft="sorted" :receiver="view.receiver" :sort="sort"
+          <AircraftTable :colors="shown.colors" :near="mode === 'raw' ? NONE : near" :aircraft="sorted" :receiver="shown.receiver" :sort="sort"
             :online="onlineSorted" :selected="marked" @select="select" @sort="changeSort" />
         </template>
         <template v-if="flights.past || selected" #details>
           <FlightDetails v-if="flights.past" :past="flights.past" />
-          <AircraftDetails :source="source" v-else :colors="view.colors" :item="selected" :receiver="view.receiver" :status="lost" />
+          <AircraftDetails :look-up="lookUp" :source="source" v-else-if="selected" :colors="shown.colors" :item="selected" :receiver="shown.receiver" :status="lost" />
         </template>
       </SidePanel>
     </main>

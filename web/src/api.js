@@ -38,6 +38,13 @@ export const fetchOnlineTrails = () => request('api/online/trails');
 export const fetchHistory = () => request('api/history');
 export const fetchFlights = (url) => request(url);
 export const fetchFlight = (id) => request(`api/flights/${encodeURIComponent(id)}`);
+export const fetchReplay = (from, to, signal) => request(
+  `api/replay?${new URLSearchParams({ from, to })}`, { signal },
+);
+export const fetchReplayActivity = (from, to) => request(
+  `api/replay/activity?${new URLSearchParams({ from, to })}`,
+);
+export const fetchReplayDays = () => request('api/replay/days');
 export const fetchAirspace = () => request('api/airspace');
 export const fetchWeather = () => request('api/weather');
 export const setDecoder = (action) => request('api/decoder', {

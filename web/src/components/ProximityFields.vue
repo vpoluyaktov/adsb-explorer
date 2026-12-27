@@ -1,5 +1,5 @@
 <script setup>
-import { inject } from 'vue';
+import { inject, ref } from 'vue';
 import { DISTANCES_NM, HEIGHTS_FT } from '../proximity.js';
 
 defineProps({
@@ -7,9 +7,11 @@ defineProps({
   compact: { type: Boolean, default: false },
 });
 const { settings, set } = inject('proximity');
+const replaying = inject('replaying', ref(false));
 </script>
 
 <template>
+  <p v-if="replaying" class="replay-off">Proximity warnings are off during replay.</p>
   <label class="near-switch">
     <template v-if="compact">
       <span>Proximity warnings</span>

@@ -1,5 +1,5 @@
 <script setup>
-import { ref, watch } from 'vue';
+import { inject, ref, watch } from 'vue';
 import HistoryContent from './HistoryContent.vue';
 
 const props = defineProps({
@@ -14,6 +14,7 @@ const props = defineProps({
 const emit = defineEmits(['update:historyOpen', 'signed-out']);
 
 const details = ref();
+const replaying = inject('replaying', ref(false));
 watch(() => props.selected, () => { details.value.scrollTop = 0; });
 </script>
 
@@ -24,7 +25,7 @@ watch(() => props.selected, () => { details.value.scrollTop = 0; });
     </section>
     <section ref="details" class="pane details-pane" :aria-label="past ? 'Past flight' : 'Selected aircraft'">
       <slot name="details">
-        <p class="empty muted">No aircraft are being received.</p>
+        <p class="empty muted">{{ replaying ? 'No aircraft at this time.' : 'No aircraft are being received.' }}</p>
       </slot>
     </section>
     <section class="pane history-pane">

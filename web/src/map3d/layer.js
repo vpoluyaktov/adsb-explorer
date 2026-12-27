@@ -731,7 +731,7 @@ export function createAircraftLayer({
       plane.item = item;
       const meters = heightMeters(item.altitude, item.on_ground, state.exaggeration);
       plane.motion = nextMotion(plane.motion, frame.toLocal(item.lon, item.lat, meters), now,
-        jump || reducedMotion);
+        jump || reducedMotion || Boolean(state.view.replay));
       plane.material.color.set(colorOf(state.view.colors, item));
       plane.body.rotation.set(climbPitch(item.vert_rate, item.speed, state.exaggeration), 0,
         (-(item.track ?? 0) * Math.PI) / 180);
@@ -1011,7 +1011,9 @@ export function createAircraftLayer({
       const size = depth > 0
         ? modelScale(AIRCRAFT_PX * enlarged * ratio, depth, focal, viewport.height, unitLength) : 0;
       const emergency = Boolean(plane.item.emergency);
-      const beat = emergency && !reducedMotion ? (now % 1200) / 1200 : 0;
+      // A replay draws only what moved, so nothing pulses in it.
+      const pulsing = emergency && !reducedMotion && !state.view.replay;
+      const beat = pulsing ? (now % 1200) / 1200 : 0;
       const emphasis = emergency ? 1.35 : 1;
       placeWallHead(hex, [x, y, z]);
       plane.body.position.set(x, y, z);
@@ -1032,7 +1034,7 @@ export function createAircraftLayer({
         if (left) moving.push(left);
       }
       // The pulse of an emergency is drawn at the fastest pace of the gliding.
-      beating ||= emergency && !reducedMotion && Boolean(plane.screen)
+      beating ||= pulsing && Boolean(plane.screen)
         && plane.screen.x >= 0 && plane.screen.x <= width
         && plane.screen.y >= 0 && plane.screen.y <= height;
     }

@@ -63,6 +63,8 @@ type Options struct {
 	Flights FlightHistory
 	// Airspace is optional; without it there is no map.
 	Airspace AirspaceProvider
+	// Replay is optional; without it there is no replay.
+	Replay Replayer
 	// Weather is optional; without it no pressure is known.
 	Weather WeatherProvider
 	// Online is optional; without it the feature is off.
@@ -91,6 +93,9 @@ type Server struct {
 	closed  bool
 	closing chan struct{}
 	sockets sync.WaitGroup
+
+	// replays holds a place for each replay answer being built.
+	replays chan struct{}
 }
 
 // New returns a Server.
@@ -107,7 +112,7 @@ func New(opts Options) (*Server, error) {
 	if opts.SessionCheckInterval <= 0 {
 		opts.SessionCheckInterval = time.Second
 	}
-	s := &Server{opts: opts, closing: make(chan struct{})}
+	s := &Server{opts: opts, closing: make(chan struct{}), replays: make(chan struct{}, replaysAtOnce)}
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", s.handleHealth)
@@ -131,6 +136,9 @@ func New(opts Options) (*Server, error) {
 	mux.HandleFunc("GET /api/flights/{id}", s.requireAuth(s.handleFlight))
 	mux.HandleFunc("GET /api/online", s.requireAuth(s.handleOnline))
 	mux.HandleFunc("GET /api/online/trails", s.requireAuth(s.handleOnlineTrails))
+	mux.HandleFunc("GET /api/replay", s.requireAuth(s.handleReplay))
+	mux.HandleFunc("GET /api/replay/activity", s.requireAuth(s.handleActivity))
+	mux.HandleFunc("GET /api/replay/days", s.requireAuth(s.handleReplayDays))
 	mux.HandleFunc("GET /api/airspace", s.requireAuth(s.handleAirspace))
 	mux.HandleFunc("GET /api/weather", s.requireAuth(s.handleWeather))
 	mux.HandleFunc("GET /ws/raw", s.requireAuth(s.handleRawSocket))

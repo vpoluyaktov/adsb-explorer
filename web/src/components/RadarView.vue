@@ -82,6 +82,7 @@ const { weather } = useWeather(() => emit('signed-out'));
 // The time on the scope, moved on once a second; the canvases are not redrawn for it.
 const clockNow = ref(Math.floor(Date.now() / 1000) * 1000);
 const block = computed(() => statusLines({
+  replay: Boolean(props.view.replay),
   now: clockNow.value,
   weather: weather.value,
   range: props.shownRange || props.range,
@@ -131,7 +132,7 @@ function setView(next) {
   }
   else {
     live = next;
-    unsaved = true;
+    if (!props.view.replay) unsaved = true;
     if (next.range !== props.range) emit('update:range', next.range);
   }
 }
@@ -211,7 +212,7 @@ function retag(phase) {
 
 // The blink only repaints: placing the blocks is the costly part.
 function paintTraffic(context) {
-  const soft = blinkStep(Date.now()) ? 0.75 : 1;
+  const soft = !props.view.replay && blinkStep(Date.now()) ? 0.75 : 1;
   const {
     targets, online, blocks, gaps, fontSize, lineHeight, flight,
   } = placement;
@@ -576,6 +577,8 @@ function measure() {
 function tick() {
   if (document.hidden) return;
   const now = Date.now();
+  // A replay draws only what moved: no clock, no blink, no changing fields.
+  if (props.view.replay) return;
   clockNow.value = Math.floor(now / 1000) * 1000;
   if (!placement) return;
   const phase = alternatePhase(now);
@@ -638,8 +641,14 @@ function openLegend(from) {
 }
 const legendClosed = () => opener?.focus();
 
+function pixelsPerNm() {
+  if (!size.width) return undefined;
+  const screen = screenOf(current(), rect());
+  return Math.abs(screen.at([1, 0]).x - screen.at([0, 0]).x);
+}
+
 defineExpose({
-  reset, zoom, frame: frameAircraft, openLegend,
+  reset, zoom, frame: frameAircraft, openLegend, pixelsPerNm,
 });
 </script>
 

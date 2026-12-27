@@ -2568,3 +2568,28 @@ tr.list-heading th {
 .phone-panel .area-row {
   border-top: 1px solid var(--line);
 }
+
+/* Replay: what is read in the first bundle. */
+.pill.replaying {
+  color: #fff;
+  text-transform: uppercase;
+  background: #c5169a;
+}
+
+.replay-off {
+  margin: 0;
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.replay-day {
+  display: block;
+  min-height: 44px;
+  margin: 0.4rem auto;
+  font-weight: 700;
+}
+
+/* A replay draws only what moved. */
+.live.in-replay .plane .emergency::before {
+  animation: none;
+}

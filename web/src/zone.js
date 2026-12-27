@@ -14,7 +14,7 @@ export function knownZone(name) {
 }
 
 // The date and time of an instant in a zone, as "2026-01-31 23:59".
-function wallClock(date, zone) {
+export function wallClock(date, zone) {
   const parts = Object.fromEntries(new Intl.DateTimeFormat('en-US', {
     timeZone: zone,
     hourCycle: 'h23',

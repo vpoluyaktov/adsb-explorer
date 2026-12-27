@@ -140,7 +140,7 @@ export function createScene({
 
   function userMove() {
     setMoved(true);
-    if (!onFlight()) unsaved = true;
+    if (!onFlight() && !state?.view.replay) unsaved = true;
   }
 
   function restore() {
@@ -410,6 +410,9 @@ export function createScene({
 
   return {
     frame: frameAircraft,
+    // At the middle of the view; the near ground is drawn larger.
+    pixelsPerNm: () => (1.5 * 1852 * 512 * 2 ** map.getZoom())
+      / (40075016.7 * Math.cos((map.getCenter().lat * Math.PI) / 180)),
     update(next) {
       const rescaled = state && next.exaggeration !== state.exaggeration;
       state = next;

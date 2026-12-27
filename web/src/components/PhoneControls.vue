@@ -28,7 +28,8 @@ const props = defineProps({
 });
 const emit = defineEmits(['reset', 'legend', 'zoom', 'update:mode', 'update:tiles',
   'update:curtain', 'update:exaggeration', 'update:layers', 'update:filter', 'update:line',
-  'update:online', 'update:onlineArea']);
+  'update:online', 'update:onlineArea',
+  'replay']);
 
 const ICONS = {
   '2d': 'M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3zM9 3v15M15 6v15',
@@ -76,6 +77,11 @@ async function page(next) {
 function legend() {
   act({ type: 'close' });
   emit('legend', settingsButton.value);
+}
+
+function replay() {
+  act({ type: 'close' });
+  emit('replay');
 }
 
 function arrows(event) {
@@ -126,7 +132,7 @@ onBeforeUnmount(() => {
       :curtain="curtain" :exaggeration="exaggeration" :range="range" :layers="layers"
       :filter="filter" :line="line" :online="online" :online-note="onlineNote" :online-quota="onlineQuota" :online-source="onlineSource"
       :online-area="onlineArea" @update:online-area="emit('update:onlineArea', $event)"
-      @update:online="emit('update:online', $event)" @page="page" @legend="legend" @zoom="emit('zoom', $event)"
+      @update:online="emit('update:online', $event)" @page="page" @replay="replay" @legend="legend" @zoom="emit('zoom', $event)"
       @update:tiles="emit('update:tiles', $event)" @update:curtain="emit('update:curtain', $event)"
       @update:exaggeration="emit('update:exaggeration', $event)"
       @update:layers="emit('update:layers', $event)"

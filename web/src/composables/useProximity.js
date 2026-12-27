@@ -20,7 +20,9 @@ export function useProximity(view, hidden) {
     // Pairs of other limits get no allowance under these.
     const previous = new Set(chosen === applied ? pairs.value.map((pair) => pair.key) : []);
     applied = chosen;
-    pairs.value = current ? closePairs(next.aircraft, chosen, previous) : [];
+    const found = current ? closePairs(next.aircraft, chosen, previous) : [];
+    // None stays none, so that nothing is drawn again for it.
+    if (found.length || pairs.value.length) pairs.value = found;
   }, { immediate: true });
   return pairs;
 }

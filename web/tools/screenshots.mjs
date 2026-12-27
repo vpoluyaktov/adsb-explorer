@@ -62,13 +62,13 @@ async function serve() {
   const airspace = process.env.AIRSPACE
     ? JSON.parse(await readFile(process.env.AIRSPACE, 'utf8')) : { available: false };
   const server = http.createServer(async (request, response) => {
-    const { pathname } = new URL(request.url, 'http://localhost');
+    const { pathname, searchParams } = new URL(request.url, 'http://localhost');
     const reply = (status, type, body) => {
       response.writeHead(status, { 'Content-Type': type, 'Content-Security-Policy': CSP });
       response.end(body);
     };
     if (pathname.startsWith('/api/')) {
-      const body = pathname === '/api/airspace' ? airspace : demo.answer(pathname);
+      const body = pathname === '/api/airspace' ? airspace : demo.answer(pathname, searchParams);
       reply(body ? 200 : 404, 'application/json', JSON.stringify(body ?? { error: 'not found' }));
       return;
     }

@@ -16,14 +16,15 @@ export function pressureText(weather) {
   return `${station} ${weather.altimeter.toFixed(2)}`;
 }
 
-// The lines shown now. A past flight has only the range.
+// The lines shown now. A past flight has only the range; a replay says so in place of the
+// time and pressure of now.
 export function statusLines({
-  now, weather, range, filter, past,
+  now, weather, range, filter, past, replay,
 }) {
   const bound = (value, open) => String(value ?? open).padStart(3, '0');
   return [
-    ['time', !past && utcTime(now)],
-    ['pressure', !past && pressureText(weather)],
+    ['time', replay ? 'REPLAY' : !past && utcTime(now)],
+    ['pressure', !past && !replay && pressureText(weather)],
     ['range', `${Math.round(range)}NM`],
     ['filter', !past && filterActive(filter) && `${bound(filter.low, 0)} ${bound(filter.high, 999)}`],
   ].filter(([, text]) => text).map(([key, text]) => ({ key, text }));

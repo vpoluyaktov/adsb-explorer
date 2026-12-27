@@ -430,6 +430,55 @@ Every received aircraft can be found later, with filters and search, and its pas
 - "All-time farthest" is a link to its flight when stored.
 - **Times in the receiver's time zone** (owner request, 2026-12-25): everything about past flights and history (list, details, past flight bar, start and end marks, farthest contact, "Today" and "7 days", default custom dates) uses the server's time zone, whatever the device's zone, so that it agrees with the date filter and the daily counts. `/api/history` and `/api/flights` carry `"time_zone": "America/New_York"` (IANA name, omitted when unknown; the UI then uses the device's zone as before). When the device's clock differs from that zone, the history view says so once, for example "Times are Pacific Time". Raw and live times stay in the device's zone.
 
+## Replay (owner request, 2026-12-27)
+
+Plays the stored flights of a chosen day, or some hours of it, on 2D, 3D and Radar as if live. First step: aircraft of the own receiver only. Online aircraft may follow, so the answer names a source per flight. For all roles.
+
+### API (auth)
+
+`GET /api/replay?from=2026-01-01T12:00:00Z&to=2026-01-01T13:00:00Z`
+
+```json
+{"from": "2026-01-01T12:00:00Z", "to": "2026-01-01T13:00:00Z", "time_zone": "America/New_York",
+ "flights": [{"id": 812, "hex": "abc123", "flight": "TEST123", "registration": "N00000", "type": "B39M", "emergency": "", "source": "receiver",
+   "first": "2026-01-01T12:00:00Z", "last": "2026-01-01T12:09:30Z",
+   "points": [[1767268800, 10.6, 20.6, 3850, 143], [1767268805, 10.61, 20.61, null, null]]}]}
+```
+
+- Both times are RFC 3339 and required, `to` after `from`, at most 2 h apart; anything else is `400`. A point is `[t, lat, lon, alt, track]`, `null` when unknown, sorted by time. Flights sorted by `first`, then `id`.
+- Every flight with a stored position inside the range is there, with its points of the range and at most one further point before and one after it, so that ranges join without a hole. Flights without any position are left out. An empty range gives `"flights": []`.
+- Includes what is not yet written to disk, so that the last minute is not missing. A range that lies wholly in the past may be cached privately by the browser, never by a proxy. Compressed when the browser accepts it.
+- The range is `from` <= t < `to`. A flight not yet written has `"id": 0`, so within replay a flight is identified by `hex` and `first`; the same flight can have an id in a later answer.
+- At most two answers are built at once, others wait; more than 150,000 points in one answer is `503`. `Cache-Control: private, max-age=3600` only when the range ended more than 30 min ago and none of its flights is still being recorded, otherwise `no-store`.
+- Read only; must not hold up recording or live data. Tracks are read by flight, never by scanning all of them.
+
+`GET /api/replay/activity?from=&to=` (at most 25 h apart) returns `{"from", "to", "step": 300, "counts": [0, 3, 5], "first": "...", "last": "...", "time_zone": "..."}`: aircraft with reception per 5 minutes, from the first and last time of the flights alone, and the oldest and newest time stored at all (omitted without data). `503` like `/api/flights` when there is no database.
+
+`GET /api/replay/days` returns `{"days": ["2026-01-01"], "first": "...", "last": "...", "time_zone": "..."}` for the chooser: every day in the server's time zone, oldest first, on which a stored flight with a position was received; a flight across midnight counts for both. Taken from the stored flights, not from the daily statistics, which are kept longer than the tracks. `first` and `last` are left out without data.
+
+An altitude of 0 means on the ground, as in live trails. Repeated identical positions are not stored, so a parked aircraft disappears in the replay although it was still heard; accepted.
+
+### Playing
+
+- One pure module turns the points and a time into what is shown; it has no clock, no DOM and no map, and is tested alone. The views get the same kind of data as live ones and need no knowledge of replay beyond a flag.
+- Between two points at most 60 s apart an aircraft moves along the drawn, smoothed path. Longer silence is not bridged: it stands at the last position as long as a live one would, then it is gone until the next received point. Nothing is invented. Altitude between two points is interpolated, and shown rounded as received ones are.
+- Ground speed and climb are not stored. They are calculated from the points around the time and marked "calculated" in the details; on Radar the tag shows the calculated speed. Squawk, signal and message count are absent, not zero. An emergency is known per flight only: red for its whole time, "emergency during this flight".
+- Trails, curtains, fading, colors, labels with their dot, selection, details, list and order work as live, by the time of the replay. Proximity warnings and online aircraft are off, and say so where their switch is.
+- Loaded in ranges ahead of the play head, dropped behind it; jumping loads the place jumped to. While a range is missing the time stands still with a loading sign; an error offers Retry and never skips silently.
+- Speeds 1, 5, 20, 60 and 300 times; 20 at first, remembered per device. **Skip quiet times**, on at first: a time without any aircraft for more than 60 s of replay is jumped over with a short notice.
+- At the end of the range it stops there. It never runs into the future; a range that reaches to now ends at the newest stored data.
+
+### UI
+
+- Entry: **Replay** in the Settings panel of 2D, 3D and Radar, and **Replay this day** in the history for the chosen day. It opens a small chooser: day (only days that have data), from and to in hours and minutes, quick choices "Last hour", "Today", "Yesterday", "Whole day". Start.
+- While it runs, a bar that cannot be mistaken for live: "Replay", date and time in the receiver's time zone, play and pause, back and forward 1 minute, a time slider with the activity of the range drawn in it, the speed, the chooser, **Back to live**. The connection pill does not say "Live". One bar for desktop (bottom of the map) and phone (above the sheet, two rows, touch targets at least 44 px); it covers neither the round buttons nor the credits. Space plays and pauses, the arrow keys move the focused slider. Changing between 2D, 3D and Radar keeps time and state; Raw has no replay and pauses it.
+- The live connection stays open; an emergency happening now still appears, named as live. Reloading the page returns to live. The remembered view is not changed by a replay.
+- Times by the rule "Times in the receiver's time zone"; days with 23 or 25 hours are whole days.
+- **Battery:** paused or standing still draws nothing. Playing draws only when something visible moved about a pixel, at most 10 times a second in 2D and 5 in 3D and on Radar, on every device. A hidden page pauses and stays paused. Nothing pulses, blinks or alternates in a replay, since that would redraw by timer; the Radar status block says `REPLAY` instead of time and pressure. Choosing an emergency that happens now leaves the replay.
+- **Lookups:** in a replay only an aircraft the user picked is looked up in adsbdb, never one selected automatically, and leaving the replay looks up nothing from it. During fast play the list and the details are updated once a second.
+- **Low screens** (under 360 px high): the list is hidden during a replay, and the details of a tapped aircraft take the place of the bar until they are closed.
+- Known limit: a live and a replayed emergency banner at the same time cut the View and Settings buttons on small phones; the banners and Back to live stay usable.
+
 ## Fading tracks in 3D (owner request, 2026-12-26)
 
 In 3D the track shows its direction by transparency: at the aircraft, line and curtain are as opaque as before; toward the oldest point they fade evenly along the track's length to about 18 percent of that. It is one fade over the whole visible track, also when it has own and online parts or gaps. The color itself does not change. The same holds for a past flight, from its start to its end. It must not cost additional redraws or rebuilds of unchanged tracks. 2D and Radar are unchanged.
