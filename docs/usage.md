@@ -16,7 +16,7 @@ There are four views: **2D**, **3D**, **Radar** and **Raw**. Switch with the **V
 - **Range rings** at 5, 10, 25, 50, 100 and 150 nautical miles, a marker for the receiver, distances and bearings appear once the [receiver location](configuration.md#receiver-location) is set.
 - **Zoom:** with a location, the map zooms to fit the farthest aircraft ever received, until you move it. The round button above **View**, which shows once you have moved the map, turns that back on. Zoom with the wheel, a trackpad, a pinch, a double click or the + and - keys.
 - **Street map:** **Street map** in Settings shows or hides it, in 2D and 3D. When hidden, you see a plain green grid, and the browser requests nothing from OpenStreetMap.
-- **Details:** select an aircraft on the map or in the list. On a computer they open in the side panel, where one aircraft is always selected. On a phone they open in the sheet at the bottom, and the close button returns to the list. A dash means that the value has not been received.
+- **Details:** select an aircraft on the map or in the list. On a computer they open in the side panel, where one aircraft is always selected. On a phone they open in the sheet at the bottom, and the close button returns to the list. On a phone, Radar and [replay](#replay) have no list: nothing is selected until you tap an aircraft, and closing the details gives the map its room back. A dash means that the value has not been received.
 - **Lookups:** the details also show registration, type, owner and route when the online database adsbdb has them. This is not received data and can be wrong or out of date. The route is looked up by callsign, so it is the least certain. See [privacy.md](privacy.md).
 - **List:** on a computer, click a column heading to sort, and again to reverse. On a phone, drag or tap the handle of the sheet to resize it, and use the buttons above the cards to sort. It starts sorted by distance, or by callsign if no location is set.
 - **Emergency squawks** 7500 (hijack), 7600 (radio failure) and 7700 (general emergency) turn the aircraft red, pin it to the top of the list and show a banner. This is only the code that was received. It can be set by mistake, so it does not confirm an emergency.
@@ -70,17 +70,18 @@ Times in the history are in the receiver's time zone.
 
 ## Replay
 
-Plays stored flights again, as if live, on 2D, 3D and Radar. Open it with **Replay** in Settings, or with **Replay this day** in the history. Everyone with an account can use it.
+Plays stored flights again, as if live, on 2D, 3D and Radar. Open it with the **Live** label in the top bar, or with **Replay this day** in the history. The label keeps its look; while a replay plays it says **Replay**, and pressing it returns to live. Everyone with an account can use it.
 
 - **Choose** a day that has flights, and the times from and to, in the receiver's time zone. **Last hour**, **Today**, **Yesterday** and **Whole day** fill them in. It plays at most up to the newest stored data.
 - **The bar** at the bottom shows the date and time being played: play and pause (also the space bar), back and forward 1 minute, a slider with a picture of how busy the range was (the arrow keys move it), the speed (1, 5, 20, 60 or 300 times), the calendar button to choose again, and **Back to live**. Reloading the page returns to live too.
+- **No list on a phone:** a replay shows no list of aircraft there, so that the map gets the room. Tap an aircraft for its details and close them again. Nothing is selected by itself. On a computer the side panel stays.
 - **Skip quiet times** jumps over stretches of more than a minute without any aircraft. It is on at first.
 - **Gaps:** where nothing was received for more than a minute, the aircraft disappears until the next received position.
 - **What is missing:** only aircraft your antenna received are replayed. Squawk, signal and message count are not stored. Ground speed and vertical rate are calculated from the positions and marked so. An emergency is stored per flight, so the aircraft is red for the whole flight.
 - Online aircraft and proximity warnings are off during a replay. An emergency happening now still shows, marked **Live now**.
 - **Raw** has no replay; going there pauses it.
 
-On the smallest phones held sideways the list is hidden during a replay. Tap an aircraft for its details; they take the place of the replay bar until closed.
+On low screens, such as small phones held sideways, the details of a tapped aircraft take the place of the replay bar until closed.
 
 ## Release the dongle
 

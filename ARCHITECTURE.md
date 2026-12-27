@@ -477,7 +477,12 @@ An altitude of 0 means on the ground, as in live trails. Repeated identical posi
 - **Battery:** paused or standing still draws nothing. Playing draws only when something visible moved about a pixel, at most 10 times a second in 2D and 5 in 3D and on Radar, on every device. A hidden page pauses and stays paused. Nothing pulses, blinks or alternates in a replay, since that would redraw by timer; the Radar status block says `REPLAY` instead of time and pressure. Choosing an emergency that happens now leaves the replay.
 - **Lookups:** in a replay only an aircraft the user picked is looked up in adsbdb, never one selected automatically, and leaving the replay looks up nothing from it. During fast play the list and the details are updated once a second.
 - **Low screens** (under 360 px high): the list is hidden during a replay, and the details of a tapped aircraft take the place of the bar until they are closed.
-- Known limit: a live and a replayed emergency banner at the same time cut the View and Settings buttons on small phones; the banners and Back to live stay usable.
+- **Changed after the owner's test on the iPhone (2026-12-27), overrides the above where it differs:**
+  - The label "Live" in the top bar is a button on 2D, 3D and Radar: it opens the chooser, and Start changes it to "Replay". Pressing "Replay" returns to live. Closing the chooser changes nothing. It works the same while the label shows a connection problem. The Replay entry in Settings is gone; Back to live and "Replay this day" stay. On Raw it is a plain label. It keeps the size and look of the former label (owner's decision); only its invisible touch area is larger, 44 px high.
+  - Phone layout only: the bottom sheet with the aircraft list is not shown in a replay on 2D and 3D, nor on Radar at all, live or replay. The map takes the space. Live 2D and 3D keep it. The desktop layout keeps its side panel (list, details, history) everywhere, as before.
+  - Where the phone shows no list, nothing is selected automatically. A tapped aircraft shows its details until they are closed; closing gives the space back. The history stays reachable from the aircraft count in the top bar.
+  - Under 400 px of height (was 360) the details take the place of the bar until they are closed. Starting and leaving a replay clears the selection; switching between 2D, 3D and Radar keeps one the user made.
+  - Open: on phones without the list, an aircraft cannot be selected by keyboard or screen reader, because the aircraft on the maps are not focusable.
 
 ## Fading tracks in 3D (owner request, 2026-12-26)
 

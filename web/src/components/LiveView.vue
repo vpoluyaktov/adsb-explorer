@@ -28,6 +28,7 @@ import {
 import { sourceOf, splitOnline, withinArea } from '../online.js';
 import { nearestByHex } from '../proximity.js';
 import { replaySelection } from '../replay/selection.js';
+import { forgetAtReplayEdges, keepOwnChoice } from '../selection.js';
 import { parseBound, parseLayers, parseLine } from '../radar/features.js';
 import { RANGE } from '../radar/projection.js';
 import AccountMenu from './AccountMenu.vue';
@@ -108,17 +109,22 @@ const mode = ref(parseMode(load('mode')));
 // height of its bar.
 const replayAsked = shallowRef();
 const replayView = shallowRef();
+const replayHeight = ref(0);
 // The same for the list, the details and the count, which change once a second at most.
 const replayList = shallowRef();
 function showReplay(next, figures) {
   replayView.value = next;
   if (figures || !next) replayList.value = next;
 }
-const replayHeight = ref(0);
 const replayPart = ref();
 // Raw is live only; the replay waits behind it.
 const replaying = computed(() => mode.value !== 'raw' && Boolean(replayView.value));
 provide('replaying', replaying);
+// Whether the bar at the top says so: also while the replay is still loading.
+const inReplay = computed(() => mode.value !== 'raw'
+  && (Boolean(replayView.value) || replayHeight.value > 0));
+// The phone without its list of aircraft, which gives the room to the map: Radar, and a replay.
+const listless = computed(() => isPhone.value && (mode.value === 'radar' || inReplay.value));
 // What the maps and lists show: the replay while there is one.
 const shown = computed(() => (mode.value === 'raw' ? view.value
   : replayList.value ?? view.value));
@@ -148,8 +154,9 @@ function closeReplay() {
 }
 watch(() => flights.past, (past) => { if (past) closeReplay(); });
 // Room at the foot of the views: the sheet's and the bar's.
-const inset = computed(() => (isPhone.value ? sheetHeight.value : 0) + replayHeight.value);
-const covered = computed(() => (isPhone.value && sheetShown.value ? sheetPeek.value : 0)
+const inset = computed(() => (sheetShown.value ? sheetHeight.value : 0) + replayHeight.value);
+// Without the list a sheet lies over the map for a while only and does not reframe it.
+const covered = computed(() => (sheetShown.value && !listless.value ? sheetPeek.value : 0)
   + replayHeight.value);
 // Every snapshot brings a new object for the same place.
 let place;
@@ -228,14 +235,21 @@ const connectionText = computed(() => (
 const automatic = ref(false);
 // A replay passes through hundreds of aircraft, so that it looks up only one the user picks.
 const lookUp = replaySelection(replaying, automatic, selectedHex);
+// Without the list only the user selects, so that nothing is looked up unasked.
+keepOwnChoice(listless, automatic, selectedHex);
+// What was chosen live is not taken into a replay, nor the other way round.
+forgetAtReplayEdges(() => Boolean(replayView.value), selectedHex, () => flights.close());
 
-// On the smallest phone on its side the replay bar and the sheet leave no map, so that the sheet
-// comes only with a picked aircraft, and then in place of the bar.
-const isTiny = useMediaQuery('(max-height: 359.98px)');
+// On a low phone on its side there is no room for both the replay bar and the sheet.
+const isTiny = useMediaQuery('(max-height: 399.98px)');
 const tinyReplay = computed(() => isPhone.value && isTiny.value && replaying.value);
-const picked = computed(() => Boolean(selectedHex.value) && !automatic.value);
-const sheetShown = computed(() => isPhone.value && !(mode.value === 'raw' && isShort.value)
-  && !(tinyReplay.value && !picked.value));
+const sheetShown = computed(() => {
+  if (!isPhone.value) return false;
+  if (mode.value === 'raw') return !isShort.value;
+  return !listless.value || Boolean(flights.past || selectedHex.value);
+});
+// Nothing lies along the bottom edge, so the map stays clear of the home indicator itself.
+const bare = computed(() => listless.value && !sheetShown.value && !replayHeight.value);
 
 // Keeps the latest values, to show if the aircraft stops being reported.
 function show(hex) {
@@ -247,9 +261,11 @@ function show(hex) {
 
 function select(hex, { raise = true } = {}) {
   if (hex) flights.close();
+  // The sheet that comes only with the choice opens far enough to read it.
+  const opens = listless.value && !selectedHex.value;
   automatic.value = false;
   show(hex);
-  if (hex && raise && sheetStop.value === 'peek') sheetStop.value = 'half';
+  if (hex && raise && (opens || sheetStop.value === 'peek')) sheetStop.value = 'half';
 }
 
 // Leaves the map, the sheet and the focus where they are.
@@ -260,12 +276,17 @@ function autoSelect() {
     return;
   }
   const next = nextSelection(selectedHex.value, sorted.value,
-    { phone: isPhone.value, fresh: fresh.value });
+    { phone: isPhone.value, listless: listless.value, fresh: fresh.value });
   if (next !== selectedHex.value) automatic.value = true;
   show(next);
 }
 
 watch(shown, autoSelect, { immediate: true });
+watch(listless, () => {
+  historyOpen.value = false;
+  sheetStop.value = 'peek';
+  autoSelect();
+});
 // A live emergency chosen during a replay is shown live.
 function selectLive(hex) {
   closeReplay();
@@ -380,7 +401,9 @@ async function close() {
   const hadFocus = document.activeElement?.closest('.details');
   select(undefined);
   await nextTick();
-  if (hadFocus) document.querySelector(`[data-hex="${CSS.escape(hex)}"]`)?.focus();
+  if (!hadFocus) return;
+  (document.querySelector(`[data-hex="${CSS.escape(hex)}"]`)
+    ?? document.querySelector('.view-button'))?.focus();
 }
 
 function onKeydown(event) {
@@ -397,14 +420,25 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="live" :class="{ scope: mode === 'radar', 'in-replay': replaying, 'replay-picked': tinyReplay && picked }">
+  <div class="live" :class="{ scope: mode === 'radar', 'in-replay': replaying, bare, 'replay-picked': tinyReplay && selectedHex }">
     <header class="topbar">
       <img :src="'icon.svg'" alt="" width="32" height="32">
       <h1>ADS-B Explorer</h1>
-      <span v-if="replaying" class="pill replaying" role="status">Replay</span>
-      <span v-else class="pill" :class="live ? 'good' : 'bad'" role="status">
+      <span v-if="mode === 'raw'" class="pill" :class="live ? 'good' : 'bad'" role="status">
         <span class="dot" aria-hidden="true"></span>{{ connectionText }}
       </span>
+      <template v-else>
+        <button type="button" class="pill pill-button"
+          :class="inReplay ? 'replaying' : live ? 'good' : 'bad'"
+          :aria-label="inReplay ? 'Replay: back to live' : `${connectionText} Open replay`"
+          :aria-haspopup="inReplay ? undefined : 'dialog'"
+          :title="inReplay ? 'Back to live' : 'Open replay'"
+          @click="inReplay ? closeReplay() : (replayAsked = {})">
+          <span v-if="!inReplay" class="dot" aria-hidden="true"></span>
+          {{ inReplay ? 'Replay' : connectionText }}
+        </button>
+        <span class="visually-hidden" role="status">{{ inReplay ? 'Replay' : connectionText }}</span>
+      </template>
       <button type="button" class="count" :class="{ 'with-online': online.listed.length }"
         :aria-haspopup="isPhone ? 'dialog' : undefined"
         :aria-label="`${live ? shown.aircraft.length : 'Unknown number of'} aircraft${online.listed.length ? `, ${online.listed.length} more online` : ''}. Open history`"
@@ -480,8 +514,7 @@ onBeforeUnmount(() => {
           @update:online="setOnline" @reset="resetView" @legend="radar?.openLegend?.($event)"
           @zoom="radar?.zoom?.($event)" @update:mode="setMode" @update:tiles="setTiles"
           @update:curtain="setCurtain" @update:exaggeration="setExaggeration"
-          @update:layers="setLayers" @update:filter="setBounds" @update:line="setLine"
-          @replay="openReplay()" />
+          @update:layers="setLayers" @update:filter="setBounds" @update:line="setLine" />
         <ReplaySession v-if="replayAsked" ref="replayPart" :request="replayAsked" :mode="mode"
           :receiver="station" :colors="view.colors" :scale="scale"
           :bottom="sheetShown ? sheetHeight : 0" @view="showReplay"
@@ -493,7 +526,7 @@ onBeforeUnmount(() => {
         <FlightDetails v-if="flights.past" :past="flights.past" />
         <AircraftDetails :look-up="lookUp" :source="source" :colors="shown.colors" v-else-if="selected" :item="selected" :receiver="shown.receiver"
           :status="lost" closable @close="close" />
-        <AircraftCards :colors="shown.colors" :near="mode === 'raw' ? NONE : near" v-show="!selected && !flights.past" :aircraft="sorted" :receiver="shown.receiver"
+        <AircraftCards :colors="shown.colors" :near="mode === 'raw' ? NONE : near" v-if="!listless" v-show="!selected && !flights.past" :aircraft="sorted" :receiver="shown.receiver"
           :online="onlineSorted" :sort="sort" :selected="selectedHex" @select="select" @sort="changeSort" />
       </BottomSheet>
       <SidePanel v-else-if="!isPhone" v-model:history-open="historyExpanded" :selected="page"

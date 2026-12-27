@@ -656,7 +656,8 @@ defineExpose({
   <div ref="root" class="radar" :style="{ '--inset': `${inset}px` }">
     <canvas ref="mapCanvas" aria-hidden="true"></canvas>
     <canvas ref="trafficCanvas" role="application" tabindex="0"
-      aria-label="Radar scope. Plus and minus zoom, arrow keys move. Use the aircraft list to select."
+      :aria-label="`Radar scope. Plus and minus zoom, arrow keys move. ${phone
+        ? 'Tap an aircraft for its details.' : 'Use the aircraft list to select.'}`"
       @keydown="pressed" @dblclick="doubled"
       @pointerdown="down" @pointermove="move" @pointerup="up" @pointercancel="up"
       @wheel.prevent="wheel"></canvas>

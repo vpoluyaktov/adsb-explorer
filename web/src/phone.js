@@ -3,9 +3,9 @@
 export const VIEWS = [['2d', '2D'], ['3d', '3D'], ['radar', 'Radar'], ['raw', 'Raw']];
 
 export const SETTINGS_ROWS = {
-  '2d': ['replay', 'street', 'proximity'],
-  '3d': ['replay', 'street', 'curtain', 'height', 'proximity'],
-  radar: ['replay', 'range', 'layers', 'filter', 'line', 'proximity', 'legend'],
+  '2d': ['street', 'proximity'],
+  '3d': ['street', 'curtain', 'height', 'proximity'],
+  radar: ['range', 'layers', 'filter', 'line', 'proximity', 'legend'],
   // Its filters are part of its page.
   raw: [],
 };

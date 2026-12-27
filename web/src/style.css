@@ -2593,3 +2593,59 @@ tr.list-heading th {
 .live.in-replay .plane .emergency::before {
   animation: none;
 }
+
+/* The label in the top bar opens a replay and ends it. It looks like the plain label; only
+   what takes a tap is higher. */
+.pill-button {
+  position: relative;
+  min-height: 0;
+  color: inherit;
+}
+
+.pill-button::after {
+  position: absolute;
+  top: 50%;
+  right: 0;
+  left: 0;
+  height: 44px;
+  content: '';
+  transform: translateY(-50%);
+}
+
+.pill-button:active {
+  filter: brightness(0.85);
+}
+
+@media (hover: hover) {
+  .pill-button:hover {
+    filter: brightness(1.2);
+  }
+}
+
+.live.bare .map-area {
+  margin-bottom: var(--safe-bottom);
+}
+
+/* With the second count the account button would reach past the edge of these widths: the
+   count and the buttons after it give up a little, the label stays where it was. */
+@media (min-width: 389.98px) and (max-width: 392.98px) {
+  .count.with-online {
+    padding: 0 0.2rem;
+  }
+}
+
+@media (max-width: 359.98px) {
+  .count.with-online {
+    padding: 0 0.2rem;
+    font-size: 0.66rem;
+  }
+
+  .count.with-online ~ .actions {
+    gap: 0.2rem;
+    margin-right: -0.2rem;
+  }
+
+  .count.with-online ~ .actions .bar-button:not(.account) {
+    width: 3.75rem;
+  }
+}

@@ -262,13 +262,15 @@ async function start(range) {
 
 function leave() {
   emit('close');
-  // The bar goes with its buttons; the keyboard goes on from the map's.
-  document.querySelector('.settings-button, .view-button')?.focus();
+  // The bar goes with its buttons; the keyboard goes on from the one that opens a replay.
+  document.querySelector('.pill-button')?.focus();
 }
 
 function cancel() {
   choosing.value = false;
-  if (!bar.value) emit('close');
+  if (bar.value) return;
+  emit('close');
+  document.querySelector('.pill-button')?.focus();
 }
 
 // The bars of the activity, one for each step, in a box one unit wide each and 10 high.
