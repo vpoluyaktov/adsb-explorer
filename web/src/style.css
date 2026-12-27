@@ -91,6 +91,12 @@ button {
   outline-offset: 1px;
 }
 
+/* No rings for a mouse, trackpad or finger, also where a script moved the focus: see
+   modality.js. A field that is typed into keeps its own. */
+:root[data-input="pointer"] :focus-visible:not(textarea, input:not([type="checkbox"], [type="range"])) {
+  outline: none;
+}
+
 .muted {
   color: var(--muted);
 }
@@ -1793,11 +1799,25 @@ button.record {
   background: color-mix(in srgb, var(--surface) 80%, transparent);
 }
 
-/* The ring of a focused map lies inside it, where nothing cuts it off. */
-.leaflet-container:focus-visible,
+/* A focused map gets a thin line inside its edge, not a frame around everything. In 2D the
+   map's own layers would paint over an outline, so the line lies on top of them. */
+.leaflet-container:focus-visible {
+  outline: none;
+}
+
+:root:not([data-input="pointer"]) .leaflet-container:focus-visible::after {
+  position: absolute;
+  inset: 0;
+  z-index: 1000;
+  pointer-events: none;
+  content: "";
+  border: 1px solid var(--accent);
+}
+
 .maplibregl-canvas:focus-visible,
 .radar > canvas:focus-visible {
-  outline-offset: -3px;
+  outline: 1px solid var(--accent);
+  outline-offset: -1px;
 }
 
 /* Without the street map; the colours of src/grid.js. */
