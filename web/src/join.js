@@ -123,16 +123,17 @@ export function ownLook(trails, aircraft, online) {
   const looks = new Map(Array.from(visibleTrails(trails, aircraft),
     ([hex, points]) => [hex, { points, item: items.get(hex) }]));
   for (const { hex, emergency, trail } of online) {
-    // Without the online mark, so that it gets its own color.
     if (trail && hasOwn(trail)) looks.set(hex, { points: trail, item: { hex, emergency } });
   }
   return looks;
 }
 
-// What has a trail, or a part of one, in the online look: [{hex, trail}].
+// What has a trail, or a part of one, in the online look: [{hex, emergency, trail}].
 export function onlineLook(trails, aircraft, online) {
+  const emergencies = new Map(aircraft.map((item) => [item.hex, item.emergency]));
   return [
-    ...Array.from(visibleTrails(trails, aircraft), ([hex, trail]) => ({ hex, trail })),
-    ...online.map(({ hex, trail }) => ({ hex, trail })),
+    ...Array.from(visibleTrails(trails, aircraft),
+      ([hex, trail]) => ({ hex, emergency: emergencies.get(hex), trail })),
+    ...online.map(({ hex, emergency, trail }) => ({ hex, emergency, trail })),
   ].filter(({ trail }) => trail?.length > 1 && hasOnline(trail));
 }

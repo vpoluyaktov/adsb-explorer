@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import {
-  EMERGENCY_COLOR, ONLINE_COLOR, PALETTE, assignColors, colorOf, hashHex,
+  EMERGENCY_COLOR, PALETTE, assignColors, colorOf, hashHex,
 } from '../src/colors.js';
 import { gridColors } from '../src/grid.js';
 
@@ -118,11 +118,30 @@ test('no yellows, grays or anything near the emergency red', () => {
   }
 });
 
-test('the online magenta is like no own color and not like the emergency red', () => {
-  const apart = (a, b) => Math.min(Math.abs(hsl(a).h - hsl(b).h), 360 - Math.abs(hsl(a).h - hsl(b).h));
-  for (const color of PALETTE) assert.ok(apart(color, ONLINE_COLOR) >= 40, color);
-  assert.ok(apart(EMERGENCY_COLOR, ONLINE_COLOR) >= 30);
-  for (const ground of ['#f2efe9', gridColors(false).background, '#aad3df']) {
-    assert.ok(contrast(ONLINE_COLOR, ground) >= 3, ground);
-  }
+test('an aircraft keeps its color when it changes between own and online', () => {
+  const online = assignColors(new Map(), [], [], ['a00000', 'b00000']);
+  const heard = assignColors(online, ['a00000'], ['a00000'], ['a00000', 'b00000']);
+  assert.equal(heard, online);
+  // Lost again: the own trail stays, and the online service still has it.
+  const lost = assignColors(heard, [], ['a00000'], ['a00000', 'b00000']);
+  assert.equal(lost.get('a00000'), online.get('a00000'));
+  assert.equal(colorOf(lost, { hex: 'a00000', online: true }), online.get('a00000'));
+});
+
+test('own aircraft are kept apart first, and online ones take the least used color', () => {
+  const own = hexes(PALETTE.length - 1);
+  const crowd = Array.from({ length: PALETTE.length * 3 + 1 }, (_, i) => `b${String(i).padStart(5, '0')}`);
+  const colors = assignColors(new Map(), own, [], crowd);
+  assert.equal(new Set(own.map((hex) => colors.get(hex))).size, own.length);
+  const uses = PALETTE.map((color) => [...colors.values()].filter((c) => c === color).length);
+  assert.ok(Math.max(...uses) - Math.min(...uses) <= 1, uses.join());
+  // An own newcomer still avoids the other own ones, whatever the online ones use.
+  const more = assignColors(colors, [...own, 'c00000'], [], crowd);
+  assert.equal(new Set([...own, 'c00000'].map((hex) => more.get(hex))).size, PALETTE.length);
+});
+
+test('unchanged colors are the same Map', () => {
+  const colors = assignColors(new Map(), ['a00000'], [], ['b00000']);
+  assert.equal(assignColors(colors, ['a00000'], ['a00000'], ['b00000']), colors);
+  assert.notEqual(assignColors(colors, ['a00000'], [], []), colors);
 });

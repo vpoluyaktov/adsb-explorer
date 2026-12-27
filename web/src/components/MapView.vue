@@ -1,7 +1,7 @@
 <script setup>
 import L from 'leaflet';
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import { colorOf, ONLINE_COLOR } from '../colors.js';
+import { colorOf } from '../colors.js';
 import { gridColors } from '../grid.js';
 import {
   fitLabels, fitOwnLabels, flipsLeft, LABEL_MARGIN_PX, labelText, pickLabel,
@@ -16,7 +16,7 @@ import {
 import { onlineLook, onlineRuns, ownLook, ownRuns } from '../join.js';
 import { creditHtml, sourceOf } from '../online.js';
 import {
-  AIRCRAFT_PX, ONLINE_SHARE, RING_SHARE, aircraftPx,
+  AIRCRAFT_PX, RING_SHARE, aircraftPx,
 } from '../map3d/math.js';
 import {
   forgetView, loadView, onLeave, saveView,
@@ -209,7 +209,7 @@ function createOnline(item) {
   }).on('click', (event) => choose(event, item.hex))
     .on('mouseover', () => text.classList.toggle('flip', flipsLeft(
       map.latLngToContainerPoint(marker.getLatLng()),
-      { width: text.offsetWidth, height: text.offsetHeight }, map.getSize().x, half * ONLINE_SHARE + 5)))
+      { width: text.offsetWidth, height: text.offsetHeight }, map.getSize().x, half + 5)))
     .addTo(map);
   return { marker, body, svg, text };
 }
@@ -247,7 +247,9 @@ function renderOnline() {
     if (!onlineMarkers.has(item.hex)) onlineMarkers.set(item.hex, createOnline(item));
     const entry = onlineMarkers.get(item.hex);
     const selected = item.hex === props.selected;
-    if (entry.item === item && entry.selected === selected) continue;
+    const color = colorOf(props.view.colors, item);
+    if (entry.item === item && entry.selected === selected && entry.color === color) continue;
+    entry.color = color;
     entry.item = item;
     entry.selected = selected;
     const { marker, body, svg, text } = entry;
@@ -257,7 +259,7 @@ function renderOnline() {
     const hasTrack = item.track !== undefined;
     svg.firstChild.setAttribute('d', hasTrack ? PLANE_PATH : DOT_PATH);
     svg.style.transform = hasTrack ? `rotate(${item.track}deg)` : '';
-    body.style.setProperty('--c', colorOf(undefined, item));
+    body.style.setProperty('--c', color);
     body.classList.toggle('selected', selected);
     text.textContent = labelText(item);
     text.classList.toggle('emergency', Boolean(item.emergency));
@@ -277,27 +279,34 @@ function removeOnlineTrail() {
 }
 
 function renderOnlineTrails() {
-  const { trails: own, aircraft } = props.view;
-  const trails = onlineLook(own, aircraft, props.online).map(({ trail }) => trail);
-  const key = [darkQuery.matches, ...trails];
+  const { trails: own, aircraft, colors } = props.view;
+  const looks = onlineLook(own, aircraft, props.online);
+  const painted = looks.map((look) => colorOf(colors, look));
+  const key = [darkQuery.matches, ...painted, ...looks.map(({ trail }) => trail)];
   if (key.length === onlineTrailKey.length && key.every((part, i) => part === onlineTrailKey[i])) {
     return;
   }
   onlineTrailKey = key;
   removeOnlineTrail();
-  if (!trails.length) return;
+  if (!looks.length) return;
   if (!onlineRenderer) {
     map.createPane('onlineTrails').style.zIndex = 390;
     onlineRenderer = L.canvas({ padding: 0.5, pane: 'onlineTrails' });
   }
-  const latlngs = trails.flatMap((trail) => onlineRuns(trail)
-    .map((run) => run.points.map((p) => [p.lat, p.lon])));
-  const line = (color, weight, opacity) => L.polyline(latlngs, {
+  // One line for each color, however many aircraft share it.
+  const byColor = new Map();
+  looks.forEach(({ trail }, i) => {
+    if (!byColor.has(painted[i])) byColor.set(painted[i], []);
+    byColor.get(painted[i]).push(...onlineRuns(trail)
+      .map((run) => run.points.map((p) => [p.lat, p.lon])));
+  });
+  const line = (latlngs, color, weight, opacity) => L.polyline(latlngs, {
     color, weight, opacity, renderer: onlineRenderer, interactive: false,
   });
   // A thin white casing lifts the color off the busy light map.
   onlineTrail = L.layerGroup([
-    line('#ffffff', 3, darkQuery.matches ? 0.2 : 0.6), line(ONLINE_COLOR, 1.5, 0.6),
+    line([...byColor.values()].flat(), '#ffffff', 3, darkQuery.matches ? 0.2 : 0.6),
+    ...Array.from(byColor, ([color, latlngs]) => line(latlngs, color, 1.5, 0.8)),
   ]).addTo(map);
 }
 
@@ -442,7 +451,7 @@ function placeLabels() {
     });
   }
   for (const { marker } of onlineMarkers.values()) {
-    taken.push(symbolBox(map.latLngToContainerPoint(marker.getLatLng()), half * ONLINE_SHARE));
+    taken.push(symbolBox(map.latLngToContainerPoint(marker.getLatLng()), half));
   }
   if (receiver) taken.push(symbolBox(map.latLngToContainerPoint([receiver.lat, receiver.lon]), 9));
   // Forced and gap labels first, then the own ones in the room they leave.
@@ -495,13 +504,13 @@ function placeOnlineLabels(controls) {
     if (!entry) continue;
     const anchor = at(entry.marker);
     if (anchor.x < 0 || anchor.x > width || anchor.y < 0 || anchor.y > height) continue;
-    taken.push(symbolBox(anchor, half * ONLINE_SHARE));
+    taken.push(symbolBox(anchor, half));
     if (item.hex === props.selected) continue;
     items.push({
       hex: item.hex,
       anchor,
       size: sizeOfLabel(labelText(item)),
-      clear: half * ONLINE_SHARE + 3,
+      clear: half + 3,
       rank: item.emergency ? -1
         : (receiver ? map.distance([receiver.lat, receiver.lon], [item.lat, item.lon]) : 0),
     });
@@ -572,8 +581,8 @@ function drawTrail(group, points, color) {
   const line = (stroke, weight, opacity) => L.polyline(latlngs, {
     color: stroke, weight, opacity, renderer, interactive: false,
   }).addTo(group);
-  if (darkQuery.matches) line('#ffffff', 5, 0.55);
-  line(color, 3, darkQuery.matches ? 1 : 0.75);
+  if (darkQuery.matches) line('#ffffff', 5.5, 0.55);
+  line(color, 3.5, darkQuery.matches ? 1 : 0.8);
 }
 
 function renderTrails() {

@@ -1,6 +1,6 @@
 // The legend's pictures, drawn by the scope's own functions.
 import {
-  AREA_STYLES, COLORS, drawAirportRing, drawApproach, drawCross, drawFix, drawFlight, drawNavaid, drawTraffic,
+  AREA_STYLES, COLORS, tagFont, drawAirportRing, drawApproach, drawCross, drawFix, drawFlight, drawNavaid, drawTraffic,
   FONT,
 } from './draw.js';
 import { approachLines } from './approach.js';
@@ -14,11 +14,11 @@ const LINE_HEIGHT = 14;
 // One target with its data block up and to the right, as the scope draws it.
 function drawTarget(context, width, height, {
   item, x, y, color = COLORS.tag, selected = false, dim = false, dots = [], ahead, length = 22,
-  emergency = false, near = false, fontSize = FONT_SIZE,
+  emergency = false, near = false, fontSize = FONT_SIZE, bold = true,
 }) {
   const lines = tagLines(item, { selected, type: SAMPLE_TYPE, near });
   const lineHeight = fontSize + 2;
-  context.font = `${fontSize}px ${FONT}`;
+  context.font = tagFont(fontSize, bold);
   const size = {
     width: Math.ceil(Math.max(...lines.map((line) => context.measureText(line).width))) + 2,
     height: lines.length * lineHeight,
@@ -27,6 +27,7 @@ function drawTarget(context, width, height, {
   const target = {
     hex: item.hex, x, y, color, dim, emergency, blink: 1, near, soft: 1, lines, dots, ahead,
     symbol: targetSymbol(item, selected),
+    bold,
   };
   drawTraffic(context, {
     width, height, targets: [target], blocks: new Map([[item.hex, block]]), labels: [], fontSize,
@@ -78,7 +79,7 @@ export const drawSymbolOnly = (item, selected) => (context, width, height) => {
     width, height, labels: [], blocks: new Map(), fontSize: FONT_SIZE, lineHeight: LINE_HEIGHT,
     targets: [{
       x: width / 2, y: height / 2, dots: [], lines: [], dim: false,
-      color: selected ? COLORS.selected : COLORS.tag, symbol: targetSymbol(item, selected),
+      color: selected ? COLORS.selected : COLORS.tag, symbol: targetSymbol(item, selected), bold: true,
     }],
   });
 };

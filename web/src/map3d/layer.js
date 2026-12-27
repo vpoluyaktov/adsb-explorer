@@ -9,7 +9,7 @@ import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
 
-import { EMERGENCY_COLOR, ONLINE_COLOR, colorOf } from '../colors.js';
+import { EMERGENCY_COLOR, colorOf } from '../colors.js';
 import { onlineLook, onlineRuns, ownLook, ownRuns, trailRuns } from '../join.js';
 import {
   fitLabels, fitOwnLabels, symbolBox,
@@ -25,7 +25,7 @@ import {
   gapAnchor, gapText, keepWithin, PROXIMITY_COLOR,
 } from '../proximity.js';
 import {
-  AIRCRAFT_PX, GLIDE_MIN_MS, NM_TO_M, ONLINE_SHARE, PHONE_SCALE, RING_SHARE, aircraftScale, climbPitch,
+  AIRCRAFT_PX, GLIDE_MIN_MS, NM_TO_M, PHONE_SCALE, RING_SHARE, aircraftScale, climbPitch,
   curtainGeometry, fillAltitudes, glideDelay, heightMeters, horizonY, isMoving,
   modelScale, nextMotion, pickLabel, pickNearest, positionAt, quadFade, thinLabels, wallQuad,
 } from './math.js';
@@ -174,8 +174,8 @@ export function createAircraftLayer({
     edge: once(fadedLine(lineMaterial({ color: '#ffffff', opacity: 0.55 }))),
     // A stem is one segment up from its foot, placed by the object's position.
     stem: foldLook({ color: '#6b6890', opacity: 0.75, depthWrite: true }),
-    onlineTrail: once(fadedLine(lineMaterial({ color: ONLINE_COLOR, opacity: 0.6 }))),
-    onlineFold: fadedLine(foldLook({ color: ONLINE_COLOR })),
+    onlineTrail: once(fadedLine(lineMaterial({ vertexColors: true, opacity: 0.75 }))),
+    onlineFold: fadedLine(foldLook({ vertexColors: true })),
     // Drawn before the bodies and without depth: they cover it, leaving a rim around them.
     outline: lineMaterial({ color: '#ffffff', transparent: false, depthWrite: false }),
     pairEdge: lineMaterial({ color: '#2a1200', depthWrite: false }),
@@ -359,7 +359,7 @@ export function createAircraftLayer({
 
   // The trails, curtains and folds of all online aircraft: one object each.
   let onlinePaths = { key: [], objects: [] };
-  const onlineWall = wallLook({ color: ONLINE_COLOR });
+  const onlineWall = wallLook({ vertexColors: true });
 
   function removeOnlinePaths() {
     for (const object of onlinePaths.objects) {
@@ -413,27 +413,34 @@ export function createAircraftLayer({
     const gap = (radius * NM_TO_M) / FOLDS_PER_RADIUS;
     const curtained = (item) => state.curtain === 'all'
       || (state.curtain === 'selected' && item.hex === state.selected);
+    const colors = items.map((item) => colorOf(state.view.colors, item));
     const key = [state.exaggeration, gap, state.curtain,
-      state.curtain === 'selected' ? state.selected : '', ...items.map((item) => item.trail)];
+      state.curtain === 'selected' ? state.selected : '', ...colors,
+      ...items.map((item) => item.trail)];
     if (key.length === onlinePaths.key.length && key.every((part, i) => part === onlinePaths.key[i])) {
       return;
     }
     removeOnlinePaths();
     onlinePaths.key = key;
+    // All in one object each, told apart by the color of each vertex.
     const segments = [];
     const walls3d = [];
     const folds = [];
-    const segmentFades = [];
     const wallFades = [];
     const foldFades = [];
-    for (const item of items) {
+    const wallColors = [];
+    const foldColors = [];
+    const paint = (into, count, { r, g, b }) => {
+      for (let i = 0; i < count; i += 1) into.push(r, g, b);
+    };
+    items.forEach((item, index) => {
+      const color = new Color(colors[index]);
       const { feet, local } = placed(item.trail);
       // The newest first, so that it stays on top where a track crosses itself.
       for (const run of [...onlineRuns(item.trail)].reverse()) {
         const at = run.points.map(local);
         for (let i = at.length - 1; i > 0; i -= 1) {
-          segments.push(...at[i - 1].slice(0, 3), ...at[i].slice(0, 3));
-          segmentFades.push(at[i - 1][4], at[i][4]);
+          segments.push({ ends: [at[i - 1], at[i]], color });
         }
         if (feet[0] === null || !curtained(item)) continue;
         const {
@@ -443,8 +450,14 @@ export function createAircraftLayer({
         for (const value of posts) folds.push(value);
         for (const value of wallFade) wallFades.push(value);
         for (const value of postFade) foldFades.push(value);
+        paint(wallColors, wall.length / 3, color);
+        paint(foldColors, posts.length / 3, color);
       }
-    }
+    });
+    // A pixel takes only one of the online tracks, so the less faded ones are drawn first:
+    // where two cross, the faint end of one does not cut into the other.
+    const strength = ({ ends: [a, b] }) => a[4] + b[4];
+    segments.sort((a, b) => strength(b) - strength(a));
     const objects = [];
     const lineObject = (positions, shares, material, order) => {
       const object = fadedSegments(
@@ -455,15 +468,22 @@ export function createAircraftLayer({
     };
     // Before the aircraft, so that a trail never covers the one it ends at.
     if (segments.length) {
-      marked(lineObject(segments, segmentFades, lines.onlineTrail, -2.1), ONLINE_REF);
+      const track = lineObject(segments.flatMap(({ ends: [a, b] }) => [
+        ...a.slice(0, 3), ...b.slice(0, 3)]), segments.flatMap(({ ends: [a, b] }) => [a[4], b[4]]),
+      lines.onlineTrail, -2.1);
+      const tints = [];
+      for (const { color } of segments) paint(tints, 2, color);
+      track.geometry.setColors(tints);
+      marked(track, ONLINE_REF);
     }
     if (folds.length) {
       lines.onlineFold.opacity = ONLINE_FOLD_OPACITY[state.curtain];
-      lineObject(folds, foldFades, lines.onlineFold, -2.6);
+      lineObject(folds, foldFades, lines.onlineFold, -2.6).geometry.setColors(foldColors);
     }
     if (walls3d.length) {
       onlineWall.opacity = ONLINE_WALL_OPACITY[state.curtain];
       const mesh = wallMesh(walls3d, wallFades, onlineWall);
+      mesh.geometry.setAttribute('color', new Float32BufferAttribute(wallColors, 3));
       mesh.renderOrder = -2.5;
       objects.push(mesh);
     }
@@ -524,7 +544,7 @@ export function createAircraftLayer({
     const [rims, bodies] = online.meshes;
     rims.count = items.length;
     bodies.count = items.length;
-    items.forEach((item, i) => bodies.setColorAt(i, tint.set(colorOf(undefined, item))));
+    items.forEach((item, i) => bodies.setColorAt(i, tint.set(colorOf(state.view.colors, item))));
     if (bodies.instanceColor) bodies.instanceColor.needsUpdate = true;
   }
 
@@ -535,7 +555,7 @@ export function createAircraftLayer({
     online.items.forEach(({ item, local }, i) => {
       point.set(...local).applyMatrix4(view);
       const depth = -point.z;
-      const size = depth > 0 ? modelScale(AIRCRAFT_PX * ONLINE_SHARE * enlarged * ratio, depth,
+      const size = depth > 0 ? modelScale(AIRCRAFT_PX * enlarged * ratio, depth,
         focal, viewport.height, unitLength) : 0;
       dummy.position.set(...local);
       dummy.rotation.set(0, 0, (-(item.track ?? 0) * Math.PI) / 180);
@@ -622,7 +642,7 @@ export function createAircraftLayer({
       if (plane.screen) taken.push(symbolBox(plane.screen, AIRCRAFT_PX * enlarged));
     }
     for (const at of online.screen) {
-      taken.push(symbolBox(at, AIRCRAFT_PX * enlarged * ONLINE_SHARE));
+      taken.push(symbolBox(at, AIRCRAFT_PX * enlarged));
     }
     const fitted = fitOwnLabels(others, {
       width,
@@ -652,14 +672,14 @@ export function createAircraftLayer({
     const items = [];
     for (const { hex, item, ...anchor } of online.screen) {
       if (anchor.x < 0 || anchor.x > width || anchor.y < 0 || anchor.y > height) continue;
-      taken.push(symbolBox(anchor, AIRCRAFT_PX * enlarged * ONLINE_SHARE));
+      taken.push(symbolBox(anchor, AIRCRAFT_PX * enlarged));
       if (forced.has(hex)) continue;
       items.push({
         hex,
         item,
         anchor,
         size: sizeOfLabel(labelText(item)),
-        clear: AIRCRAFT_PX * enlarged * ONLINE_SHARE + 3,
+        clear: AIRCRAFT_PX * enlarged + 3,
         rank: item.emergency ? -1 : (receiver ? distanceNm(receiver, item) : 0),
       });
     }
@@ -1035,7 +1055,7 @@ export function createAircraftLayer({
     const shown = Boolean(at) && (other ? !other.item.emergency : ringed(state.selected, plane));
     ring.style.visibility = shown ? 'visible' : 'hidden';
     if (!shown) return;
-    const radius = RING_SHARE * AIRCRAFT_PX * enlarged * (other ? ONLINE_SHARE + 0.15 : 1);
+    const radius = RING_SHARE * AIRCRAFT_PX * enlarged;
     ring.style.width = `${2 * radius}px`;
     ring.style.height = `${2 * radius}px`;
     ring.style.color = colorOf(state.view.colors, plane ? plane.item : other.item);
@@ -1175,7 +1195,8 @@ export function createAircraftLayer({
     // New data is applied at the next frame, when the layer is certainly ready.
     update(next) {
       const rescaled = next.exaggeration !== state.exaggeration;
-      const moved = rescaled || next.online !== state.online || next.flight !== state.flight;
+      const moved = rescaled || next.online !== state.online || next.flight !== state.flight
+        || next.view.colors !== state.view.colors;
       state = next;
       if (renderer) {
         updatePlanes(rescaled);

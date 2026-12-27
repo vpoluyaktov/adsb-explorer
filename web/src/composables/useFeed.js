@@ -18,6 +18,7 @@ export function useFeed(onUnauthorized) {
   const trailNotice = ref('');
 
   let trails = new Map();
+  let online = [];
   let socket;
   let connectionId = 0;
   let snapshotTime;
@@ -32,7 +33,14 @@ export function useFeed(onUnauthorized) {
 
   // Call whenever the aircraft or the trails have changed.
   const colorsFor = (aircraft) => assignColors(view.value.colors,
-    aircraft.map((item) => item.hex), [...trails.keys()]);
+    aircraft.map((item) => item.hex), [...trails.keys()], online);
+
+  // The online aircraft get their colors from the same place as the own ones.
+  function paintOnline(hexes) {
+    online = hexes;
+    const colors = colorsFor(view.value.aircraft);
+    if (colors !== view.value.colors) update({ colors });
+  }
 
   // Server time in Unix seconds, estimated while the decoder is not reporting it.
   const serverNow = () => snapshotTime + (Date.now() - snapshotReceived) / 1000;
@@ -168,5 +176,5 @@ export function useFeed(onUnauthorized) {
     closeSocket();
   });
 
-  return { view, trailNotice };
+  return { view, trailNotice, paintOnline };
 }

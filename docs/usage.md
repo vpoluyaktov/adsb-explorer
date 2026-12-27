@@ -54,9 +54,9 @@ These are the messages the decoder accepted, not everything that was received. R
 
 ## Online aircraft
 
-The **Online** button (on a phone: **Online aircraft** in Settings) adds aircraft that your antenna does not hear, from adsb.lol or OpenSky. It is off at first and needs the receiver location. They are magenta, on Radar gray-blue, and marked "online" in the list. The slider **Online area** limits how far from the receiver they are shown.
+The **Online** button (on a phone: **Online aircraft** in Settings) adds aircraft that your antenna does not hear, from adsb.lol or OpenSky. It is off at first and needs the receiver location. Their trails are thinner and their curtains fainter than those of received aircraft, on Radar their symbols and text are thinner, and the list marks them "online". The slider **Online area** limits how far from the receiver they are shown.
 
-They never count in your history, statistics or warnings. When your antenna hears one, it becomes a normal aircraft; its trail then shows both parts in their own colors. What the services see is in [privacy.md](privacy.md#online-aircraft).
+They never count in your history, statistics or warnings. When your antenna hears one, it becomes a normal aircraft; it keeps its color, and its trail gets thicker from there on. What the services see is in [privacy.md](privacy.md#online-aircraft).
 
 ## History
 

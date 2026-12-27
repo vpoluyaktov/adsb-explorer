@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { assignColors } from '../src/colors.js';
+import { assignColors, colorOf } from '../src/colors.js';
 import { distanceNm } from '../src/lib.js';
 import { splitOnline, withinArea } from '../src/online.js';
 import { parseArea } from '../src/prefs.js';
@@ -140,4 +140,20 @@ test('a saved online area that makes no sense is 100 nm', () => {
   assert.equal(parseArea('5'), 5);
   assert.equal(parseArea('45'), 45);
   for (const value of [null, '', 'x', '0', '105', '42', '-5']) assert.equal(parseArea(value), 100);
+});
+
+test('a trail from both sources has parts by source and one color', () => {
+  const at = (t, lat) => ({ t, lat, lon: 20, alt: 5000 });
+  const own = new Map([['a', [at(100, 10), at(110, 10.01)]]]);
+  const store = new Map([['a', [at(80, 9.98), at(90, 9.99)]]]);
+  const aircraft = [{ hex: 'a', lat: 10.01, lon: 20 }];
+  const joined = joinSources({
+    own, aircraft, drawn: [], store, now: 110,
+  }, new Map());
+  const online = onlineLook(joined.trails, aircraft, joined.online);
+  const look = ownLook(joined.trails, aircraft, joined.online).get('a');
+  assert.deepEqual(online.map(({ hex }) => hex), ['a']);
+  assert.deepEqual(trailRuns(online[0].trail).map((run) => run.online), [true, false]);
+  const colors = assignColors(new Map(), ['a'], ['a'], ['a']);
+  assert.equal(colorOf(colors, online[0]), colorOf(colors, look.item));
 });

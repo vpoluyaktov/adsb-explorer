@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { smoothPath } from '../src/smooth.js';
-import { colorOf, EMERGENCY_COLOR, ONLINE_COLOR } from '../src/colors.js';
+import { colorOf, EMERGENCY_COLOR } from '../src/colors.js';
 import { defaultSort, nextSelection, sortAircraft } from '../src/lib.js';
 import {
   attachedTrail, extendOnlineTrails, mergeOnlineTrails, onlineNote, onlineQuota, received, refreshSeconds,
@@ -74,9 +74,10 @@ test('the line below the switch', () => {
   assert.equal(onlineNote(), '');
 });
 
-test('online aircraft have no color of their own, but an emergency is red', () => {
-  assert.equal(colorOf(new Map(), { hex: 'a', online: true }), ONLINE_COLOR);
-  assert.equal(colorOf(new Map(), { hex: 'a', online: true, emergency: 'general' }),
+test('online aircraft have colors like own ones, and an emergency is red', () => {
+  const colors = new Map([['a', '#006cfc']]);
+  assert.equal(colorOf(colors, { hex: 'a', online: true }), '#006cfc');
+  assert.equal(colorOf(colors, { hex: 'a', online: true, emergency: 'general' }),
     EMERGENCY_COLOR);
 });
 

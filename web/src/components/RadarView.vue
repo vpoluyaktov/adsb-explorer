@@ -9,7 +9,7 @@ import { hasPosition } from '../lib.js';
 import { sourceOf } from '../online.js';
 import { emptyMap, prepareMap } from '../radar/airspace.js';
 import {
-  COLORS, drawFlight, drawGap, drawMap, drawPairLine, drawTraffic, FONT, gapBox,
+  COLORS, drawFlight, drawGap, drawMap, drawPairLine, drawTraffic, FONT, gapBox, tagFont,
 } from '../radar/draw.js';
 import {
   directionOffset, historyDots, mapAgeDays, passesFilter, STALE_MAP_DAYS,
@@ -234,12 +234,13 @@ function place(context, screen, project) {
   const phase = alternatePhase(now);
   const fontSize = props.phone ? 12.5 : 12;
   const lineHeight = fontSize + 2;
-  context.font = `${fontSize}px ${FONT}`;
-  const charWidth = context.measureText('0').width;
+  // Own tags are bold, which some fonts write wider.
+  const [plainChar, boldChar] = [false, true].map((bold) => {
+    context.font = tagFont(fontSize, bold);
+    return context.measureText('0').width;
+  });
   const targets = [];
-  // Each history dot in the look of the source its point came from.
-  const dotsOf = (trail) => historyDots(trail)
-    .map((p) => ({ ...screen.at(project(p.lat, p.lon)), online: p.online }));
+  const dotsOf = (trail) => historyDots(trail).map((p) => screen.at(project(p.lat, p.lon)));
   const paired = new Set(props.pairs.flatMap(({ a, b }) => [a.hex, b.hex]));
   for (const item of props.view.aircraft) {
     const near = paired.has(item.hex);
@@ -269,14 +270,15 @@ function place(context, screen, project) {
       options,
       forced: selected || emergency || near,
       near,
-      width: Math.ceil(tagColumns(item, options) * charWidth) + 2,
+      width: Math.ceil(tagColumns(item, options) * boldChar) + 2,
       height: lines.length * lineHeight,
+      bold: true,
       dots: dotsOf(props.view.trails.get(item.hex)),
       ahead: offset && screen.at([position[0] + offset[0], position[1] + offset[1]]),
     });
   }
-  // Online ones are full targets in one muted color. Selected and emergency ones are placed
-  // with the own, the others afterwards in the room that is left.
+  // Online ones are full targets in the same colors, only drawn thinner. Selected and
+  // emergency ones are placed with the own, the others afterwards in the room that is left.
   const online = [];
   for (const item of props.online) {
     if (!passesFilter(item, props.filter, props.selected)) continue;
@@ -289,13 +291,12 @@ function place(context, screen, project) {
     const options = { selected, type: item.type || knownTypes.get(item.hex), phase };
     const lines = tagLines(item, options);
     const offset = directionOffset(item, props.line);
-    let color = selected ? COLORS.selected : COLORS.online;
+    let color = selected ? COLORS.selected : COLORS.tag;
     if (emergency) color = COLORS.emergency;
     (selected || emergency ? targets : online).push({
       hex: item.hex,
       ...at,
       color,
-      aheadColor: color,
       emergency,
       // Never dimmed: a position from the service is always some seconds old.
       dim: false,
@@ -304,7 +305,7 @@ function place(context, screen, project) {
       item,
       options,
       forced: selected || emergency,
-      width: Math.ceil(tagColumns(item, options) * charWidth) + 2,
+      width: Math.ceil(tagColumns(item, options) * plainChar) + 2,
       height: lines.length * lineHeight,
       dots: dotsOf(item.trail),
       ahead: offset && screen.at([position[0] + offset[0], position[1] + offset[1]]),

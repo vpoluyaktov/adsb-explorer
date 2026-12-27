@@ -2792,19 +2792,10 @@ button.record {
   font-size: 0.75rem;
 }
 
-/* Online aircraft: smaller than own ones and all in one color. */
-.plane.online svg {
-  width: calc(var(--plane) * 0.9);
-  height: calc(var(--plane) * 0.9);
-}
-
-.plane.online .selected::before {
-  inset: calc(50% - var(--plane) * 0.66);
-}
-
+/* Online aircraft look like own ones; their label sits beside the icon itself. */
 .plane.online .plane-label {
   top: 50%;
-  left: calc(50% + var(--plane) * 0.45 + 2px);
+  left: calc(50% + var(--plane) * 0.5 + 2px);
   width: max-content;
   line-height: 1.5;
   transform: translateY(-100%);
@@ -2812,7 +2803,7 @@ button.record {
 
 .plane.online .plane-label.flip {
   left: auto;
-  right: calc(50% + var(--plane) * 0.45 + 2px);
+  right: calc(50% + var(--plane) * 0.5 + 2px);
 }
 
 .plane.online:hover .plane-label {
@@ -2822,14 +2813,6 @@ button.record {
 /* The chosen one has its label among those of the own aircraft. */
 .plane.online .selected .plane-label {
   display: none;
-}
-
-.plane-label.online {
-  padding: 0 0.3rem;
-  font-size: 0.68rem;
-  font-weight: 600;
-  white-space: nowrap;
-  border: 1px solid #c5169a;
 }
 
 /* Given a place among the others, it is written there without being pointed at. */
@@ -2860,10 +2843,6 @@ button.record {
 .card.emergency .online-mark,
 tr.emergency .online-mark {
   color: inherit;
-}
-
-tr.online:not(.emergency) td {
-  color: var(--muted);
 }
 
 .list-heading {

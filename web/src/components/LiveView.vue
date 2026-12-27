@@ -66,7 +66,7 @@ const NONE = new Map();
 const emit = defineEmits(['signed-out']);
 const me = inject('me');
 const admin = computed(() => isAdmin(me.value));
-const { view, trailNotice } = useFeed(() => emit('signed-out'));
+const { view, trailNotice, paintOnline } = useFeed(() => emit('signed-out'));
 const isPhone = useMediaQuery(PHONE_QUERY);
 // Two buttons stand in for the controls on the map.
 const compact = useMediaQuery(`${PHONE_QUERY}, (max-height: 499.98px)`);
@@ -132,6 +132,9 @@ const showsOnline = computed(() => onlineOn.value && mode.value !== 'raw' && !fl
 const feed = useOnline(() => showsOnline.value);
 // Whose name the credit, the legend and the details give.
 const source = computed(() => sourceOf(feed.source.value || me.value?.online_source));
+// Colors for all the service knows, also those heard here or gone for a moment.
+watch(() => feed.aircraft.value, (aircraft) => paintOnline(onlineOn.value
+  ? [...new Set([...aircraft.map((item) => item.hex), ...feed.history().keys()])] : []));
 // Narrowed to the chosen area here, so that every view and count agrees.
 const online = computed(() => splitOnline(view.value.aircraft, showsOnline.value
   ? withinArea(feed.aircraft.value, view.value.receiver, onlineArea.value) : []));

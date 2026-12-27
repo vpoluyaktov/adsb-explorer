@@ -102,8 +102,8 @@ defineExpose({ open });
               <span>White: the one you selected.</span>
             </li>
             <li v-if="online">
-              <LegendSample class="sample-small" :draw="drawSmall({ item: SAMPLE, color: COLORS.online })" />
-              <span>Online: from {{ source.name }}, not received by your antenna.
+              <LegendSample class="sample-small" :draw="drawSmall({ item: SAMPLE, bold: false })" />
+              <span>Thinner: online, from {{ source.name }}, not received by your antenna.
                 <small v-if="source.paper" class="cite">{{ source.paper }}</small></span>
             </li>
             <li v-for="item in EMERGENCIES" :key="item.emergency">

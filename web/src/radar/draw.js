@@ -14,7 +14,6 @@ export const COLORS = {
   tag: 'rgb(0 255 0)',
   selected: '#ffffff',
   emergency: 'rgb(255 0 0)',
-  online: 'rgb(140 165 205)',
   line: '#ffffff',
   history: ['rgb(30 80 200)', 'rgb(70 70 170)', 'rgb(50 50 130)', 'rgb(40 40 110)', 'rgb(30 30 90)'],
 };
@@ -35,6 +34,11 @@ export const AREA_STYLES = {
   NSA: [COLORS.dim, [3, 3]],
   ARTCC: [COLORS.dim, [14, 6]],
 };
+
+// Own aircraft are drawn a little bolder than online ones.
+export const tagFont = (size, bold) => `${bold ? 'bold ' : ''}${size}px ${FONT}`;
+const STROKES = { own: { symbol: 2, line: 1.5 }, online: { symbol: 1.25, line: 1 } };
+const strokes = (target) => (target.bold ? STROKES.own : STROKES.online);
 
 // The map's single marks, which the legend draws with the same functions.
 export function drawCross(context, x, y) {
@@ -249,10 +253,10 @@ export function drawMap(context, {
   return labels.filter((label) => !covered.some((box) => overlaps(box, label.box)));
 }
 
-function drawSymbol(context, symbol, x, y, color) {
+function drawSymbol(context, symbol, x, y, color, bold) {
   context.strokeStyle = color;
   context.fillStyle = color;
-  context.lineWidth = 1.5;
+  context.lineWidth = (bold ? STROKES.own : STROKES.online).symbol;
   if (symbol === 'square') {
     context.strokeRect(x - 5, y - 5, 10, 10);
     context.fillRect(x - 1.5, y - 1.5, 3, 3);
@@ -269,7 +273,7 @@ function drawSymbol(context, symbol, x, y, color) {
     context.stroke();
     return;
   }
-  context.font = `bold 13px ${FONT}`;
+  context.font = tagFont(13, bold);
   context.textAlign = 'center';
   context.fillText(symbol, x, y + 0.5);
 }
@@ -279,9 +283,7 @@ function drawTargets(context, targets, blocks, fontSize, lineHeight) {
   for (const target of targets) {
     context.globalAlpha = target.dim ? 0.45 : 1;
     target.dots.forEach((dot, i) => {
-      context.fillStyle = dot.online ? COLORS.online : COLORS.history[i];
-      // One color for all online dots fades them instead.
-      context.globalAlpha = dot.online ? 0.7 - i * 0.12 : (target.dim ? 0.45 : 1);
+      context.fillStyle = COLORS.history[i];
       context.beginPath();
       context.arc(dot.x, dot.y, 2.5, 0, 2 * Math.PI);
       context.fill();
@@ -290,8 +292,8 @@ function drawTargets(context, targets, blocks, fontSize, lineHeight) {
   for (const target of targets) {
     context.globalAlpha = target.dim ? 0.45 : 1;
     if (target.ahead) {
-      context.strokeStyle = target.aheadColor || COLORS.line;
-      context.lineWidth = 1;
+      context.strokeStyle = COLORS.line;
+      context.lineWidth = strokes(target).line;
       context.beginPath();
       context.moveTo(target.x, target.y);
       context.lineTo(target.ahead.x, target.ahead.y);
@@ -308,7 +310,7 @@ function drawTargets(context, targets, blocks, fontSize, lineHeight) {
     const dy = block.end.y - target.y;
     const length = Math.hypot(dx, dy);
     context.strokeStyle = target.color;
-    context.lineWidth = 1;
+    context.lineWidth = strokes(target).line;
     context.beginPath();
     context.moveTo(target.x + (dx / length) * LEADER_GAP, target.y + (dy / length) * LEADER_GAP);
     context.lineTo(block.end.x, block.end.y);
@@ -317,7 +319,7 @@ function drawTargets(context, targets, blocks, fontSize, lineHeight) {
     context.fillStyle = 'rgb(0 0 0 / 70%)';
     context.fillRect(block.box.x, block.box.y, block.box.width, block.box.height);
     context.fillStyle = target.color;
-    context.font = `${fontSize}px ${FONT}`;
+    context.font = tagFont(fontSize, target.bold);
     context.textAlign = 'left';
     target.lines.forEach((line, i) => {
       const y = block.box.y + lineHeight * (i + 0.5);
@@ -335,7 +337,7 @@ function drawTargets(context, targets, blocks, fontSize, lineHeight) {
   }
   for (const target of targets) {
     context.globalAlpha = target.dim ? 0.45 : 1;
-    drawSymbol(context, target.symbol, target.x, target.y, target.color);
+    drawSymbol(context, target.symbol, target.x, target.y, target.color, target.bold);
   }
 }
 
