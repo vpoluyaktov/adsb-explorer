@@ -38,12 +38,10 @@ import FlightDetails from './FlightDetails.vue';
 import HistoryView from './HistoryView.vue';
 import LoadFailed from './LoadFailed.vue';
 import Map3D from './Map3D.vue';
-import MapControls from './MapControls.vue';
 import MapView from './MapView.vue';
 import PastFlightBar from './PastFlightBar.vue';
 import PhoneControls from './PhoneControls.vue';
 import ProximityNotice from './ProximityNotice.vue';
-import RadarControls from './RadarControls.vue';
 import SidePanel from './SidePanel.vue';
 
 // Narrow screens, and phones on their side.
@@ -56,10 +54,8 @@ const lazy = (part, load) => defineAsyncComponent({
 });
 const RadarView = lazy('radar', () => import('./RadarView.vue'));
 const RawView = lazy('raw', () => import('./RawView.vue'));
-// The view switch and the room around it, which the raw list ends above.
-const SWITCH_PX = 70;
-// The phone layout has the footer and the View button on one row right above the sheet.
-const COMPACT_PX = 6;
+// The raw list ends above its footer, which is on one row with the View button.
+const RAW_PX = 6;
 
 const NONE = new Map();
 
@@ -68,8 +64,6 @@ const me = inject('me');
 const admin = computed(() => isAdmin(me.value));
 const { view, trailNotice, paintOnline } = useFeed(() => emit('signed-out'));
 const isPhone = useMediaQuery(PHONE_QUERY);
-// Two buttons stand in for the controls on the map.
-const compact = useMediaQuery(`${PHONE_QUERY}, (max-height: 499.98px)`);
 // Which views were moved away from where they start.
 const moved = ref({});
 const setMoved = (name, value) => { moved.value = { ...moved.value, [name]: value }; };
@@ -330,9 +324,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="live" :class="{
-    compact, scope: mode === 'radar', raised: isPhone && sheetStop !== 'peek',
-  }">
+  <div class="live" :class="{ scope: mode === 'radar' }">
     <header class="topbar">
       <img :src="'icon.svg'" alt="" width="32" height="32">
       <h1>ADS-B Explorer</h1>
@@ -389,20 +381,16 @@ onBeforeUnmount(() => {
           :curtain="curtain" :pairs="pairs" :online="joined.online" :credit="showsOnline" :source="source"
           @select="select" @failed="failed3d" @moved="setMoved('3d', $event)" />
         <RawView v-if="mode === 'raw'" :view="view" :selected="selectedHex" :can-control="admin"
-          :inset="(sheetShown ? sheetHeight : 0) + (compact ? COMPACT_PX : SWITCH_PX)" @select="select($event, { raise: false })"
+          :inset="(sheetShown ? sheetHeight : 0) + RAW_PX" @select="select($event, { raise: false })"
           @signed-out="emit('signed-out')" />
         <RadarView v-if="mode === 'radar'" ref="radar" :view="mapView" :selected="marked"
           :flight="flights.drawing" :covered="isPhone ? sheetPeek : 0"
           :inset="isPhone ? sheetHeight : 0" :layers="layers" :filter="bounds" :line="line"
-          :range="range" :phone="isPhone" :pairs="pairs" :online="joined.online" :online-available="onlineAvailable" :credit="showsOnline" :source="source" :compact="compact" :shown-range="shownRange"
+          :range="range" :phone="isPhone" :pairs="pairs" :online="joined.online" :online-available="onlineAvailable" :credit="showsOnline" :source="source" :shown-range="shownRange"
           @moved="setMoved('radar', $event)" @update:range="setRange" @shown="shownRange = $event" @select="select"
           @signed-out="emit('signed-out')" />
         <ProximityNotice v-show="mode !== 'raw'" :pairs="pairs" :class="`in-${mode}`" @choose="showPair" />
-        <RadarControls v-if="mode === 'radar' && !compact" :range="shownRange"
-          :layers="layers" :filter="bounds" :line="line" :inset="isPhone ? sheetHeight : 0"
-          @zoom="radar?.zoom?.($event)" @update:layers="setLayers" @update:filter="setBounds"
-          @update:line="setLine" @legend="radar?.openLegend?.($event)" />
-        <PhoneControls v-if="compact" :mode="mode" :inset="sheetShown ? sheetHeight : 0"
+        <PhoneControls :mode="mode" :inset="sheetShown ? sheetHeight : 0"
           :sheet="sheetStop" :moved="Boolean(moved[mode])" :tiles="tiles" :curtain="curtain"
           :exaggeration="exaggeration" :range="shownRange" :layers="layers" :filter="bounds"
           :line="line" :online="onlineAvailable ? onlineOn : undefined" :online-note="feed.note.value" :online-quota="feed.quota.value" :online-source="source.name"
@@ -411,14 +399,6 @@ onBeforeUnmount(() => {
           @zoom="radar?.zoom?.($event)" @update:mode="setMode" @update:tiles="setTiles"
           @update:curtain="setCurtain" @update:exaggeration="setExaggeration"
           @update:layers="setLayers" @update:filter="setBounds" @update:line="setLine" />
-        <MapControls v-else :mode="mode" :exaggeration="exaggeration" :curtain="curtain"
-          @update:curtain="setCurtain"
-          :compact="isPhone && sheetStop !== 'peek'" :phone="isPhone"
-          :inset="sheetShown ? sheetHeight : 0" @update:mode="setMode"
-          @update:exaggeration="setExaggeration" :tiles="tiles" @update:tiles="setTiles"
-          :online="onlineAvailable ? onlineOn : undefined" :online-note="feed.note.value" :online-quota="feed.quota.value" :online-source="source.name"
-          :online-area="onlineArea" @update:online-area="setOnlineArea"
-          @update:online="setOnline" @reset="resetView" />
       </div>
 
       <BottomSheet v-if="sheetShown" v-model:stop="sheetStop" :page="page" @resize="sheetHeight = $event"

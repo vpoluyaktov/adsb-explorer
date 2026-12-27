@@ -16,7 +16,7 @@ import {
 import { onlineLook, onlineRuns, ownLook, ownRuns } from '../join.js';
 import { creditHtml, sourceOf } from '../online.js';
 import {
-  AIRCRAFT_PX, RING_SHARE, aircraftPx,
+  AIRCRAFT_PX, RING_SHARE, flatAircraftPx,
 } from '../map3d/math.js';
 import {
   forgetView, loadView, onLeave, saveView,
@@ -379,7 +379,7 @@ function clearOf({ emergency, body }, hex) {
 // The symbols take their size from that of the map; style.css draws them from it.
 function fitSymbols() {
   const { x, y } = map.getSize();
-  half = aircraftPx(x, y, props.phone);
+  half = flatAircraftPx(x, y, props.phone);
   // The path is 25 units long in a box of 26.
   map.getContainer().style.setProperty('--plane', `${((2 * half * 26) / 25).toFixed(2)}px`);
 }
@@ -859,7 +859,6 @@ onMounted(() => {
   map.createPane('labels').style.zIndex = 620;
   // Above the trails, below the aircraft.
   map.createPane('pairs').style.zIndex = 450;
-  L.control.zoom({ position: 'topright' }).addTo(map);
   streets = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
     maxZoom: 19,
     attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',

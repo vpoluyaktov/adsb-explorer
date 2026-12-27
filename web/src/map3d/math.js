@@ -189,6 +189,12 @@ export const RING_SHARE = 1.3;
 export const aircraftPx = (width, height, phone) => AIRCRAFT_PX
   * aircraftScale(width, height) * (phone ? PHONE_SCALE : 1);
 
+// The tilted 3D view shows a model foreshortened, at about half the area of the flat icon of
+// the same length. So on a desktop the 2D map draws its icons smaller, to look the same size.
+export const DESKTOP_FLAT_SHARE = 0.73;
+export const flatAircraftPx = (width, height, phone) => aircraftPx(width, height, phone)
+  * (phone ? 1 : DESKTOP_FLAT_SHARE);
+
 // Points of a ground circle as [lon, lat].
 export function circlePoints(center, radiusNm, steps = 72) {
   const angle = (radiusNm * NM_TO_M) / 6371008.8;

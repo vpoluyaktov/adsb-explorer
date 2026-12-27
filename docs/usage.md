@@ -2,7 +2,7 @@
 
 Hobby project. **Not for navigation or safety use.** Everything shown can be late, incomplete or wrong.
 
-There are four views: **2D**, **3D**, **Radar** and **Raw**. On a computer, switch at the bottom right of the map. On a phone, use the **View** button; the button next to it opens **Settings** for the current view. The page remembers your choices and where you left each map, on that device.
+There are four views: **2D**, **3D**, **Radar** and **Raw**. Switch with the **View** button at the bottom right of the map; the button next to it opens **Settings** for the current view. The page remembers your choices and where you left each map, on that device.
 
 ## Map and list
 
@@ -12,9 +12,10 @@ There are four views: **2D**, **3D**, **Radar** and **Raw**. On a computer, swit
 - **Trails** show where each aircraft has been in the last 10 minutes. A trail disappears when its aircraft is lost. If the aircraft comes back within 10 minutes, the old trail returns and is joined to the new part. Trails also come back after a restart of the app.
 - **Signal gaps:** where no positions were received for more than about 5 seconds, the trail is drawn as a smooth curve, or as a straight line if no curve fits. That part is an estimate, not a received path.
 - **Labels** show name and altitude. Click or tap one to select the aircraft. Where labels would overlap, some are hidden; the selected aircraft and emergencies always keep theirs. With a mouse in 2D, point at an aircraft to see a hidden label.
+- **Received or online:** the label of an aircraft that your antenna receives starts with a dot. [Online aircraft](#online-aircraft) have none.
 - **Range rings** at 5, 10, 25, 50, 100 and 150 nautical miles, a marker for the receiver, distances and bearings appear once the [receiver location](configuration.md#receiver-location) is set.
-- **Zoom:** with a location, the map zooms to fit the farthest aircraft ever received, until you move it. **Reset view** (on a phone: the round button above **View**) turns that back on.
-- **Street map:** the **Map** button (on a phone: **Street map** in Settings) shows or hides it, in 2D and 3D. When hidden, you see a plain green grid, and the browser requests nothing from OpenStreetMap.
+- **Zoom:** with a location, the map zooms to fit the farthest aircraft ever received, until you move it. The round button above **View**, which shows once you have moved the map, turns that back on. Zoom with the wheel, a trackpad, a pinch, a double click or the + and - keys.
+- **Street map:** **Street map** in Settings shows or hides it, in 2D and 3D. When hidden, you see a plain green grid, and the browser requests nothing from OpenStreetMap.
 - **Details:** select an aircraft on the map or in the list. On a computer they open in the side panel, where one aircraft is always selected. On a phone they open in the sheet at the bottom, and the close button returns to the list. A dash means that the value has not been received.
 - **Lookups:** the details also show registration, type, owner and route when the online database adsbdb has them. This is not received data and can be wrong or out of date. The route is looked up by callsign, so it is the least certain. See [privacy.md](privacy.md).
 - **List:** on a computer, click a column heading to sort, and again to reverse. On a phone, drag or tap the handle of the sheet to resize it, and use the buttons above the cards to sort. It starts sorted by distance, or by callsign if no location is set.
@@ -22,7 +23,7 @@ There are four views: **2D**, **3D**, **Radar** and **Raw**. On a computer, swit
 
 ## Proximity warnings
 
-Two aircraft that are close to each other get an orange ring, a line between them with distance and height difference, and a small notice; on Radar a red `CA` instead of the ring. It is on by default, for less than 3 nm and 1000 ft. Change or turn it off with the **Proximity** button, or in Settings on a phone.
+Two aircraft that are close to each other get an orange ring, a line between them with distance and height difference, and a small notice; on Radar a red `CA` instead of the ring. It is on by default, for less than 3 nm and 1000 ft. Change or turn it off under **Proximity warnings** in Settings.
 
 Close is not the same as dangerous: aircraft are often this close on purpose, for example on approach, and the receiver does not hear everything.
 
@@ -39,9 +40,9 @@ Close is not the same as dangerous: aircraft are often this close on purpose, fo
 
 ## Radar screen
 
-Imitates the display of a US approach controller. **Not for navigation.** **Legend** explains every symbol, color and number on it.
+Imitates the display of a US approach controller. **Not for navigation.** **Legend** in Settings explains every symbol, color and number on it.
 
-- Each target has a data block: the name, then altitude in hundreds of feet and speed in tens of knots, alternating with the aircraft type.
+- Each target has a data block: a dot if your antenna receives it, the name, then altitude in hundreds of feet and speed in tens of knots, alternating with the aircraft type.
 - **Range** from 5 to 150 nm, **Layers** for the map lines, an altitude **Filter**, and a **Direction line** that shows where an aircraft will be in 1 or 2 minutes if nothing changes.
 - The maps cover the USA and have to be [downloaded once](configuration.md#radar-maps). Without them, targets, rings and compass still work.
 - The block at the top left shows the time in UTC, and the air pressure (altimeter setting, inHg) at the primary airport: the largest major airport within 60 nm, class B before class C. A report older than 2 hours is not shown. Dashed lines extend that airport's runways by 15 nm; they don't say which direction is in use.
@@ -54,7 +55,7 @@ These are the messages the decoder accepted, not everything that was received. R
 
 ## Online aircraft
 
-The **Online** button (on a phone: **Online aircraft** in Settings) adds aircraft that your antenna does not hear, from adsb.lol or OpenSky. It is off at first and needs the receiver location. Their trails are thinner and their curtains fainter than those of received aircraft, on Radar their symbols and text are thinner, and the list marks them "online". The slider **Online area** limits how far from the receiver they are shown.
+**Online aircraft** in Settings adds aircraft that your antenna does not hear, from adsb.lol or OpenSky. It is off at first and needs the receiver location. Their labels have no dot, their trails are thinner and their curtains fainter than those of received aircraft, on Radar their symbols and text are thinner, and the list marks them "online". The slider **Online area** limits how far from the receiver they are shown.
 
 They never count in your history, statistics or warnings. When your antenna hears one, it becomes a normal aircraft; it keeps its color, and its trail gets thicker from there on. What the services see is in [privacy.md](privacy.md#online-aircraft).
 

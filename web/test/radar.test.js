@@ -256,3 +256,14 @@ test('a segment through a box is found', () => {
   assert.ok(!crosses({ x: 0, y: 0 }, { x: 30, y: 5 }, box));
   assert.ok(!crosses({ x: 0, y: 15 }, { x: 9, y: 15 }, box));
 });
+
+test('the dot of an own aircraft takes room on the first line, the same in both phases', () => {
+  const item = { hex: 'a00000', flight: 'UAL123', altitude: 21000, speed: 450 };
+  assert.equal(tagColumns(item, { own: true }), tagColumns(item, {}) + 1.5);
+  // Without a name line the data line is the first.
+  const vfr = { hex: 'a00000', squawk: '1200', altitude: 1500, speed: 100 };
+  assert.equal(tagColumns(vfr, { own: true }), 'XXX 10'.length + 1.5);
+  // A longer second line needs no more room for it.
+  const short = { hex: 'a00000', flight: 'N1', altitude: 1500, speed: 100 };
+  assert.equal(tagColumns(short, { own: true }), tagColumns(short, {}));
+});

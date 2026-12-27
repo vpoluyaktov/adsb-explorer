@@ -41,10 +41,14 @@ export function tagLines(item, {
   return [name, data];
 }
 
+// The columns that the dot of an own aircraft takes before the first line.
+export const DOT_COLUMNS = 1.5;
+
 // The widest the block gets in either phase, so that alternating does not move it.
 export function tagColumns(item, options) {
+  const dot = options?.own ? DOT_COLUMNS : 0;
   return Math.max(...[0, 1].flatMap((phase) => tagLines(item, { ...options, phase })
-    .map((line) => line.length)));
+    .map((line, i) => line.length + (i ? 0 : dot))));
 }
 
 export function targetSymbol(item, selected) {

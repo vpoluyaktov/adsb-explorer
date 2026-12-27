@@ -16,8 +16,6 @@ import { sourceOf } from '../online.js';
 defineProps({
   // The online service, whose name is given.
   source: { type: Object, default: () => sourceOf() },
-  // The phone layout, where Settings holds what the desktop has as buttons.
-  compact: { type: Boolean, default: false },
   online: { type: Boolean, default: false },
 });
 const emit = defineEmits(['closed']);
@@ -94,7 +92,8 @@ defineExpose({ open });
           <ul>
             <li>
               <LegendSample class="sample-small" :draw="drawSmall({ item: SAMPLE })" />
-              <span>Green: an airplane in the air or on the ground, nothing special.</span>
+              <span>Green: an airplane in the air or on the ground, nothing special. Dot and bolder:
+                received by your antenna.</span>
             </li>
             <li>
               <LegendSample class="sample-small"
@@ -103,7 +102,7 @@ defineExpose({ open });
             </li>
             <li v-if="online">
               <LegendSample class="sample-small" :draw="drawSmall({ item: SAMPLE, bold: false })" />
-              <span>Thinner: online, from {{ source.name }}, not received by your antenna.
+              <span>No dot, thinner: online, from {{ source.name }}, not received by your antenna.
                 <small v-if="source.paper" class="cite">{{ source.paper }}</small></span>
             </li>
             <li v-for="item in EMERGENCIES" :key="item.emergency">
@@ -150,7 +149,7 @@ defineExpose({ open });
               <span>Looking at a past flight: its path, from the hollow dot to the filled one.</span>
             </li>
           </ul>
-          <p>Switch map parts on and off with <strong>Layers</strong>{{ compact ? ' in Settings' : '' }}. Some names, small airports and
+          <p>Switch map parts on and off with <strong>Layers</strong> in Settings. Some names, small airports and
             fixes appear only when zoomed in.</p>
           <ul>
             <li v-for="[key, name, on] in LAYERS" :key="key">
@@ -160,17 +159,20 @@ defineExpose({ open });
         </section>
 
         <section>
-          <h3>{{ compact ? 'Buttons and Settings' : 'Buttons' }}</h3>
+          <h3>Buttons and Settings</h3>
           <ul>
-            <li v-if="compact"><span><strong>View</strong> changes between 2D, 3D, Radar and Raw.
+            <li><span><strong>View</strong> changes between 2D, 3D, Radar and Raw.
               The sliders button next to it opens Settings, with what follows.</span></li>
-            <li><span><strong>{{ compact ? 'Range' : '− nm +' }}</strong>: the range, how far from the middle you see. Pinch or
-              scroll does the same, dragging moves the map, and a tap on an airplane selects it.</span></li>
-            <li><span><strong>{{ compact ? 'The round target button' : 'Reset view' }}</strong>: back to your
-              antenna.{{ compact ? ' It shows only after you moved or zoomed.' : '' }}</span></li>
-            <li><span><strong>{{ compact ? 'Altitude filter' : 'Filter' }}</strong>: show only an altitude band, in hundreds of feet (50 is
-              5,000 ft). The selected airplane, emergencies and unknown altitudes stay.</span></li>
-            <li><span><strong>{{ compact ? 'Direction line' : 'Line' }}</strong>: the white line shows 1 minute ahead, 2 minutes, or nothing.</span></li>
+            <li><span><strong>Range</strong>: how far from the middle you see. Pinch, scroll,
+              double-click or the + and - keys do the same, dragging or the arrow keys move the
+              map, and a tap or click on an airplane selects it.</span></li>
+            <li><span><strong>The round target button</strong>: back to your antenna. It shows
+              only after you moved or zoomed.</span></li>
+            <li><span><strong>Altitude filter</strong>: show only an altitude band, in hundreds of
+              feet (50 is 5,000 ft). The selected airplane, emergencies and unknown altitudes
+              stay.</span></li>
+            <li><span><strong>Direction line</strong>: the white line shows 1 minute ahead, 2
+              minutes, or nothing.</span></li>
           </ul>
           <p>At the bottom: the age of the map data. It turns amber when older than
             {{ STALE_MAP_DAYS }} days.</p>

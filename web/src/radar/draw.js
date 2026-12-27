@@ -5,6 +5,7 @@ import { shownTicks } from './approach.js';
 import { compass, edgePoint, layerOf } from './features.js';
 import { LEADER_GAP } from './placement.js';
 import { ringStep } from './projection.js';
+import { DOT_COLUMNS } from './tags.js';
 
 export const COLORS = {
   background: '#000000',
@@ -326,11 +327,19 @@ function drawTargets(context, targets, blocks, fontSize, lineHeight) {
       // CA ends the first line, in red and blinking like an emergency.
       const ca = target.near && i === 0;
       const text = ca ? line.slice(0, -2) : line;
-      context.fillText(text, block.box.x + 1, y);
+      let x = block.box.x + 1;
+      // Own aircraft have a dot before the first line; drawn, so that no font changes it.
+      if (target.bold && i === 0) {
+        context.beginPath();
+        context.arc(x + fontSize * 0.25, y, fontSize * 0.22, 0, 2 * Math.PI);
+        context.fill();
+        x += DOT_COLUMNS * context.measureText('0').width;
+      }
+      context.fillText(text, x, y);
       if (!ca) return;
       context.fillStyle = COLORS.emergency;
       context.globalAlpha = Math.max(0.6, target.soft);
-      context.fillText('CA', block.box.x + 1 + context.measureText(text).width, y);
+      context.fillText('CA', x + context.measureText(text).width, y);
       context.fillStyle = target.color;
       context.globalAlpha = alpha;
     });

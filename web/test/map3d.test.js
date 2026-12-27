@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import {
-  FEET_TO_M, NM_TO_M, RING_RADII_NM, aircraftPx, aircraftScale, circlePoints, climbPitch, glideDelay, fillAltitudes, heightMeters, isMoving,
+  FEET_TO_M, NM_TO_M, RING_RADII_NM, aircraftPx, aircraftScale, flatAircraftPx, circlePoints, climbPitch, glideDelay, fillAltitudes, heightMeters, isMoving,
   fitCamera, makeFrame, mercator, modelScale, nextMotion, pickNearest, positionAt, thinLabels,
   worldOffset,
 } from '../src/map3d/math.js';
@@ -226,4 +226,11 @@ test('the next glide frame is due when the fastest plane has moved a pixel', () 
   assert.equal(glideDelay([plane(3, 0.5, 40)]), 200);
   // Arrived.
   assert.equal(glideDelay([plane(3, 0, 300), plane(3, 1, 0)]), undefined);
+});
+
+test('the flat icon is smaller on a desktop only', () => {
+  for (const [w, h] of [[390, 640], [1400, 900]]) {
+    assert.equal(flatAircraftPx(w, h, true), aircraftPx(w, h, true));
+    close(flatAircraftPx(w, h, false), 0.73 * aircraftPx(w, h, false));
+  }
 });

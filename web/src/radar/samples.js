@@ -6,7 +6,7 @@ import {
 import { approachLines } from './approach.js';
 import { PARTS, SAMPLE, SAMPLE_TYPE } from './legend.js';
 import { blockAt } from './placement.js';
-import { tagLines, targetSymbol } from './tags.js';
+import { DOT_COLUMNS, tagLines, targetSymbol } from './tags.js';
 
 const FONT_SIZE = 12;
 const LINE_HEIGHT = 14;
@@ -20,7 +20,8 @@ function drawTarget(context, width, height, {
   const lineHeight = fontSize + 2;
   context.font = tagFont(fontSize, bold);
   const size = {
-    width: Math.ceil(Math.max(...lines.map((line) => context.measureText(line).width))) + 2,
+    width: Math.ceil(Math.max(...lines.map((line, i) => context.measureText(line).width
+      + (bold && !i ? DOT_COLUMNS * context.measureText('0').width : 0)))) + 2,
     height: lines.length * lineHeight,
   };
   const block = blockAt({ x, y }, size, 0, length);

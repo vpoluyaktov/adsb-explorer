@@ -1,8 +1,6 @@
 // What the labels of online aircraft need from the page.
 
-const CONTROLS = '.map-controls .button-row, .map-controls .mode-stack, '
-  + '.map-controls .slider-stack, .phone-buttons, .recenter, .near-notice, .view-menu, '
-  + '.leaflet-control';
+const CONTROLS = '.phone-buttons, .recenter, .near-notice, .view-menu, .leaflet-control';
 
 // Where the controls lie over the map in root, in its own coordinates. Reads layout.
 // The 3D map names its own, so that nothing of it is in the first bundle.

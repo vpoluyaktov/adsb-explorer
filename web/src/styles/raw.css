@@ -470,7 +470,7 @@
   overflow-wrap: anywhere;
 }
 
-.compact .raw-foot {
+.raw-foot {
   display: flex;
   flex: none;
   align-items: center;

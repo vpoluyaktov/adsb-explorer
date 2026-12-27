@@ -14,6 +14,9 @@ import {
 import {
   directionOffset, historyDots, mapAgeDays, passesFilter, STALE_MAP_DAYS,
 } from '../radar/features.js';
+import {
+  DOUBLE_FACTOR, keyFactor, PAN_KEYS, PAN_PX, wheelFactor,
+} from '../radar/input.js';
 import { fitBlocks, placeBlocks } from '../radar/placement.js';
 import {
   panBy, projection, RANGE, screenOf, viewAround, zoomAt,
@@ -46,8 +49,6 @@ const props = defineProps({
   range: { type: Number, required: true },
   phone: { type: Boolean, default: false },
   pairs: { type: Array, required: true },
-  // The phone layout: no controls on the scope, so the range is written there.
-  compact: { type: Boolean, default: false },
   shownRange: { type: Number, default: 0 },
   // Dim targets, with a data block only when selected.
   online: { type: Array, default: () => [] },
@@ -60,10 +61,9 @@ const props = defineProps({
 // update:range is the live range, to remember; shown is what is on screen now.
 const emit = defineEmits(['select', 'update:range', 'shown', 'signed-out', 'moved']);
 
-// Room the controls take at the bottom of the scope.
-// compact: just above the note line, as only two buttons lie over that corner.
-// stacked: a desktop window too narrow to have the bar and the view controls in one row.
-const CONTROLS_PX = { desk: 62, stacked: 112, compact: 22 };
+// Room kept at the bottom of the scope: just above the note line, as only two buttons lie
+// over that corner.
+const CONTROLS_PX = 22;
 const PICK_PX = 24;
 // Emergencies and CA go between bright and dim this often.
 const BLINK_MS = 1000;
@@ -145,13 +145,11 @@ function remember() {
 }
 
 function rect() {
-  let controls = window.innerWidth < 1380 ? CONTROLS_PX.stacked : CONTROLS_PX.desk;
-  if (props.compact) controls = CONTROLS_PX.compact;
   return {
     left: safe.left + 2,
     top: 2,
     right: size.width - safe.right - 2,
-    bottom: Math.max(120, size.height - props.covered - controls),
+    bottom: Math.max(120, size.height - props.covered - CONTROLS_PX),
   };
 }
 
@@ -189,7 +187,7 @@ function flightShapes(screen, project) {
 }
 
 // Where the controls lie over the scope, for the data blocks to avoid.
-function controlBoxes(selector = '.radar-bar, .map-controls .button-row, .near-notice, '
+function controlBoxes(selector = '.near-notice, '
   + '.phone-buttons, .recenter, .radar-status p, .radar-note.stacked') {
   const origin = root.value.getBoundingClientRect();
   return [...root.value.parentElement.querySelectorAll(selector)]
@@ -252,7 +250,7 @@ function place(context, screen, project) {
     const selected = item.hex === props.selected;
     const emergency = Boolean(emergencyCode(item));
     const options = {
-      selected, type: knownTypes.get(item.hex), phase, near,
+      selected, type: knownTypes.get(item.hex), phase, near, own: true,
     };
     const lines = tagLines(item, options);
     const offset = directionOffset(item, props.line);
@@ -459,6 +457,7 @@ function zoom(factor) {
 // Gestures: one finger or the mouse pans, two pinch; a press that does not move selects.
 const pointers = new Map();
 let moved = 0;
+let pointerType;
 
 const local = (event) => {
   const box = root.value.getBoundingClientRect();
@@ -473,6 +472,7 @@ const spread = () => {
 
 function down(event) {
   if (event.button > 0) return;
+  pointerType = event.pointerType;
   try {
     trafficCanvas.value.setPointerCapture(event.pointerId);
   } catch (err) {
@@ -521,15 +521,48 @@ function up(event) {
   }
 }
 
-function wheel(event) {
-  setView(zoomAt(current(), rect(), local(event), Math.exp(-event.deltaY * 0.0015)));
+// Zooms about a point; a run of these is saved when it has ended.
+function zoomOn(point, factor) {
+  setView(zoomAt(current(), rect(), point, factor));
   clearTimeout(wheelEnd);
   wheelEnd = setTimeout(remember, WHEEL_END_MS);
   redraw(true);
 }
 
-// Safari zooms the page on a pinch unless its gesture events are refused.
-const refuse = (event) => event.preventDefault();
+function wheel(event) {
+  zoomOn(local(event), wheelFactor(event));
+}
+
+// A mouse only: two quick taps on a phone are two selections.
+function doubled(event) {
+  if (pointerType === 'mouse') zoomOn(local(event), DOUBLE_FACTOR);
+}
+
+// The keys of the maps: + and - zoom, the arrows move.
+function pressed(event) {
+  if (event.altKey || event.ctrlKey || event.metaKey) return;
+  const factor = keyFactor(event.key);
+  if (factor) zoom(factor);
+  else if (PAN_KEYS[event.key]) {
+    const [x, y] = PAN_KEYS[event.key];
+    setView(panBy(current(), rect(), x * PAN_PX, y * PAN_PX));
+    remember();
+    redraw(true);
+  } else return;
+  event.preventDefault();
+}
+
+// Safari zooms the page on a pinch unless its gesture events are refused. On a Mac they are
+// also how it reports a pinch on the trackpad; fingers on a screen are handled as pointers.
+let pinched = 1;
+function refuse(event) {
+  event.preventDefault();
+  const scale = event.scale || 1;
+  if (event.type === 'gesturechange' && !pointers.size && pointerType !== 'touch') {
+    zoomOn(local(event), scale / pinched);
+  }
+  pinched = scale;
+}
 
 function measure() {
   const style = getComputedStyle(probe.value);
@@ -563,7 +596,7 @@ onMounted(() => {
   measure();
   timer = setInterval(tick, 250);
   document.addEventListener('visibilitychange', visible);
-  root.value.addEventListener('gesturestart', refuse);
+  for (const type of ['gesturestart', 'gesturechange']) root.value.addEventListener(type, refuse);
   if (props.flight) frameFlight();
   stopLeaving = onLeave(remember);
   if (saved && saved.range !== props.range) emit('update:range', saved.range);
@@ -613,7 +646,9 @@ defineExpose({
 <template>
   <div ref="root" class="radar" :style="{ '--inset': `${inset}px` }">
     <canvas ref="mapCanvas" aria-hidden="true"></canvas>
-    <canvas ref="trafficCanvas" role="img" aria-label="Radar scope. Use the aircraft list to select."
+    <canvas ref="trafficCanvas" role="application" tabindex="0"
+      aria-label="Radar scope. Plus and minus zoom, arrow keys move. Use the aircraft list to select."
+      @keydown="pressed" @dblclick="doubled"
       @pointerdown="down" @pointermove="move" @pointerup="up" @pointercancel="up"
       @wheel.prevent="wheel"></canvas>
     <span ref="probe" class="radar-probe" aria-hidden="true"></span>
@@ -625,14 +660,14 @@ defineExpose({
       <p v-else-if="error">{{ error }}</p>
       <p v-else-if="data && !hasMap">No airspace map data.<br>Run <span>adsb-explorer -fetch-maps</span></p>
     </div>
-    <RadarLegend ref="legend" :compact="compact" :online="onlineAvailable" :source="source"
+    <RadarLegend ref="legend" :online="onlineAvailable" :source="source"
       @closed="legendClosed" />
     <p v-if="!credit" class="radar-note">
       NOT FOR NAVIGATION<span v-if="hasMap" :class="{ old: age > STALE_MAP_DAYS }">
         · FAA AIS · map {{ age }} d old</span>
     </p>
-    <!-- With the online credit, the phone stacks the parts left of its two buttons. -->
-    <p v-else class="radar-note credit" :class="{ stacked: compact }">
+    <!-- With the online credit, the parts are stacked left of the two buttons. -->
+    <p v-else class="radar-note credit stacked">
       <span>NOT FOR NAVIGATION</span><span class="sep"> · </span><span><a :href="source.url"
         target="_blank" rel="noopener">{{ source.title }}</a>{{ source.licence }}</span><template v-if="hasMap"><span
         class="sep"> · </span><span :class="{ old: age > STALE_MAP_DAYS }">FAA AIS · map {{ age }} d old</span></template>

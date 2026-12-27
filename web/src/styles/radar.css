@@ -39,8 +39,11 @@
   padding: 2px 5px;
 }
 
-.compact .radar-block {
-  font-size: 14px;
+/* A little larger on a phone, or in a low window. */
+@media (max-width: 799.98px), (max-height: 499.98px) {
+  .radar-block {
+    font-size: 14px;
+  }
 }
 
 .radar-block span {
