@@ -150,12 +150,6 @@
   }
 }
 
-@media (max-width: 359.98px) {
-.raw-kinds span {
-    font-size: 0.64rem;
-  }
-}
-
 /* Over the list, so that nothing moves when a notice comes or goes. */
 .raw-strip {
   position: absolute;
@@ -275,16 +269,6 @@
   font-size: 0.68rem;
 }
 
-@media (max-width: 359.98px) {
-.raw-row {
-    grid-template-columns: 5.2rem minmax(0, 1fr) 0;
-  }
-
-  .raw-time {
-    display: none;
-  }
-}
-
 .raw-hex {
   font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 }
@@ -373,94 +357,9 @@
   text-align: center;
 }
 
-.raw-detail {
-  position: fixed;
-  right: 0;
-  bottom: 0;
-  left: 0;
-  z-index: 1200;
-  display: flex;
-  flex-direction: column;
-  max-height: 85dvh;
-  padding: 0 var(--safe-right) var(--safe-bottom) var(--safe-left);
-  background: var(--surface);
-  border-radius: 22px 22px 0 0;
-  box-shadow: 0 -8px 30px rgb(var(--shade) / 45%);
-}
-
-.raw-detail header {
-  display: flex;
-  align-items: center;
-  gap: 0.6rem;
-  padding: 0.5rem 0.6rem 0.5rem 1rem;
-  border-bottom: 3px solid var(--kind);
-}
-
-.raw-detail header strong {
-  font-size: 1.2rem;
-}
-
-.raw-close {
-  width: 44px;
-  height: 44px;
-  margin-left: auto;
-  background: var(--raised);
-  border-radius: 12px;
-}
-
-.raw-detail-body {
-  overflow: auto;
-  overscroll-behavior: contain;
-  padding: 0.6rem 1rem 1rem;
-}
-
 .raw-meaning {
   font-size: 1.15rem;
   font-weight: 700;
-}
-
-.raw-detail-body > .raw-hex {
-  display: block;
-  margin-top: 0.6rem;
-  font-size: 1.1rem;
-  overflow-wrap: anywhere;
-}
-
-.raw-legend {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.2rem 0.8rem;
-  margin: 0.2rem 0 0.6rem;
-  padding: 0;
-  font-size: 0.72rem;
-  font-weight: 700;
-  list-style: none;
-}
-
-.raw-detail dl > div {
-  padding: 0.45rem 0;
-  border-top: 1px solid var(--line);
-}
-
-.raw-detail dt {
-  font-weight: 700;
-}
-
-.raw-detail dt small {
-  color: var(--muted);
-  font-weight: 400;
-}
-
-.raw-detail dd {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.2rem 0.7rem;
-  margin: 0;
-}
-
-.raw-detail dd code {
-  color: var(--accent);
-  overflow-wrap: anywhere;
 }
 
 .raw-foot {
@@ -877,3 +776,321 @@
     flex-basis: 46%;
   }
 }
+
+/* The phone: the same list and panel, drawn closer. */
+.raw.phone .raw-head {
+  flex: none;
+}
+
+.raw.phone .raw-rate {
+  flex: 1;
+  flex-direction: row;
+  align-items: baseline;
+  gap: 0.3rem;
+  width: auto;
+  min-width: 0;
+}
+
+.raw.phone .raw-rate strong {
+  font-size: 1.35rem;
+}
+
+.raw.phone .raw-rate span {
+  display: block;
+  overflow: hidden;
+  font-size: 0.7rem;
+  white-space: nowrap;
+}
+
+/* One row, swiped sideways. */
+.raw.phone .raw-kinds {
+  display: flex;
+  flex: none;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.raw.phone .raw-kinds button {
+  flex: none;
+  flex-direction: row;
+  gap: 0.3rem;
+  min-height: 40px;
+  padding: 0 0.7rem;
+  border-radius: 14px;
+}
+
+.raw.phone .raw-kinds span {
+  font-size: 0.75rem;
+}
+
+.raw.phone .raw-kinds small {
+  font-size: 0.75rem;
+}
+
+/* "All" needs no second word. */
+.raw.phone .raw-kinds button:not([class]) small {
+  display: none;
+}
+
+.raw.phone .raw-row {
+  grid-template-areas: "chip text text" "chip who hex";
+  grid-template-columns: 4.6rem auto minmax(0, 1fr);
+  gap: 2px 0.5rem;
+  height: 50px;
+  padding-right: 0.3rem;
+}
+
+.raw.phone .raw-row .raw-text {
+  display: block;
+  padding: 0;
+  font-size: 0.82rem;
+  white-space: nowrap;
+}
+
+.raw.phone .raw-panel {
+  flex: 0 0 min(56%, 27rem);
+  max-height: none;
+  margin: 0 calc(-0.6rem - var(--safe-right)) 0 calc(-0.6rem - var(--safe-left));
+  padding: 0 var(--safe-right) 0 var(--safe-left);
+  border-radius: 0;
+}
+
+.raw.phone .raw-panel header {
+  gap: 0.25rem;
+  padding: 0.3rem 0.6rem;
+  border-bottom: 0;
+}
+
+.raw.phone .raw-line {
+  gap: 0.35rem;
+}
+
+/* Only the phone keeps kind and sender together. */
+.raw-who-shown {
+  display: contents;
+}
+
+.raw.phone .raw-who-shown {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 0.4rem;
+  min-width: 0;
+}
+
+.raw.phone .raw-who-shown strong {
+  min-width: 0;
+}
+
+.raw.phone .raw-step {
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  font-size: 1.3rem;
+}
+
+.raw.phone .raw-pin {
+  width: 6rem;
+}
+
+.raw.phone .raw-show {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: 44px;
+  padding: 0;
+  line-height: 1.15;
+}
+
+.raw-show small {
+  color: var(--muted);
+  font-size: 0.68rem;
+  font-weight: 400;
+}
+
+.raw.phone .raw-meaning {
+  display: -webkit-box;
+  height: 2.5em;
+  font-size: 0.85rem;
+  line-height: 1.25;
+  white-space: normal;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.raw.phone .raw-when {
+  max-width: 6.5rem;
+  font-size: 0.68rem;
+  line-height: 1.25;
+  text-align: right;
+}
+
+.raw-drawing {
+  flex: none;
+  padding: 0 0.6rem;
+  border-bottom: 1px solid var(--line);
+}
+
+/* A part that a message lacks leaves its column empty. */
+.raw.phone .raw-parts {
+  grid-template-columns: 1.1fr 2fr 4fr 2fr;
+  gap: 0.3rem;
+  min-height: 0;
+}
+
+.raw.phone .raw-parts li {
+  padding: 0;
+  text-align: center;
+  border: 0;
+}
+
+.raw.phone .raw-big {
+  padding: 0.2rem 0;
+  overflow: hidden;
+  font-size: 0.8rem;
+  letter-spacing: 0;
+  border-bottom: 3px solid currentcolor;
+  border-radius: 4px 4px 0 0;
+}
+
+.raw.phone .hex-data .raw-big {
+  grid-area: auto;
+}
+
+.raw.phone .raw-name {
+  display: block;
+  min-height: 0;
+  margin: 1px 0 0;
+  overflow: hidden;
+  font-size: 0.65rem;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* Two lines of room, also for a message without content. */
+.raw.phone .raw-bits {
+  display: block;
+  min-height: 3.4em;
+  margin: 0.3rem 0;
+  font-size: 0.82rem;
+  line-height: 1.7;
+}
+
+.raw.phone .raw-panel-body {
+  padding: 0.4rem 0.6rem calc(4.5rem + var(--safe-bottom));
+  scrollbar-gutter: auto;
+}
+
+.raw.phone .raw-groups {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-content: start;
+  gap: 0.4rem 0.75rem;
+  margin: 0;
+}
+
+.raw.phone .raw-panel dl {
+  padding-left: 0.4rem;
+  border-left-width: 3px;
+  columns: auto;
+}
+
+.raw.phone .raw-panel dl.hex-data {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-content: start;
+  column-gap: 0.75rem;
+  padding: 0;
+  border: 0;
+}
+
+.raw.phone .raw-panel dt small {
+  display: none;
+}
+
+@media (max-width: 359.98px) {
+  .raw.phone .raw-rate {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0;
+  }
+
+  .raw.phone .raw-toggle {
+    padding: 0 0.45rem;
+  }
+
+  .raw.phone .raw-meaning {
+    font-size: 0.8rem;
+  }
+
+  .raw.phone .raw-when {
+    max-width: 4.6rem;
+    font-size: 0.62rem;
+  }
+
+  .raw.phone .raw-who-shown {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 1px;
+  }
+
+  .raw.phone .raw-pin {
+    width: 5.6rem;
+  }
+
+  .raw.phone .raw-bits {
+    min-height: 5.1em;
+  }
+}
+
+/* A short screen upright: the panel takes a little more, to leave room to explain. */
+@media (orientation: portrait) and (max-height: 599.98px) {
+  .raw.phone .raw-panel {
+    flex-basis: 60%;
+  }
+
+  .raw.phone .raw-kinds button {
+    min-height: 34px;
+  }
+
+  .raw.phone .raw-drawing .raw-bits {
+    margin: 0.15rem 0;
+    line-height: 1.55;
+    min-height: 3.1em;
+  }
+}
+
+/* Held sideways: the list on the left, the panel on the right. */
+@media (orientation: landscape) and (max-height: 499.98px) {
+  .live .raw.phone {
+    display: grid;
+    grid-template-rows: auto auto minmax(0, 1fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 0.5rem;
+    padding-bottom: 0;
+  }
+
+  .raw.phone > :not(.raw-panel) {
+    grid-column: 1;
+    min-width: 0;
+  }
+
+  .raw.phone .raw-body {
+    margin-bottom: max(0.35rem, var(--safe-bottom));
+  }
+
+  .raw.phone .raw-panel {
+    grid-area: 1 / 2 / -1 / 3;
+    margin: -0.4rem calc(-0.6rem - var(--safe-right)) 0 0;
+    padding-left: 0;
+    border-top: 0;
+    border-left: 3px solid var(--accent);
+  }
+
+  .raw.phone .raw-bits {
+    min-height: 3.4em;
+  }
+}
+

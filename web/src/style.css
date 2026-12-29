@@ -2497,6 +2497,10 @@ button.record {
   padding-bottom: max(var(--inset), var(--safe-bottom));
 }
 
+.live .raw.phone {
+  padding-bottom: 0;
+}
+
 .zone-note {
   margin: 0 0 0.4rem;
   font-size: 0.75rem;

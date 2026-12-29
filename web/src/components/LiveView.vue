@@ -59,7 +59,7 @@ const lazy = (part, load) => defineAsyncComponent({
 const RadarView = lazy('radar', () => import('./RadarView.vue'));
 const RawView = lazy('raw', () => import('./RawView.vue'));
 const ReplaySession = lazy('replay', () => import('./ReplaySession.vue'));
-// The raw list ends above its footer, which is on one row with the View button.
+// Room below the footnote of the raw screen; a phone has its panel down to the edge.
 const RAW_PX = 6;
 
 const NONE = new Map();
@@ -72,8 +72,6 @@ const isPhone = useMediaQuery(PHONE_QUERY);
 // Which views were moved away from where they start.
 const moved = ref({});
 const setMoved = (name, value) => { moved.value = { ...moved.value, [name]: value }; };
-// Too short for the raw list and the sheet together.
-const isShort = useMediaQuery('(max-height: 639.98px)');
 const farthestNm = useFarthest();
 
 const userSort = ref();
@@ -260,7 +258,8 @@ const isTiny = useMediaQuery('(max-height: 399.98px)');
 const tinyReplay = computed(() => isPhone.value && isTiny.value && replaying.value);
 const sheetShown = computed(() => {
   if (!isPhone.value) return false;
-  if (mode.value === 'raw') return !isShort.value;
+  // Raw has its own panel there.
+  if (mode.value === 'raw') return false;
   return !listless.value || Boolean(flights.past || selectedHex.value);
 });
 // Nothing lies along the bottom edge, so the map stays clear of the home indicator itself.
@@ -512,7 +511,7 @@ onBeforeUnmount(() => {
           :curtain="curtain" :pairs="pairs" :online="drawnOnline" :credit="showsOnline" :source="source"
           @select="select" @failed="failed3d" @moved="setMoved('3d', $event)" />
         <RawView v-if="mode === 'raw'" :view="view" :selected="selectedHex" :can-control="admin" :phone="isPhone"
-          :inset="(sheetShown ? sheetHeight : 0) + RAW_PX" @select="select($event, { raise: false })"
+          :inset="isPhone ? 0 : RAW_PX" @select="select($event, { raise: false })"
           @signed-out="emit('signed-out')" />
         <RadarView v-if="mode === 'radar'" ref="radar" :view="mapView" :selected="marked"
           :flight="flights.drawing" :covered="covered"

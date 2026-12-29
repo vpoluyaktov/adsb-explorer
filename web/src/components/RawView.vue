@@ -7,8 +7,8 @@ import {
   addedAbove, matches, neighbours, newCount, revealScroll, shownMessages, visibleRange,
 } from '../raw/buffer.js';
 import {
-  countOf, countShares, isEmergency, kindKey, kindName, KINDS, partName, rateText, senderName,
-  signalBars, splitHex, timeText,
+  countOf, countShares, isEmergency, kindKey, kindName, KINDS, rateText, senderName,
+  signalBars, timeText,
 } from '../raw/format.js';
 import { createThrottle } from '../raw/pacing.js';
 import HexParts from './HexParts.vue';
@@ -18,9 +18,9 @@ import '../styles/raw.css';
 const props = defineProps({
   view: { type: Object, required: true },
   selected: { type: String, default: undefined },
-  // Height at the bottom taken by the sheet and the view switch.
+  // Room left free at the bottom.
   inset: { type: Number, default: 0 },
-  // The phone shows the breakdown as a sheet; elsewhere it is a panel below the list.
+  // The compact layout, with the panel beside the list when held sideways.
   phone: { type: Boolean, default: false },
   // Whether the user has the button that starts the decoder.
   canControl: { type: Boolean, default: false },
@@ -29,7 +29,7 @@ const emit = defineEmits(['select', 'signed-out']);
 
 // Above this width a message fits on one line.
 const WIDE_PX = 760;
-const ROW_PX = { wide: 40, narrow: 68 };
+const ROW_PX = { wide: 40, narrow: 68, phone: 50 };
 // New rows slide in from at most this far above, however many arrived.
 const SLIDE_ROWS = 2;
 const SLIDE_MS = 300;
@@ -58,7 +58,11 @@ const height = ref(0);
 const wide = ref(false);
 let observer;
 
-const rowPx = computed(() => ROW_PX[wide.value ? 'wide' : 'narrow']);
+const shape = computed(() => {
+  if (props.phone) return 'phone';
+  return wide.value ? 'wide' : 'narrow';
+});
+const rowPx = computed(() => ROW_PX[shape.value]);
 const filter = computed(() => ({
   kind: kind.value,
   hex: selectedOnly.value ? props.selected : undefined,
@@ -105,8 +109,8 @@ const quiet = computed(() => {
   return ['Listening…', 'No messages yet.'];
 });
 
-const newest = computed(() => (props.phone
-  ? undefined : buffer.value.messages.find((message) => matches(message, filter.value))));
+const newest = computed(() => buffer.value.messages
+  .find((message) => matches(message, filter.value)));
 const follow = createThrottle((message) => { latest.value = message; });
 // A paused list holds what the panel may show.
 const fitting = () => (paused.value ? shown.value[0] : newest.value);
@@ -118,16 +122,15 @@ watch(filter, () => follow.now(fitting()));
 watch(paused, (value) => { if (value) follow.cancel(); });
 const hidden = () => { if (document.hidden) follow.cancel(); };
 
-const current = computed(() => (props.phone ? undefined : open.value ?? latest.value));
+const current = computed(() => open.value ?? latest.value);
 const around = computed(() => {
-  if (props.phone) return {};
   const { older, newer } = neighbours(buffer.value.messages, current.value, kind.value);
   // While following, newer ones are only waiting for their turn.
   return { older, newer: open.value ? newer : undefined };
 });
 
 // With a message chosen the list stands still, as when scrolled.
-watch(() => paused.value || scrolled.value || Boolean(open.value && !props.phone), setHeld);
+watch(() => paused.value || scrolled.value || Boolean(open.value), setHeld);
 watch(() => props.selected, (hex) => { if (!hex) selectedOnly.value = false; });
 
 // After the rows are patched and before they are painted: start them where they were and
@@ -162,7 +165,7 @@ function refresh() {
 
 function jump() {
   paused.value = false;
-  if (open.value && !props.phone) refresh();
+  if (open.value) refresh();
   toTop();
 }
 
@@ -205,7 +208,6 @@ function close() {
   if (!open.value) return;
   open.value = undefined;
   said.value = '';
-  if (props.phone) return;
   follow.now(fitting());
   if (ran && !paused.value) toTop();
 }
@@ -222,22 +224,20 @@ async function show(message) {
   open.value = message;
   if (message.icao && callsignOrPresent(message.icao)) emit('select', message.icao);
   await nextTick();
-  root.value.querySelector(props.phone ? '.raw-close' : '.raw-show')?.focus({ preventScroll: true });
-  if (!props.phone) reveal(message);
+  root.value.querySelector('.raw-show')?.focus({ preventScroll: true });
+  reveal(message);
 }
 
 const callsignOrPresent = (hex) => props.view.aircraft.some((item) => item.hex === hex);
 
 const strength = (rssi) => ['', 'weak', 'fair', 'good', 'strong'][signalBars(rssi)];
 
-const signalOf = (message) => (Number.isFinite(message?.rssi)
-  ? `${strength(message.rssi)} signal (${message.rssi} dBFS)` : '');
-
-const bitsText = ([from, to]) => (from === to ? `bit ${from}` : `bits ${from}–${to}`);
-
-const legend = computed(() => (open.value
-  ? splitHex(open.value.hex, open.value.df).map(({ part }) => [part, partName(part, open.value.df)])
-  : []));
+// A phone's panel has no room for the figure.
+const signalOf = (message) => {
+  if (!Number.isFinite(message?.rssi)) return '';
+  const word = `${strength(message.rssi)} signal`;
+  return props.phone ? word : `${word} (${message.rssi} dBFS)`;
+};
 
 onMounted(() => {
   observer = new ResizeObserver(() => {
@@ -255,14 +255,14 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div ref="root" class="raw" :class="{ wide }" :style="{ '--inset': `${inset}px` }"
+  <div ref="root" class="raw" :class="shape" :style="{ '--inset': `${inset}px` }"
     @keydown.escape="close">
     <div class="raw-head">
       <p class="raw-rate">
         <strong>{{ rateText(status.perSecond) }}</strong>
-        <span>messages a second</span>
+        <span>{{ phone ? 'a second' : 'messages a second' }}</span>
       </p>
-      <svg class="raw-spark" viewBox="0 0 59 20" preserveAspectRatio="none" aria-hidden="true">
+      <svg v-if="!phone" class="raw-spark" viewBox="0 0 59 20" preserveAspectRatio="none" aria-hidden="true">
         <polyline :points="spark" />
       </svg>
       <button type="button" class="raw-toggle" :aria-pressed="selectedOnly" :disabled="!selected"
@@ -281,7 +281,7 @@ onBeforeUnmount(() => {
       <button v-for="[key, name] in KINDS" :key="key" type="button" :class="`k-${key}`"
         :aria-pressed="kind === key" @click="setKind(key)">
         <span>{{ name }}</span><small>{{ countOf(status.counts, key) }}</small>
-        <svg viewBox="0 0 100 4" preserveAspectRatio="none" aria-hidden="true">
+        <svg v-if="!phone" viewBox="0 0 100 4" preserveAspectRatio="none" aria-hidden="true">
           <rect width="100" height="4" class="track" />
           <rect :width="shares[key] * 100" height="4" />
         </svg>
@@ -294,15 +294,15 @@ onBeforeUnmount(() => {
         <div ref="space" class="raw-space" :style="{ height: `${shown.length * rowPx}px` }"
           @click="tap" @pointercancel="pressed = undefined" @keydown="pressed = undefined">
           <button v-for="{ message, top } in rows" :key="message.n" type="button" class="raw-row"
-            :class="[`k-${kindKey(message.kind)}`, { emergency: isEmergency(message), mine: message.icao && message.icao === selected, opened: !phone && message === open }]"
-            :aria-current="!phone && message === open ? 'true' : undefined"
+            :class="[`k-${kindKey(message.kind)}`, { emergency: isEmergency(message), mine: message.icao && message.icao === selected, opened: message === open }]"
+            :aria-current="message === open ? 'true' : undefined"
             :style="{ transform: `translateY(${top}px)` }" :data-n="message.n"
             @pointerdown="pressed = message">
-            <span class="raw-time">{{ timeText(message.t) }}</span>
+            <span v-if="!phone" class="raw-time">{{ timeText(message.t) }}</span>
             <span class="raw-chip">{{ kindName(message.kind) }}</span>
             <span class="raw-who">{{ senderName(message, callsigns) }}</span>
             <span class="raw-text" :title="message.text">{{ message.text }}</span>
-            <span class="raw-signal" :class="`bars-${signalBars(message.rssi)}`"
+            <span v-if="!phone" class="raw-signal" :class="`bars-${signalBars(message.rssi)}`"
               :title="`Signal ${message.rssi} dBFS`"><i></i><i></i><i></i><i></i></span>
             <HexParts :hex="message.hex" :df="message.df" />
           </button>
@@ -317,37 +317,13 @@ onBeforeUnmount(() => {
         {{ status.dropped }} messages skipped to keep up.
       </p>
       <!-- With a message chosen the panel counts instead: this would cover its line. -->
-      <button v-if="(arrived || scrolled) && (phone || !open)" type="button" class="raw-jump" @click="jump">
+      <button v-if="(arrived || scrolled) && !open" type="button" class="raw-jump" @click="jump">
         ↑ {{ arrived ? `${arrived} new, jump to top` : 'Jump to top' }}
       </button>
     </div>
-    <RawPanel v-if="!phone" :message="current" :sender="current ? senderName(current, callsigns) : ''"
+    <RawPanel :phone="phone" :message="current" :sender="current ? senderName(current, callsigns) : ''"
       :signal="signalOf(current)" :pinned="Boolean(open)" :older="Boolean(around.older)"
       :newer="Boolean(around.newer)" :said="said" :arrived="open ? arrived : 0" @step="step" @latest="showLatest" />
-    <p class="raw-foot">Messages the decoder accepted, not everything received. Nothing is stored.</p>
-
-    <div v-if="open && phone" class="raw-detail" role="dialog" aria-label="Message breakdown">
-      <header :class="[`k-${kindKey(open.kind)}`, { emergency: isEmergency(open) }]">
-        <span class="raw-chip">{{ kindName(open.kind) }}</span>
-        <strong>{{ senderName(open, callsigns) }}</strong>
-        <button type="button" class="raw-close" aria-label="Close breakdown" @click="close">✕</button>
-      </header>
-      <div class="raw-detail-body">
-        <p class="raw-meaning">{{ open.text }}</p>
-        <p class="muted">
-          {{ timeText(open.t) }}<template v-if="signalOf(open)">, {{ signalOf(open) }}</template>
-        </p>
-        <HexParts :hex="open.hex" :df="open.df" />
-        <ul class="raw-legend">
-          <li v-for="[part, name] in legend" :key="part" :class="`hex-${part}`">{{ name }}</li>
-        </ul>
-        <dl>
-          <div v-for="field in open.fields" :key="field.bits[0]">
-            <dt>{{ field.name }} <small>{{ bitsText(field.bits) }}</small></dt>
-            <dd><code>{{ field.value }}</code><span v-if="field.text">{{ field.text }}</span></dd>
-          </div>
-        </dl>
-      </div>
-    </div>
+    <p v-if="!phone" class="raw-foot">Messages the decoder accepted, not everything received. Nothing is stored.</p>
   </div>
 </template>

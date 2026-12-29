@@ -8,6 +8,7 @@ import {
 const props = defineProps({
   // None while nothing has arrived.
   message: { type: Object, default: undefined },
+  phone: { type: Boolean, default: false },
   sender: { type: String, default: '' },
   signal: { type: String, default: '' },
   // Whether the user chose this message; else it follows the latest one.
@@ -27,6 +28,21 @@ const groups = computed(() => (props.message
 const content = computed(() => (props.message
   ? contentBits(props.message.hex, props.message.df, props.message.fields)
   : { segments: [], colors: new Map() }));
+// A phone's four columns have room for one short word each.
+const SHORT = {
+  format: 'Type', address: 'Address', data: 'Content', checksum: 'Check',
+};
+const nameOf = (part) => {
+  const name = partName(part, props.message.df);
+  if (!props.phone) return name;
+  return part === 'checksum' && name.includes('address') ? 'Check + address' : SHORT[part];
+};
+// On a phone the content's fields come first: they are what is looked up.
+const explained = computed(() => {
+  const found = groups.value.filter((group) => group.fields.length);
+  return props.phone
+    ? found.sort((a, b) => Number(b.part === 'data') - Number(a.part === 'data')) : found;
+});
 const rangeText = ([from, to]) => (from === to ? `bit ${from}` : `bits ${from}–${to}`);
 const fieldBits = ([from, to]) => bitsOf(props.message.hex).slice(from - 1, to);
 const colorClass = (color) => (color === undefined ? 'plain' : `f${color}`);
@@ -46,20 +62,25 @@ function arrow(event, way) {
     <template v-else>
       <header :class="[`k-${kindKey(message.kind)}`, { emergency: isEmergency(message) }]">
         <div class="raw-line">
-          <span class="raw-chip">{{ kindName(message.kind) }}</span>
-          <strong>{{ sender }}</strong>
+          <span class="raw-who-shown">
+            <span class="raw-chip">{{ kindName(message.kind) }}</span>
+            <strong>{{ sender }}</strong>
+          </span>
           <!-- Not disabled: the focus stays on a button that reaches the end. -->
           <button type="button" class="raw-step" title="Older message of this aircraft"
+            :aria-label="phone ? 'Older message of this aircraft' : undefined"
             :aria-disabled="!older" @click="emit('step', 'older')">
-            ‹ Previous
+            {{ phone ? '‹' : '‹ Previous' }}
           </button>
           <button type="button" class="raw-step" title="Newer message of this aircraft"
+            :aria-label="phone ? 'Newer message of this aircraft' : undefined"
             :aria-disabled="!newer" @click="emit('step', 'newer')">
-            Next ›
+            {{ phone ? '›' : 'Next ›' }}
           </button>
           <span class="raw-pin">
             <button v-if="pinned" type="button" class="raw-show" @click="emit('latest')">
-              Show latest<template v-if="arrived"> ({{ arrived > 999 ? '999+' : arrived }} new)</template>
+              Show latest<small v-if="arrived && phone">{{ arrived > 999 ? '999+' : arrived }} new</small>
+              <template v-else-if="arrived"> ({{ arrived > 999 ? '999+' : arrived }} new)</template>
             </button>
             <span v-else class="raw-latest">Latest</span>
           </span>
@@ -69,9 +90,22 @@ function arrow(event, way) {
           <p class="raw-when">{{ timeText(message.t) }}<template v-if="signal">, {{ signal }}</template></p>
         </div>
       </header>
+      <!-- On a phone the parts and bits stay put, and only what explains them scrolls. -->
+      <div v-if="phone" class="raw-drawing">
+        <ul class="raw-parts">
+          <li v-for="group in groups" :key="group.part" :class="`hex-${group.part}`">
+            <code class="raw-big">{{ group.text }}</code>
+            <span class="raw-name">{{ nameOf(group.part) }}</span>
+          </li>
+        </ul>
+        <code class="raw-bits">
+          <span v-for="segment in content.segments" :key="segment.from" class="raw-bit"
+            :class="colorClass(segment.color)">{{ segment.bits }}</span>
+        </code>
+      </div>
       <div class="raw-panel-body" tabindex="0" aria-label="Parts and fields">
         <!-- Every part has its own column, so that none moves when another is missing. -->
-        <ul class="raw-parts">
+        <ul v-if="!phone" class="raw-parts">
           <li v-for="group in groups" :key="group.part" :class="`hex-${group.part}`">
             <p class="raw-name">
               <span>{{ partName(group.part, message.df) }}</span>
@@ -85,7 +119,7 @@ function arrow(event, way) {
           </li>
         </ul>
         <div class="raw-groups">
-          <dl v-for="group in groups.filter((item) => item.fields.length)" :key="group.part"
+          <dl v-for="group in explained" :key="group.part"
             :class="`hex-${group.part}`" :aria-label="partName(group.part, message.df)">
             <div v-for="field in group.fields" :key="field.bits[0]">
               <dt>{{ field.name }} <small>{{ rangeText(field.bits) }}</small></dt>
