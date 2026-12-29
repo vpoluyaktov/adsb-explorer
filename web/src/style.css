@@ -12,6 +12,8 @@
   --accent: var(--blue);
   --ring: var(--blue);
   --replay: #a3400a;
+  /* What is switched on or ticked. */
+  --on: #2563eb;
   --danger: #c20f26;
   --gradient: linear-gradient(115deg, var(--graphite) 0%, #334155 55%, #2563eb 100%);
   /* A surface lying on the gradient; white text on it stays readable over the blue end. */
@@ -83,6 +85,10 @@ input {
 
 input {
   font-size: 16px;
+}
+
+input[type="checkbox"] {
+  accent-color: var(--on);
 }
 
 button {
@@ -1420,6 +1426,11 @@ button.record {
   color: #777;
 }
 
+/* The lighter blue, to be read as text on the black surroundings. */
+.radar-layers button[aria-checked="true"] span:last-child {
+  color: var(--sky);
+}
+
 .radar-bounds {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -2406,7 +2417,7 @@ button.record {
 }
 
 .switch:checked {
-  background: var(--gradient);
+  background: var(--on);
 }
 
 .switch:checked::after {
