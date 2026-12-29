@@ -37,6 +37,11 @@ const click = (selector) => `document.querySelector('${selector}').click()`;
 const flightsTab = `[...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Flights').click()`;
 const select = click(`[data-hex="${demo.SELECTED}"]`);
 
+// Starts a replay of the last hour. It plays on while the picture waits, so trails build up.
+const replay = [click('.pill-button'), click('.replay-chooser [type=submit]')];
+// The sample flight if it is flying at that moment of the replay, else the first listed.
+const selectReplayed = `(document.querySelector('[data-hex="${demo.SELECTED}"]') ?? document.querySelector('[data-hex]')).click()`;
+
 const SCENES = {
   'phone-3d': [PHONE, { ...in3d, 'view.3d': view3d({ zoom: 9.7, lat: 37.69 }) }],
   'phone-2d': [PHONE, { mode: '2d', online: 'on', 'view.2d': view2d(10) }],
@@ -49,6 +54,8 @@ const SCENES = {
   'desktop-2d': [DESKTOP, { mode: '2d', online: 'on', 'view.2d': view2d(10.4) }, [select]],
   'desktop-radar': [DESKTOP, radar],
   'desktop-raw': [DESKTOP, { mode: 'raw' }, [select]],
+  'phone-replay': [PHONE, { ...in3d, 'view.3d': view3d({ zoom: 9.7, lat: 37.69 }) }, replay],
+  'desktop-replay': [DESKTOP, { mode: '2d', 'view.2d': view2d(10.4) }, [...replay, selectReplayed]],
 };
 
 // The server of the built app, with invented answers. It has the real one's security policy.

@@ -37,7 +37,7 @@ What these services see is in [privacy.md](privacy.md#online-aircraft).
 |---|---|---|
 | `ONLINE` / `online` | `true` | `false` removes the switch, and nothing is sent to adsb.lol or OpenSky |
 | `ONLINE_API_KEY` / `online_api_key` | empty | Your adsb.lol key |
-| `OPENSKY_CLIENT_ID`, `OPENSKY_CLIENT_SECRET` / `opensky_client_id`, `opensky_client_secret` | empty | Both set: OpenSky instead of adsb.lol |
+| `OPENSKY_CLIENT_ID`, `OPENSKY_CLIENT_SECRET` / `opensky_client_id`, `opensky_client_secret` | empty | Both set: OpenSky instead of adsb.lol. [Needs OpenSky's permission](privacy.md#opensky-terms) |
 | `ONLINE_DAILY_LIMIT` / `online_daily_limit` | 500, with a key 1000, with OpenSky 4000 | Requests a day (OpenSky: credits) |
 | `ONLINE_RADIUS_NM` / `online_radius_nm` | 100 | 10 to 200 nautical miles |
 

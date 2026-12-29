@@ -31,7 +31,7 @@ To turn off adsbdb lookups, set `LOOKUPS=false`; for the pressure, `WEATHER_ENAB
 - **Street map:** © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors.
 - **Radar maps:** Federal Aviation Administration, Aeronautical Information Services. Not for navigation.
 - **Air pressure:** [Aviation Weather Center](https://aviationweather.gov).
-- **Online aircraft:** [adsb.lol](https://www.adsb.lol), under the [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/), or the [OpenSky Network](https://opensky-network.org), see [below](#opensky-instead-of-adsblol).
+- **Online aircraft:** [adsb.lol](https://www.adsb.lol), under the [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/), or the [OpenSky Network](https://opensky-network.org), only with their permission, see [below](#opensky-instead-of-adsblol).
 - **Decoder:** the Docker image contains Debian's `dump1090-mutability` package.
 
 ## Without internet
@@ -40,7 +40,7 @@ Live aircraft, trails, range rings, the list and history keep working. The map b
 
 ## Online aircraft
 
-The **Online aircraft** switch adds aircraft that your antenna does not hear, from [adsb.lol](https://www.adsb.lol) (data under [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/)), or from the [OpenSky Network](#opensky-instead-of-adsblol) if you set it up. It is off until a viewer turns it on, and needs your [location](configuration.md#receiver-location). Online aircraft are never stored, and never count in your statistics, history or warnings.
+The **Online aircraft** switch adds aircraft that your antenna does not hear, from [adsb.lol](https://www.adsb.lol) (data under [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/)), or from the [OpenSky Network](#opensky-instead-of-adsblol) if you set it up (read its [terms](#opensky-terms) first). It is off until a viewer turns it on, and needs your [location](configuration.md#receiver-location). Online aircraft are never stored, and never count in your statistics, history or warnings.
 
 **What adsb.lol sees:** the request comes from your server, so it sees your public IP address. It gets a point rounded to half a degree, a radius large enough to cover your circle, a generic User-Agent (`flight-map/1.0`) and your key if you set one. Your exact location is never sent; the server itself drops the aircraft outside your radius.
 
@@ -50,9 +50,20 @@ The **Online aircraft** switch adds aircraft that your antenna does not hear, fr
 
 ### OpenSky instead of adsb.lol
 
+adsb.lol is the default. **Read [OpenSky's terms](#opensky-terms) and get permission before you set OpenSky up.**
+
 With OpenSky credentials the aircraft come from the [OpenSky Network](https://opensky-network.org) instead; without them nothing changes. To get them, sign in at opensky-network.org, open your account page and create an API client. Set its id and secret as `OPENSKY_CLIENT_ID` and `OPENSKY_CLIENT_SECRET` (in `config.json`: `opensky_client_id`, `opensky_client_secret`) and restart. Both or neither: with only one the app does not start. Keep the secret private. There is no switching back by itself when OpenSky fails.
 
 - **What OpenSky sees:** your server's public IP address, your client credentials (so it knows the account), a generic User-Agent and a box in degrees that covers your circle. The box depends only on the half-degree square you are in, never on your exact location.
 - **Quota:** 4000 credits a day. A request costs 1 to 4 credits depending on the size of the box; 100 nm at mid latitudes costs 1. OpenSky does not say when its day starts, so the page shows what is left as requests without a reset time; if the app counts the credits as used up, it asks again after 00:00 UTC, or when OpenSky says. The count is kept in `online-opensky.json`.
 - **Limits of the data:** no registration or aircraft type. Near the poles or the 180 degree meridian the layer is off.
-- **Terms:** OpenSky is for research and non-commercial use. A publication, web pages included, should cite: Matthias Schäfer, Martin Strohmeier, Vincent Lenders, Ivan Martinovic and Matthias Wilhelm, "Bringing Up OpenSky: A Large-scale ADS-B Sensor Network for Research", IPSN 2014, pp. 83-94.
+
+#### OpenSky terms
+
+OpenSky's [General Terms of Use](https://opensky-network.org/about/terms-of-use) are strict:
+
+- The service is meant for research and education.
+- Using it in a live product, service or automated system needs a written license from OpenSky. This app with OpenSky turned on is an automated system that shows live data.
+- Passing the data on is not allowed.
+
+Read the current terms yourself and get OpenSky's permission first. This is a summary, not legal advice. A publication that uses the data, web pages included, should cite: Matthias Schäfer, Martin Strohmeier, Vincent Lenders, Ivan Martinovic and Matthias Wilhelm, "Bringing Up OpenSky: A Large-scale ADS-B Sensor Network for Research", IPSN 2014, pp. 83-94.

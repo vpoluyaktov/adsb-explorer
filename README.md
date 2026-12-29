@@ -15,15 +15,16 @@ A live map of the aircraft your own antenna receives, in your browser: 2D, 3D, a
 - **Radar screen** in the style of US approach control, with FAA airspace maps (USA)
 - **Raw screen** that explains every 1090 MHz message in plain words
 - **History:** every received flight with its track, searchable, plus daily statistics and your farthest contact
+- **Replay:** play stored flights again on 2D, 3D and Radar, at up to 300 times the speed
 - **Details:** registration, type, owner and route, looked up online if you allow it
 - **Warnings** for emergency squawks and for aircraft close to each other
 - **Online aircraft,** if you want: also show those your antenna does not hear, clearly marked
 - **Made for phone and computer,** with light and dark mode, and separate users with their own passwords
 - **Private:** the server never sends your exact location to an outside service. See [what other services see](docs/privacy.md)
 
-| 2D | Radar | Raw |
-|---|---|---|
-| ![2D map with aircraft list](docs/images/desktop-2d.webp) | ![Radar screen with airspace maps](docs/images/desktop-radar.webp) | ![Raw messages with their meaning](docs/images/desktop-raw.webp) |
+| 2D | Radar | Raw | Replay |
+|---|---|---|---|
+| ![2D map with aircraft list](docs/images/desktop-2d.webp) | ![Radar screen with airspace maps](docs/images/desktop-radar.webp) | ![Raw messages with their meaning](docs/images/desktop-raw.webp) | ![Replay of stored flights on the 2D map, with the replay bar](docs/images/desktop-replay.webp) |
 
 On a phone:
 
@@ -31,9 +32,9 @@ On a phone:
 |---|---|---|---|
 | ![3D view on a phone](docs/images/phone-3d.webp) | ![3D view on a phone in dark mode](docs/images/phone-3d-dark.webp) | ![2D map on a phone](docs/images/phone-2d.webp) | ![Radar screen on a phone](docs/images/phone-radar.webp) |
 
-| Details | Settings | Past flight |
-|---|---|---|
-| ![Details of one aircraft](docs/images/phone-details.webp) | ![Settings of the 3D view](docs/images/phone-settings.webp) | ![A past flight from the history with its track](docs/images/phone-history.webp) |
+| Details | Settings | Past flight | Replay |
+|---|---|---|---|
+| ![Details of one aircraft](docs/images/phone-details.webp) | ![Settings of the 3D view](docs/images/phone-settings.webp) | ![A past flight from the history with its track](docs/images/phone-history.webp) | ![Replay of stored flights in the 3D view](docs/images/phone-replay.webp) |
 
 ## Installation
 
@@ -262,9 +263,9 @@ The full list is in [configuration.md](docs/configuration.md).
 - Aircraft and routes: [adsbdb](https://www.adsbdb.com), with aircraft data from PlaneBase and routes by David Taylor and Jim Mason
 - Radar maps: Federal Aviation Administration, Aeronautical Information Services
 - Air pressure: [Aviation Weather Center](https://aviationweather.gov)
-- Online aircraft: [adsb.lol](https://www.adsb.lol) ([ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/)) or the [OpenSky Network](https://opensky-network.org)
+- Online aircraft: [adsb.lol](https://www.adsb.lol) ([ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/)) or, only with their permission, the [OpenSky Network](https://opensky-network.org)
 
-The terms for each source, and the paper to cite for OpenSky, are in [Data sources and terms](docs/privacy.md#data-sources-and-terms).
+The terms for each source, OpenSky's restrictions and the paper to cite for it are in [Data sources and terms](docs/privacy.md#data-sources-and-terms).
 
 ## License
 
