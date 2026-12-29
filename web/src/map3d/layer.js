@@ -168,12 +168,12 @@ export function createAircraftLayer({
   const foldLook = (options) => byFoot(lineMaterial({ depthWrite: false, ...options }),
     'instanceStart.xy');
   // A plane's foot mark lies on the ground, so each of its points is its own foot.
-  shared.markMaterial = wallLook({ color: '#1c1a33', opacity: 0.45 });
+  shared.markMaterial = wallLook({ color: '#1f2937', opacity: 0.45 });
   const lines = {
     trail: once(fadedLine(lineMaterial({ vertexColors: true, opacity: 0.8 }))),
     edge: once(fadedLine(lineMaterial({ color: '#ffffff', opacity: 0.55 }))),
     // A stem is one segment up from its foot, placed by the object's position.
-    stem: foldLook({ color: '#6b6890', opacity: 0.75, depthWrite: true }),
+    stem: foldLook({ color: '#6b7280', opacity: 0.75, depthWrite: true }),
     onlineTrail: once(fadedLine(lineMaterial({ vertexColors: true, opacity: 0.75 }))),
     onlineFold: fadedLine(foldLook({ vertexColors: true })),
     // Drawn before the bodies and without depth: they cover it, leaving a rim around them.

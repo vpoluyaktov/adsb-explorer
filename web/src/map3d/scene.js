@@ -49,8 +49,13 @@ function streetLayer(dark) {
 // The sky above the horizon; its horizon color also hazes the far edge of the ground.
 const SKY = {
   light: { top: '#78b9f3', horizon: '#dcecfa' },
-  dark: { top: '#0a1238', horizon: '#2e3d70' },
+  dark: { top: '#0b1224', horizon: '#2b3a55' },
 };
+
+// MapLibre takes no CSS variables, so they are read from the style sheet.
+function themeColor(name) {
+  return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+}
 
 // Starts without the street map, so that nothing is requested when it is switched off.
 function style(dark) {
@@ -67,7 +72,7 @@ function style(dark) {
         id: 'rings',
         type: 'line',
         source: 'rings',
-        paint: { 'line-color': '#8b5cf6', 'line-width': 1.5, 'line-dasharray': [3, 3] },
+        paint: { 'line-color': themeColor('--ring'), 'line-width': 1.5, 'line-dasharray': [3, 3] },
       },
     ],
   };

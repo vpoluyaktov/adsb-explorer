@@ -351,6 +351,15 @@ A second map mode next to the Leaflet 2D map, which stays the default and unchan
 - "Reset view" also in 2D: fits the all-time farthest radius like the initial view and resumes auto zoom. In 3D unchanged.
 - A "Map" toggle, in 2D and 3D, shows or hides the street map; default shown, remembered on the device, shared by both modes. Hidden means a plain green background (dark green in dark mode) with a subtle square grid anchored to the ground, drawn locally, and **no requests to OpenStreetMap**; its attribution is then hidden. Rings, trails, aircraft and the location marker are unaffected.
 
+## Interface colors (owner's choice, 2026-12-29)
+
+"Graphite to blue", chosen by the owner from eight mockups, replaces blue, purple, red.
+
+- One gradient for the top bar, chosen buttons, record card and app icon: `linear-gradient(115deg, #1f2937 0%, #334155 55%, #2563eb 100%)`. Accent `#2156d1` in light mode, a lighter blue in dark mode. Backgrounds and lines are neutral cool grays (light `#f4f5f7`, raised `#eaecf0`); dark mode is graphite, not purple.
+- Replay is burnt orange, `#a3400a` with white text, for its label, bar edge, slider and Back to live. It must stay clearly apart from the emergency red.
+- Red means emergency or danger only. Range rings on 2D and 3D and the receiver's mark use the new blue; the mark is no longer red. Aircraft colors, the Radar scope and the black Radar surroundings do not change; buttons with the gradient follow the new one there too.
+- White text on the gradient and on the surfaces lying on it has a contrast of at least 4.5:1. Colors are defined once as variables, not repeated in components.
+
 ## Aircraft colors (owner request, 2026-12-23)
 
 - Color identifies the aircraft, not its altitude. One color per aircraft for icon, 3D model, whole trail, list and details; the altitude legend is removed. Altitude stays visible as a number and as height in 3D.

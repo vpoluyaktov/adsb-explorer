@@ -618,7 +618,7 @@ function renderRings() {
   for (const radius of RING_RADII_NM) {
     const meters = radius * 1852;
     L.circle(center, {
-      radius: meters, fill: false, weight: 1.5, color: '#8b5cf6', opacity: 0.7,
+      radius: meters, fill: false, weight: 1.5, opacity: 0.85, className: 'range-ring',
       dashArray: '4 6', interactive: false,
     }).addTo(rings);
     const text = document.createElement('span');
@@ -632,7 +632,8 @@ function renderRings() {
     ringLabels.push({ marker, meters });
   }
   L.circleMarker(center, {
-    radius: 7, color: '#ffffff', weight: 3, fillColor: '#d6336c', fillOpacity: 1, interactive: false,
+    radius: 7, color: '#ffffff', weight: 3, fillOpacity: 1, className: 'receiver-mark',
+    interactive: false,
   }).addTo(rings);
   showRingLabels();
 }

@@ -1,14 +1,22 @@
 :root {
   color-scheme: light dark;
-  --bg: #f3f1ff;
+  --bg: #f4f5f7;
   --surface: #ffffff;
-  --raised: #f4f2fd;
-  --text: #1c1a33;
-  --muted: #625f7e;
-  --line: #e2def5;
-  --accent: #6236e0;
+  --raised: #eaecf0;
+  --text: #1b1f27;
+  --muted: #565d6b;
+  --line: #dadee5;
+  --blue: #2156d1;
+  --sky: #6b9bff;
+  --graphite: #1f2937;
+  --accent: var(--blue);
+  --ring: var(--blue);
+  --replay: #a3400a;
   --danger: #c20f26;
-  --gradient: linear-gradient(115deg, #3b2fb5 0%, #7b2fd6 55%, #c72f70 100%);
+  --gradient: linear-gradient(115deg, var(--graphite) 0%, #334155 55%, #2563eb 100%);
+  /* A surface lying on the gradient; white text on it stays readable over the blue end. */
+  --on-gradient: rgb(255 255 255 / 7.5%);
+  --shade: 15 23 42;
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-right: env(safe-area-inset-right, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
@@ -17,13 +25,14 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #100e22;
-    --surface: #1a1733;
-    --raised: #252145;
-    --text: #efedff;
-    --muted: #aaa6cc;
-    --line: #332e5c;
-    --accent: #a78bfa;
+    --bg: #111317;
+    --surface: #1a1d23;
+    --raised: #252a32;
+    --text: #eceef2;
+    --muted: #a3abb9;
+    --line: #363d49;
+    --accent: var(--sky);
+    --ring: var(--sky);
     --danger: #ff6b7d;
   }
 }
@@ -144,7 +153,7 @@ button {
   text-align: center;
   background: var(--surface);
   border-radius: 24px;
-  box-shadow: 0 24px 60px rgb(10 5 50 / 40%);
+  box-shadow: 0 24px 60px rgb(var(--shade) / 40%);
 }
 
 .login img {
@@ -230,7 +239,7 @@ button {
   padding: 0 0.4rem;
   font-size: 0.75rem;
   white-space: nowrap;
-  background: rgb(255 255 255 / 12%);
+  background: var(--on-gradient);
 }
 
 .count-number {
@@ -274,11 +283,20 @@ button {
   font-size: 0.75rem;
   font-weight: 700;
   line-height: 1.15;
-  background: rgb(255 255 255 / 18%);
+  background: var(--on-gradient);
+}
+
+/* Leaflet draws these as SVG, so the style sheet can give them their color. */
+.leaflet-container path.range-ring {
+  stroke: var(--ring);
+}
+
+.leaflet-container path.receiver-mark {
+  fill: var(--ring);
 }
 
 .bar-button.start {
-  color: #3b2fb5;
+  color: var(--blue);
   background: #fff;
 }
 
@@ -525,7 +543,7 @@ tbody tr.emergency[aria-selected="true"] {
   padding: 0 var(--safe-right) 0 var(--safe-left);
   background: var(--surface);
   border-radius: 22px 22px 0 0;
-  box-shadow: 0 -8px 30px rgb(20 10 70 / 30%);
+  box-shadow: 0 -8px 30px rgb(var(--shade) / 30%);
   transition: height 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
@@ -791,7 +809,7 @@ tbody tr.emergency[aria-selected="true"] {
 }
 
 .confirm::backdrop {
-  background: rgb(10 5 40 / 60%);
+  background: rgb(var(--shade) / 60%);
 }
 
 .confirm button {
@@ -852,7 +870,7 @@ tbody tr.emergency[aria-selected="true"] {
 }
 
 .account-menu::backdrop {
-  background: rgb(10 5 40 / 45%);
+  background: rgb(var(--shade) / 45%);
 }
 
 .account-card {
@@ -866,7 +884,7 @@ tbody tr.emergency[aria-selected="true"] {
   overflow: auto;
   background: var(--surface);
   border-radius: 18px;
-  box-shadow: 0 12px 40px rgb(10 5 50 / 45%);
+  box-shadow: 0 12px 40px rgb(var(--shade) / 45%);
 }
 
 .account-card button {
@@ -903,7 +921,7 @@ tbody tr.emergency[aria-selected="true"] {
 }
 
 .screen::backdrop {
-  background: rgb(10 5 40 / 60%);
+  background: rgb(var(--shade) / 60%);
 }
 
 @media (max-width: 699.98px), (max-height: 499.98px) and (pointer: coarse) {
@@ -991,7 +1009,7 @@ tbody tr.emergency[aria-selected="true"] {
   text-align: center;
   background: var(--surface);
   border-radius: 24px;
-  box-shadow: 0 24px 60px rgb(10 5 50 / 40%);
+  box-shadow: 0 24px 60px rgb(var(--shade) / 40%);
 }
 
 .login-card h1 {
@@ -1059,7 +1077,7 @@ tbody tr.emergency[aria-selected="true"] {
 }
 
 .history::backdrop {
-  background: rgb(10 5 40 / 60%);
+  background: rgb(var(--shade) / 60%);
 }
 
 .history h3 {
@@ -1167,7 +1185,7 @@ tbody tr.emergency[aria-selected="true"] {
 }
 
 .chart button[aria-pressed="true"] span {
-  background: #e0457b;
+  background: var(--text);
 }
 
 .axis {
@@ -1559,8 +1577,8 @@ button.record {
   gap: 0.5rem;
   padding: 0.35rem calc(0.6rem + var(--safe-right)) 0.35rem calc(0.8rem + var(--safe-left));
   color: #fff;
-  background: #1c1a33;
-  border-bottom: 4px solid #8b5cf6;
+  background: var(--graphite);
+  border-bottom: 4px solid var(--sky);
 }
 
 .past-bar p {
@@ -1583,7 +1601,7 @@ button.record {
 }
 
 .past-bar .back {
-  color: #3b2fb5;
+  color: var(--blue);
   background: #fff;
 }
 
@@ -1769,7 +1787,7 @@ button.record {
 .receiver3d {
   width: 16px;
   height: 16px;
-  background: #d6336c;
+  background: var(--ring);
   border: 3px solid #fff;
   border-radius: 50%;
 }
@@ -1875,7 +1893,7 @@ button.record {
   height: var(--plane);
   overflow: visible;
   fill: var(--c);
-  stroke: #14102b;
+  stroke: #0f172a;
   stroke-width: 1.4;
   stroke-linejoin: round;
   /* Half of the edge shows, so that it stays thin and the shape keeps its size. */
@@ -1926,7 +1944,7 @@ button.record {
   font-size: 11px;
   font-weight: 700;
   text-align: center;
-  color: #5b2fc0;
+  color: var(--ring);
   text-shadow: 0 0 3px #fff, 0 0 3px #fff, 0 0 3px #fff;
 }
 
@@ -1936,7 +1954,7 @@ button.record {
   }
 
   .ring-label {
-    color: #d8ccff;
+    color: #cfdcff;
     text-shadow: 0 0 3px #000, 0 0 3px #000;
   }
 
@@ -2198,7 +2216,7 @@ button.record {
   font-weight: 800;
   background: color-mix(in srgb, var(--surface) 92%, transparent);
   border-radius: 23px;
-  box-shadow: 0 2px 10px rgb(20 10 70 / 30%);
+  box-shadow: 0 2px 10px rgb(var(--shade) / 30%);
 }
 
 .phone-buttons .settings-button {
@@ -2250,7 +2268,7 @@ button.record {
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: 18px;
-  box-shadow: 0 6px 24px rgb(20 10 70 / 35%);
+  box-shadow: 0 6px 24px rgb(var(--shade) / 35%);
 }
 
 .view-menu {
@@ -2573,7 +2591,7 @@ tr.list-heading th {
 .pill.replaying {
   color: #fff;
   text-transform: uppercase;
-  background: #c5169a;
+  background: var(--replay);
 }
 
 .replay-off {
@@ -2647,5 +2665,13 @@ tr.list-heading th {
 
   .count.with-online ~ .actions .bar-button:not(.account) {
     width: 3.75rem;
+  }
+}
+
+/* "Reconnecting…" leaves no room for the second count on the narrowest phones, and the
+   account button would reach the edge. */
+@media (max-width: 359.98px) {
+  .pill:not(.good) ~ .count .count-online {
+    display: none;
   }
 }
