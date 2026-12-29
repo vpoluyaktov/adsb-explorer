@@ -62,3 +62,24 @@ export function visibleRange(count, rowHeight, scrollTop, height, spare = 4) {
   const last = Math.min(count, Math.ceil((scrollTop + height) / rowHeight) + spare);
   return { first, last: Math.max(first, last) };
 }
+
+// A restarted server counts from the start again, so that the time comes first.
+const isNewer = (a, b) => a.t > b.t || (a.t === b.t && a.n > b.n);
+
+// The next older and next newer of the kept messages of current's sender, within kind.
+// current itself may have been dropped from the buffer meanwhile. messages is newest first.
+export function neighbours(messages, current, kind) {
+  if (!current?.icao) return {};
+  const filter = { kind, hex: current.icao };
+  return {
+    older: messages.find((m) => matches(m, filter) && isNewer(current, m)),
+    newer: messages.findLast((m) => matches(m, filter) && isNewer(m, current)),
+  };
+}
+
+// Where to scroll a list so that a row shows.
+export function revealScroll(index, rowHeight, scrollTop, height) {
+  const top = index * rowHeight;
+  if (top < scrollTop) return top;
+  return top + rowHeight > scrollTop + height ? top + rowHeight - height : scrollTop;
+}

@@ -36,6 +36,9 @@ const in3d = {
 const click = (selector) => `document.querySelector('${selector}').click()`;
 const flightsTab = `[...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Flights').click()`;
 const select = click(`[data-hex="${demo.SELECTED}"]`);
+// The selected aircraft's speed report, which the demo decodes field by field.
+const speedOnly = click('.raw-kinds .k-velocity');
+const openRaw = click('.raw-row.mine');
 
 // Starts a replay of the last hour. It plays on while the picture waits, so trails build up.
 const replay = [click('.pill-button'), click('.replay-chooser [type=submit]')];
@@ -53,7 +56,7 @@ const SCENES = {
   'desktop-3d': [DESKTOP, { ...in3d, 'view.3d': view3d({ zoom: 10.4, bearing: -20 }) }, [select]],
   'desktop-2d': [DESKTOP, { mode: '2d', online: 'on', 'view.2d': view2d(10.4) }, [select]],
   'desktop-radar': [DESKTOP, radar],
-  'desktop-raw': [DESKTOP, { mode: 'raw' }, [select]],
+  'desktop-raw': [DESKTOP, { mode: 'raw' }, [select, speedOnly, openRaw]],
   'phone-replay': [PHONE, { ...in3d, 'view.3d': view3d({ zoom: 9.7, lat: 37.69 }) }, replay],
   'desktop-replay': [DESKTOP, { mode: '2d', 'view.2d': view2d(10.4) }, [...replay, selectReplayed]],
 };

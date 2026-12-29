@@ -511,7 +511,7 @@ onBeforeUnmount(() => {
           :inset="inset" :exaggeration="exaggeration" :tiles="tiles"
           :curtain="curtain" :pairs="pairs" :online="drawnOnline" :credit="showsOnline" :source="source"
           @select="select" @failed="failed3d" @moved="setMoved('3d', $event)" />
-        <RawView v-if="mode === 'raw'" :view="view" :selected="selectedHex" :can-control="admin"
+        <RawView v-if="mode === 'raw'" :view="view" :selected="selectedHex" :can-control="admin" :phone="isPhone"
           :inset="(sheetShown ? sheetHeight : 0) + RAW_PX" @select="select($event, { raise: false })"
           @signed-out="emit('signed-out')" />
         <RadarView v-if="mode === 'radar'" ref="radar" :view="mapView" :selected="marked"

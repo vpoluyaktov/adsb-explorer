@@ -1,16 +1,18 @@
 <script setup>
 import {
-  computed, nextTick, onBeforeUnmount, onMounted, ref, watch,
+  computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch,
 } from 'vue';
 import { useRawStream } from '../composables/useRawStream.js';
 import {
-  addedAbove, newCount, shownMessages, visibleRange,
+  addedAbove, matches, neighbours, newCount, revealScroll, shownMessages, visibleRange,
 } from '../raw/buffer.js';
 import {
   countOf, countShares, isEmergency, kindKey, kindName, KINDS, partName, rateText, senderName,
   signalBars, splitHex, timeText,
 } from '../raw/format.js';
+import { createThrottle } from '../raw/pacing.js';
 import HexParts from './HexParts.vue';
+import RawPanel from './RawPanel.vue';
 import '../styles/raw.css';
 
 const props = defineProps({
@@ -18,6 +20,8 @@ const props = defineProps({
   selected: { type: String, default: undefined },
   // Height at the bottom taken by the sheet and the view switch.
   inset: { type: Number, default: 0 },
+  // The phone shows the breakdown as a sheet; elsewhere it is a panel below the list.
+  phone: { type: Boolean, default: false },
   // Whether the user has the button that starts the decoder.
   canControl: { type: Boolean, default: false },
 });
@@ -36,7 +40,13 @@ const kind = ref('');
 const selectedOnly = ref(false);
 const paused = ref(false);
 const scrolled = ref(false);
-const open = ref();
+// The chosen message. Not deeply reactive: it is compared with the messages of the list.
+const open = shallowRef();
+// What the panel shows while none is chosen.
+const latest = shallowRef();
+const said = ref('');
+// Whether the list was running when the message was chosen.
+let ran = false;
 const root = ref();
 const list = ref();
 const space = ref();
@@ -95,7 +105,29 @@ const quiet = computed(() => {
   return ['Listening…', 'No messages yet.'];
 });
 
-watch(() => paused.value || scrolled.value, setHeld);
+const newest = computed(() => (props.phone
+  ? undefined : buffer.value.messages.find((message) => matches(message, filter.value))));
+const follow = createThrottle((message) => { latest.value = message; });
+// A paused list holds what the panel may show.
+const fitting = () => (paused.value ? shown.value[0] : newest.value);
+// A hidden page gets no work and keeps no timer.
+watch(newest, (message) => {
+  if (message && !paused.value && !document.hidden) follow.offer(message);
+});
+watch(filter, () => follow.now(fitting()));
+watch(paused, (value) => { if (value) follow.cancel(); });
+const hidden = () => { if (document.hidden) follow.cancel(); };
+
+const current = computed(() => (props.phone ? undefined : open.value ?? latest.value));
+const around = computed(() => {
+  if (props.phone) return {};
+  const { older, newer } = neighbours(buffer.value.messages, current.value, kind.value);
+  // While following, newer ones are only waiting for their turn.
+  return { older, newer: open.value ? newer : undefined };
+});
+
+// With a message chosen the list stands still, as when scrolled.
+watch(() => paused.value || scrolled.value || Boolean(open.value && !props.phone), setHeld);
 watch(() => props.selected, (hex) => { if (!hex) selectedOnly.value = false; });
 
 // After the rows are patched and before they are painted: start them where they were and
@@ -122,8 +154,15 @@ function toTop() {
   scrolled.value = false;
 }
 
+// Lets a held list take in what arrived, and holds it again.
+function refresh() {
+  setHeld(false);
+  setHeld(true);
+}
+
 function jump() {
   paused.value = false;
+  if (open.value && !props.phone) refresh();
   toTop();
 }
 
@@ -143,16 +182,56 @@ function toggleSelectedOnly() {
   toTop();
 }
 
+function reveal(message) {
+  const index = shown.value.indexOf(message);
+  if (index < 0) return;
+  height.value = list.value.clientHeight;
+  list.value.scrollTop = revealScroll(index, rowPx.value, list.value.scrollTop, height.value);
+  onScroll();
+}
+
+async function step(way) {
+  const message = around.value[way];
+  if (!message) return;
+  if (!open.value) ran = !paused.value && !scrolled.value;
+  open.value = message;
+  said.value = `${kindName(message.kind)}, ${timeText(message.t)}: ${message.text}`;
+  if (!shown.value.includes(message)) refresh();
+  await nextTick();
+  reveal(message);
+}
+
+function close() {
+  if (!open.value) return;
+  open.value = undefined;
+  said.value = '';
+  if (props.phone) return;
+  follow.now(fitting());
+  if (ran && !paused.value) toTop();
+}
+
+async function showLatest() {
+  close();
+  await nextTick();
+  root.value.querySelector('.raw-step')?.focus();
+}
+
 async function show(message) {
+  if (!open.value) ran = !paused.value && !scrolled.value;
+  said.value = '';
   open.value = message;
   if (message.icao && callsignOrPresent(message.icao)) emit('select', message.icao);
   await nextTick();
-  root.value.querySelector('.raw-close')?.focus();
+  root.value.querySelector(props.phone ? '.raw-close' : '.raw-show')?.focus({ preventScroll: true });
+  if (!props.phone) reveal(message);
 }
 
 const callsignOrPresent = (hex) => props.view.aircraft.some((item) => item.hex === hex);
 
 const strength = (rssi) => ['', 'weak', 'fair', 'good', 'strong'][signalBars(rssi)];
+
+const signalOf = (message) => (Number.isFinite(message?.rssi)
+  ? `${strength(message.rssi)} signal (${message.rssi} dBFS)` : '');
 
 const bitsText = ([from, to]) => (from === to ? `bit ${from}` : `bits ${from}–${to}`);
 
@@ -166,13 +245,18 @@ onMounted(() => {
     height.value = list.value.clientHeight;
   });
   observer.observe(list.value);
+  document.addEventListener('visibilitychange', hidden);
 });
-onBeforeUnmount(() => observer.disconnect());
+onBeforeUnmount(() => {
+  observer.disconnect();
+  document.removeEventListener('visibilitychange', hidden);
+  follow.cancel();
+});
 </script>
 
 <template>
-  <div ref="root" class="raw" :class="{ wide, split: open }" :style="{ '--inset': `${inset}px` }"
-    @keydown.escape="open = undefined">
+  <div ref="root" class="raw" :class="{ wide }" :style="{ '--inset': `${inset}px` }"
+    @keydown.escape="close">
     <div class="raw-head">
       <p class="raw-rate">
         <strong>{{ rateText(status.perSecond) }}</strong>
@@ -210,7 +294,8 @@ onBeforeUnmount(() => observer.disconnect());
         <div ref="space" class="raw-space" :style="{ height: `${shown.length * rowPx}px` }"
           @click="tap" @pointercancel="pressed = undefined" @keydown="pressed = undefined">
           <button v-for="{ message, top } in rows" :key="message.n" type="button" class="raw-row"
-            :class="[`k-${kindKey(message.kind)}`, { emergency: isEmergency(message), mine: message.icao && message.icao === selected }]"
+            :class="[`k-${kindKey(message.kind)}`, { emergency: isEmergency(message), mine: message.icao && message.icao === selected, opened: !phone && message === open }]"
+            :aria-current="!phone && message === open ? 'true' : undefined"
             :style="{ transform: `translateY(${top}px)` }" :data-n="message.n"
             @pointerdown="pressed = message">
             <span class="raw-time">{{ timeText(message.t) }}</span>
@@ -231,22 +316,26 @@ onBeforeUnmount(() => observer.disconnect());
       <p v-else-if="status.dropped" class="raw-strip">
         {{ status.dropped }} messages skipped to keep up.
       </p>
-      <button v-if="arrived || scrolled" type="button" class="raw-jump" @click="jump">
+      <!-- With a message chosen the panel counts instead: this would cover its line. -->
+      <button v-if="(arrived || scrolled) && (phone || !open)" type="button" class="raw-jump" @click="jump">
         ↑ {{ arrived ? `${arrived} new, jump to top` : 'Jump to top' }}
       </button>
     </div>
+    <RawPanel v-if="!phone" :message="current" :sender="current ? senderName(current, callsigns) : ''"
+      :signal="signalOf(current)" :pinned="Boolean(open)" :older="Boolean(around.older)"
+      :newer="Boolean(around.newer)" :said="said" :arrived="open ? arrived : 0" @step="step" @latest="showLatest" />
     <p class="raw-foot">Messages the decoder accepted, not everything received. Nothing is stored.</p>
 
-    <div v-if="open" class="raw-detail" role="dialog" aria-label="Message breakdown">
+    <div v-if="open && phone" class="raw-detail" role="dialog" aria-label="Message breakdown">
       <header :class="[`k-${kindKey(open.kind)}`, { emergency: isEmergency(open) }]">
         <span class="raw-chip">{{ kindName(open.kind) }}</span>
         <strong>{{ senderName(open, callsigns) }}</strong>
-        <button type="button" class="raw-close" aria-label="Close breakdown" @click="open = undefined">✕</button>
+        <button type="button" class="raw-close" aria-label="Close breakdown" @click="close">✕</button>
       </header>
       <div class="raw-detail-body">
         <p class="raw-meaning">{{ open.text }}</p>
         <p class="muted">
-          {{ timeText(open.t) }}<template v-if="Number.isFinite(open.rssi)">, {{ strength(open.rssi) }} signal ({{ open.rssi }} dBFS)</template>
+          {{ timeText(open.t) }}<template v-if="signalOf(open)">, {{ signalOf(open) }}</template>
         </p>
         <HexParts :hex="open.hex" :df="open.df" />
         <ul class="raw-legend">

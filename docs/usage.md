@@ -52,6 +52,12 @@ Imitates the display of a US approach controller. **Not for navigation.** **Lege
 
 Shows the 1090 MHz messages as they arrive, with their meaning in plain words. Select a message to see all its bits explained. You can pause the list, filter it by kind, or show only the selected aircraft.
 
+The colors and small gaps show the parts of a message: the type, the aircraft address, the content and the check digits. A copied message is the plain hex.
+
+On a computer, a panel below the list always shows one message. It follows the newest one that fits the filters, at most once a second, until you choose a message in the list; **Show latest** (or Escape) goes back. **Previous** and **Next** (or the left and right arrow keys while you are in the panel) step to the older and newer message of the same aircraft, within the chosen kind. While you have a message chosen, the list stands still. **Pause** freezes the panel too.
+
+The panel draws the content of a message in bits as well, each field in its own color, with what every field means below. On a phone, a message opens as a sheet when you tap it.
+
 These are the messages the decoder accepted, not everything that was received. Raw messages are never stored.
 
 ## Online aircraft

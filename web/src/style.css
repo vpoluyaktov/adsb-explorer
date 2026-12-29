@@ -1539,7 +1539,7 @@ button.record {
   --hex-format: #9b10a8;
   --hex-address: #0059d1;
   --hex-data: var(--text);
-  --hex-checksum: var(--muted);
+  --hex-checksum: #a84200;
   position: absolute;
   inset: 0;
   display: flex;
@@ -1553,6 +1553,7 @@ button.record {
   .raw {
     --hex-format: #f08cf8;
     --hex-address: #6db1ff;
+    --hex-checksum: #ff9a3d;
   }
 }
 

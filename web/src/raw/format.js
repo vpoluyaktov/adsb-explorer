@@ -66,3 +66,49 @@ export const isEmergency = (message) => Boolean(message.emergency);
 export const rateText = (perSecond) => (
   Number.isFinite(perSecond) ? String(Math.round(perSecond)) : '–'
 );
+
+// The parts of a message, each with the fields that start in it.
+export function fieldGroups(hex, df, fields = []) {
+  let end = 0;
+  return splitHex(hex, df).map(({ part, text }) => {
+    const start = end;
+    end += text.length * 4;
+    return { part, text, fields: fields.filter(({ bits }) => bits[0] > start && bits[0] <= end) };
+  });
+}
+
+export const bitsOf = (hex) => Array.from(hex, (c) => parseInt(c, 16).toString(2).padStart(4, '0'))
+  .join('');
+
+// How many colors the fields of the content take turns with.
+export const FIELD_COLORS = 5;
+
+// The bits of the content, cut at its fields; what no field covers has no color. colors
+// gives each field's color by its first bit.
+export function contentBits(hex, df, fields) {
+  const groups = fieldGroups(hex, df, fields);
+  const index = groups.findIndex((group) => group.part === 'data');
+  const segments = [];
+  const colors = new Map();
+  if (index < 0) return { segments, colors };
+  const start = groups.slice(0, index).reduce((sum, group) => sum + group.text.length * 4, 0);
+  const end = start + groups[index].text.length * 4;
+  const all = bitsOf(hex);
+  // The next bit to place, counted from 1.
+  let at = start + 1;
+  const push = (to, color) => {
+    if (to < at) return;
+    segments.push({ from: at, bits: all.slice(at - 1, to), color });
+    at = to + 1;
+  };
+  for (const { bits: [from, to] } of [...groups[index].fields].sort((a, b) => a.bits[0] - b.bits[0])) {
+    push(from - 1);
+    if (Math.min(to, end) >= at) {
+      const color = colors.size % FIELD_COLORS;
+      colors.set(from, color);
+      push(Math.min(to, end), color);
+    }
+  }
+  push(end);
+  return { segments, colors };
+}

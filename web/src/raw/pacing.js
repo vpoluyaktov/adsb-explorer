@@ -63,3 +63,28 @@ export function createPacer(publish, isEmpty, now = Date.now) {
   };
   return { add, flush };
 }
+
+// Applies the newest value offered, at most once every ms. now applies at once, and after
+// "nothing" the next value is applied at once too.
+export function createThrottle(apply, ms = PUBLISH_MS, clock = Date.now) {
+  let timer;
+  let next;
+  let at = -Infinity;
+  const cancel = () => {
+    clearTimeout(timer);
+    timer = undefined;
+  };
+  const now = (value) => {
+    cancel();
+    at = value === undefined ? -Infinity : clock();
+    apply(value);
+  };
+  const offer = (value) => {
+    next = value;
+    if (timer) return;
+    const wait = at + ms - clock();
+    if (wait <= 0) now(value);
+    else timer = setTimeout(() => now(next), wait);
+  };
+  return { offer, now, cancel };
+}

@@ -328,8 +328,73 @@ export function answer(route, query = new URLSearchParams()) {
   return flight && { ...flight, track };
 }
 
+// Messages of the selected aircraft as the app's decoder reads them, so that an opened one is
+// explained field by field.
+const DECODED = [
+  {
+    hex: '8DAFF21499148B08F8349C35FAC0',
+    df: 17,
+    icao: 'aff214',
+    kind: 'velocity',
+    text: 'Ground speed 155 kt, track 297°, descending 768 ft/min',
+    fields: [
+      { name: 'Format', bits: [1, 5], value: '17', text: 'ADS-B from a transponder' },
+      { name: 'Capability', bits: [6, 8], value: '5', text: 'Modern transponder, airborne' },
+      { name: 'Address', bits: [9, 32], value: 'AFF214', text: 'Unique number of the aircraft' },
+      { name: 'Type code', bits: [33, 37], value: '19', text: 'A speed and direction report' },
+      { name: 'Subtype', bits: [38, 40], value: '1', text: 'Speed over the ground' },
+      { name: 'Intent change', bits: [41, 41], value: '0', text: 'No change of the crew\'s settings reported' },
+      { name: 'IFR capability', bits: [42, 42], value: '0', text: 'Not marked as equipped for instrument flight' },
+      { name: 'Speed accuracy', bits: [43, 45], value: '2', text: 'Speed error under 3 m/s' },
+      { name: 'East-west direction', bits: [46, 46], value: '1', text: 'Toward the west' },
+      { name: 'East-west speed', bits: [47, 56], value: '139', text: '138 kt toward the west' },
+      { name: 'North-south direction', bits: [57, 57], value: '0', text: 'Toward the north' },
+      { name: 'North-south speed', bits: [58, 67], value: '71', text: '70 kt toward the north' },
+      { name: 'Climb source', bits: [68, 68], value: '1', text: 'Measured by air pressure' },
+      { name: 'Climb direction', bits: [69, 69], value: '1', text: 'Descending' },
+      { name: 'Climb rate', bits: [70, 78], value: '13', text: 'Descending 768 ft/min' },
+      { name: 'Spare', bits: [79, 80], value: '0', text: 'Not used' },
+      { name: 'Height difference direction', bits: [81, 81], value: '1', text: 'GPS height is below the pressure altitude' },
+      { name: 'Height difference', bits: [82, 88], value: '28', text: 'GPS height is 675 ft below the pressure altitude' },
+      { name: 'Checksum', bits: [89, 112], value: '35FAC0', text: 'Used to detect transmission errors' },
+    ],
+  },
+  {
+    hex: '5DAFF214C3D788',
+    df: 11,
+    icao: 'aff214',
+    kind: 'all_call',
+    text: 'Here I am, AFF214',
+    fields: [
+      { name: 'Format', bits: [1, 5], value: '11', text: 'Answer to a radar asking who is there' },
+      { name: 'Capability', bits: [6, 8], value: '5', text: 'Modern transponder, airborne' },
+      { name: 'Address', bits: [9, 32], value: 'AFF214', text: 'Unique number of the aircraft' },
+      { name: 'Checksum', bits: [33, 56], value: 'C3D788', text: 'Detects errors; may include the radar\'s number' },
+    ],
+  },
+  {
+    hex: '0000013AA0B28B',
+    df: 0,
+    icao: 'aff214',
+    kind: 'air_to_air',
+    text: 'Air-to-air reply, 1250 ft, airborne',
+    fields: [
+      { name: 'Format', bits: [1, 5], value: '0', text: 'Reply used between aircraft to avoid collisions' },
+      { name: 'Vertical status', bits: [6, 6], value: '0', text: 'The aircraft is airborne' },
+      { name: 'Cross-link', bits: [7, 7], value: '0', text: 'Cannot pass data on to other aircraft this way' },
+      { name: 'Spare', bits: [8, 8], value: '0', text: 'Not used' },
+      { name: 'Sensitivity', bits: [9, 11], value: '0', text: 'No collision avoidance setting reported' },
+      { name: 'Spare', bits: [12, 13], value: '0', text: 'Not used' },
+      { name: 'Reply information', bits: [14, 17], value: '0', text: 'No working collision avoidance system' },
+      { name: 'Spare', bits: [18, 19], value: '0', text: 'Not used' },
+      { name: 'Altitude', bits: [20, 32], value: '314', text: '1250 ft' },
+      { name: 'Address and checksum', bits: [33, 56], value: 'A0B28B', text: 'Checksum mixed with the address AFF214' },
+    ],
+  },
+];
+
 // Runs in the page, before the app: the two live streams and the device's saved choices.
-function fakes(prefs, aircraft, location) {
+function fakes(prefs, aircraft, location, decoded) {
   localStorage.clear();
   for (const [key, value] of Object.entries(prefs)) localStorage.setItem(`adsb.${key}`, value);
   const hex = (n, length) => Array.from({ length }, (_, i) => ((n * 2654435761 + i * 40503) % 16).toString(16)).join('').toUpperCase();
@@ -350,8 +415,9 @@ function fakes(prefs, aircraft, location) {
     const plane = aircraft[(n * 7) % aircraft.length];
     const icao = plane.hex;
     const data = df === 17 || df === 11 ? `${(df * 8 + 5).toString(16)}${icao}${hex(n, df === 17 ? 20 : 6)}` : `${(df * 8).toString(16).padStart(2, '0')}${hex(n, 12)}`;
+    const sample = decoded.find((item) => item.kind === kind && item.icao === icao.toLowerCase());
     return {
-      n, t, hex: data.toUpperCase(), df, icao, rssi: -4 - ((n * 5) % 24), kind, text: text(plane), fields: [],
+      n, t, hex: data.toUpperCase(), df, icao, rssi: -4 - ((n * 5) % 24), kind, text: text(plane), fields: [], ...sample,
     };
   };
   window.WebSocket = class {
@@ -385,4 +451,4 @@ function fakes(prefs, aircraft, location) {
   };
 }
 
-export const pageScript = (prefs) => `if (location.port) (${fakes})(${JSON.stringify(prefs)}, ${JSON.stringify(ownAircraft)}, ${JSON.stringify(HOME)});`;
+export const pageScript = (prefs) => `if (location.port) (${fakes})(${JSON.stringify(prefs)}, ${JSON.stringify(ownAircraft)}, ${JSON.stringify(HOME)}, ${JSON.stringify(DECODED)});`;
