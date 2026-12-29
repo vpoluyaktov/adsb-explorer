@@ -34,7 +34,9 @@ const fields = computed(() => [
   ['Hex', props.item.hex],
   // Not stored, so left out of a replay rather than shown as unknown.
   ...(props.item.replay ? [] : [['Squawk', formatText(props.item.squawk)]]),
-  ['Track', formatDegrees(props.item.track)],
+  // One that was not received is marked as such.
+  ['Track', Number.isFinite(props.item.track) || !Number.isFinite(props.item.heading)
+    ? formatDegrees(props.item.track) : `${formatDegrees(props.item.heading)} (calculated)`],
   ['Bearing', formatDegrees(bearingDeg(props.receiver, props.item))],
   ['Position', formatPosition(props.item)],
   // Neither is known of an aircraft that the antenna does not hear.

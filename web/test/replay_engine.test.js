@@ -1,3 +1,4 @@
+import { directionOf } from '../src/direction.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
@@ -57,8 +58,12 @@ test('unknown altitude is not invented, ground is 0', () => {
   assert.equal(at(line, 200).on_ground, true);
   assert.equal(at(line, 200).altitude, undefined);
   assert.equal(at(line, 200).speed, undefined);
-  // The direction flown stands in for a heading never received.
-  assert.ok(Math.abs(at(line, 105).track) < 1 || at(line, 105).track > 359);
+  // A heading never received is not made up here; the views work it out from the trail.
+  assert.equal(at(line, 105).track, undefined);
+  const frame = frameAt(line, 105);
+  const { deg, source } = directionOf(frame.aircraft[0], frame.trails.get('aaaaaa'));
+  assert.equal(source, 'calculated');
+  assert.ok(deg < 1 || deg > 359, `direction ${deg}`);
 });
 
 test('the heading turns across north the short way', () => {

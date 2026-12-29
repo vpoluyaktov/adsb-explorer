@@ -11,6 +11,7 @@ import { useProximity } from '../composables/useProximity.js';
 import { useMediaQuery } from '../composables/useMediaQuery.js';
 import { useOnline } from '../composables/useOnline.js';
 import { decoderNotice } from '../decoder.js';
+import { createDirector } from '../direction.js';
 import { joinSources } from '../join.js';
 import { loadPart } from '../lazy.js';
 import {
@@ -197,11 +198,21 @@ const joined = computed(() => (replaying.value ? { online: NOTHING.drawn } : sho
   store: feed.history(),
   now: feed.now.value,
 }, trailMemory) : { trails: view.value.trails, online: online.value.drawn }));
+// Without a received direction one is filled in, the same for every view.
+const ownDirector = createDirector();
+const onlineDirector = createDirector();
+const drawnOnline = computed(() => onlineDirector.all(joined.value.online, (item) => item.trail));
 // The live aircraft are hidden while a past flight is shown.
-const mapView = computed(() => {
+const rawMapView = computed(() => {
   if (flights.past) return { ...view.value, aircraft: [], trails: new Map() };
   if (replayView.value) return replayView.value;
   return showsOnline.value ? { ...view.value, trails: joined.value.trails } : view.value;
+});
+const mapView = computed(() => {
+  const shownView = rawMapView.value;
+  const aircraft = ownDirector.all(shownView.aircraft,
+    (item) => shownView.trails.get(item.hex));
+  return aircraft === shownView.aircraft ? shownView : { ...shownView, aircraft };
 });
 
 const sort = computed(() => userSort.value || defaultSort(shown.value.receiver));
@@ -213,8 +224,12 @@ const live = computed(() => view.value.connection === 'live');
 const emergencies = computed(() => view.value.aircraft.filter((item) => item.emergency));
 const replayEmergencies = computed(() => replayList.value?.aircraft
   .filter((item) => item.emergency) ?? []);
-const current = computed(() => shown.value.aircraft.find((item) => item.hex === selectedHex.value)
-  ?? online.value.listed.find((item) => item.hex === selectedHex.value));
+const current = computed(() => {
+  const chosen = (item) => item.hex === selectedHex.value;
+  const own = shown.value.aircraft.find(chosen);
+  if (own) return ownDirector.one(own, shown.value.trails?.get(own.hex));
+  return drawnOnline.value.find(chosen) ?? online.value.listed.find(chosen);
+});
 // Whether an aircraft missing from the list has really gone.
 const fresh = computed(() => replaying.value
   || (live.value && Boolean(view.value.decoder?.ok)));
@@ -486,7 +501,7 @@ onBeforeUnmount(() => {
       <div class="map-area">
         <div class="map2d" :class="{ 'map-hidden': mode !== '2d' }">
           <MapView ref="map2d" :active="mode === '2d'" :phone="isPhone" :view="mapView" :selected="marked" :flight="flights.drawing" :tiles="tiles" :pairs="pairs"
-            :online="joined.online" :credit="showsOnline" :source="source"
+            :online="drawnOnline" :credit="showsOnline" :source="source"
             :inset="inset"
             :farthest-nm="farthestNm" :covered="covered" @select="select"
             @moved="setMoved('2d', $event)" />
@@ -494,7 +509,7 @@ onBeforeUnmount(() => {
         <Map3D v-if="mode === '3d'" ref="map3d" :phone="isPhone" :view="mapView" :selected="marked" :flight="flights.drawing"
           :farthest-nm="farthestNm" :covered="covered"
           :inset="inset" :exaggeration="exaggeration" :tiles="tiles"
-          :curtain="curtain" :pairs="pairs" :online="joined.online" :credit="showsOnline" :source="source"
+          :curtain="curtain" :pairs="pairs" :online="drawnOnline" :credit="showsOnline" :source="source"
           @select="select" @failed="failed3d" @moved="setMoved('3d', $event)" />
         <RawView v-if="mode === 'raw'" :view="view" :selected="selectedHex" :can-control="admin"
           :inset="(sheetShown ? sheetHeight : 0) + RAW_PX" @select="select($event, { raise: false })"
@@ -502,7 +517,7 @@ onBeforeUnmount(() => {
         <RadarView v-if="mode === 'radar'" ref="radar" :view="mapView" :selected="marked"
           :flight="flights.drawing" :covered="covered"
           :inset="inset" :layers="layers" :filter="bounds" :line="line"
-          :range="range" :phone="isPhone" :pairs="pairs" :online="joined.online" :online-available="onlineAvailable" :credit="showsOnline" :source="source" :shown-range="shownRange"
+          :range="range" :phone="isPhone" :pairs="pairs" :online="drawnOnline" :online-available="onlineAvailable" :credit="showsOnline" :source="source" :shown-range="shownRange"
           @moved="setMoved('radar', $event)" @update:range="setRange" @shown="shownRange = $event" @select="select"
           @signed-out="emit('signed-out')" />
         <ProximityNotice v-show="mode !== 'raw'" :pairs="pairs" :class="`in-${mode}`" @choose="showPair" />

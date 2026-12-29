@@ -351,6 +351,10 @@ A second map mode next to the Leaflet 2D map, which stays the default and unchan
 - "Reset view" also in 2D: fits the all-time farthest radius like the initial view and resumes auto zoom. In 3D unchanged.
 - A "Map" toggle, in 2D and 3D, shows or hides the street map; default shown, remembered on the device, shared by both modes. Hidden means a plain green background (dark green in dark mode) with a subtle square grid anchored to the ground, drawn locally, and **no requests to OpenStreetMap**; its attribution is then hidden. Rings, trails, aircraft and the location marker are unaffected.
 
+## Direction of an aircraft (2026-12-29)
+
+At the edge of reception the direction is often missing while positions still arrive: about a third of the stored flights end so. The nose must never point north just because the direction is unknown. One shared function decides for 2D, 3D, Radar and replay, own and online aircraft, in this order: the received direction; else calculated from the last positions of its trail, between points far enough apart not to be noise; else the last one received while it was in view; else unknown, shown as such and never as north. A calculated or earlier direction is marked "calculated" or left out in the details, as in a replay, and is never stored.
+
 ## Interface colors (owner's choice, 2026-12-29)
 
 "Graphite to blue", chosen by the owner from eight mockups, replaces blue, purple, red.

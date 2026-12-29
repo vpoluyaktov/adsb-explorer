@@ -13,6 +13,7 @@ import { pickNearest } from '../map3d/math.js';
 import {
   circleBounds, fitRadiusNm, hasPosition,
 } from '../lib.js';
+import { headingOf } from '../direction.js';
 import { onlineLook, onlineRuns, ownLook, ownRuns } from '../join.js';
 import { creditHtml, sourceOf } from '../online.js';
 import {
@@ -256,9 +257,9 @@ function renderOnline() {
     marker.setLatLng([item.lat, item.lon]);
     // Under every own aircraft.
     marker.setZIndexOffset(selected ? 500 : -10000);
-    const hasTrack = item.track !== undefined;
-    svg.firstChild.setAttribute('d', hasTrack ? PLANE_PATH : DOT_PATH);
-    svg.style.transform = hasTrack ? `rotate(${item.track}deg)` : '';
+    const heading = headingOf(item);
+    svg.firstChild.setAttribute('d', heading === undefined ? DOT_PATH : PLANE_PATH);
+    svg.style.transform = heading === undefined ? '' : `rotate(${heading}deg)`;
     body.style.setProperty('--c', color);
     body.classList.toggle('selected', selected);
     text.textContent = labelText(item);
@@ -541,7 +542,7 @@ function renderMarkers() {
       marker, tag, body, svg, text,
     } = entry;
     const selected = item.hex === props.selected;
-    const hasTrack = item.track !== undefined;
+    const heading = headingOf(item);
     const order = (item.emergency ? 2000 : 0) + (selected ? 1000 : 0);
     for (const layer of [marker, tag]) {
       layer.setLatLng([item.lat, item.lon]);
@@ -551,8 +552,8 @@ function renderMarkers() {
     // The emergency mark wins over the proximity ring.
     body.classList.toggle('near', !item.emergency
       && props.pairs.some(({ a, b }) => a.hex === item.hex || b.hex === item.hex));
-    svg.firstChild.setAttribute('d', hasTrack ? PLANE_PATH : DOT_PATH);
-    svg.style.transform = hasTrack ? `rotate(${item.track}deg)` : '';
+    svg.firstChild.setAttribute('d', heading === undefined ? DOT_PATH : PLANE_PATH);
+    svg.style.transform = heading === undefined ? '' : `rotate(${heading}deg)`;
     body.style.setProperty('--c', colorOf(props.view.colors, item));
     body.classList.toggle('emergency', Boolean(item.emergency));
     body.classList.toggle('selected', selected);

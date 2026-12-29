@@ -11,6 +11,7 @@ There are four views: **2D**, **3D**, **Radar** and **Raw**. Switch with the **V
 - **Names:** an aircraft is named by its callsign, else by its registration if that is known, else by its hex address.
 - **Trails** show where each aircraft has been in the last 10 minutes. A trail disappears when its aircraft is lost. If the aircraft comes back within 10 minutes, the old trail returns and is joined to the new part. Trails also come back after a restart of the app.
 - **Signal gaps:** where no positions were received for more than about 5 seconds, the trail is drawn as a smooth curve, or as a straight line if no curve fits. That part is an estimate, not a received path.
+- **Direction:** at the edge of reception it is often not received. The aircraft then points the way its trail moves (the details say "calculated"), and where there is no telling, it shows as a dot.
 - **Labels** show name and altitude. Click or tap one to select the aircraft. Where labels would overlap, some are hidden; the selected aircraft and emergencies always keep theirs. With a mouse in 2D, point at an aircraft to see a hidden label.
 - **Received or online:** the label of an aircraft that your antenna receives starts with a dot. [Online aircraft](#online-aircraft) have none.
 - **Range rings** at 5, 10, 25, 50, 100 and 150 nautical miles, a marker for the receiver, distances and bearings appear once the [receiver location](configuration.md#receiver-location) is set.

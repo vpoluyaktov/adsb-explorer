@@ -1,6 +1,8 @@
 // The low-poly airliner, shaped like the 2D icon: nose towards +y, wings along x, two units
 // long.
-import { BufferGeometry, Float32BufferAttribute } from 'three';
+import {
+  BufferGeometry, Float32BufferAttribute, IcosahedronGeometry, RingGeometry,
+} from 'three';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
 
 const NOSE = [0, 1, 0];
@@ -104,3 +106,27 @@ export function rimGeometry(half) {
   geometry.setAttribute('position', new Float32BufferAttribute(corners.flat(), 3));
   return geometry;
 }
+
+// For an aircraft whose direction is unknown: a low ball, which points nowhere.
+const DOT = 0.42;
+
+export function dotGeometry() {
+  const geometry = new IcosahedronGeometry(DOT, 0);
+  const corners = geometry.attributes.position.count;
+  // One shade a face, standing in for lighting as on the airliner.
+  geometry.setAttribute('color', new Float32BufferAttribute(Array.from(
+    { length: corners }, (_, i) => Array(3).fill([1, 0.85, 0.7, 0.55, 0.45][Math.floor(i / 3) % 5]),
+  ).flat(), 3));
+  return geometry;
+}
+
+const circle = (radius, i) => [radius * Math.cos((i * Math.PI) / 8),
+  radius * Math.sin((i * Math.PI) / 8), 0];
+
+export function dotOutlineGeometry() {
+  return new LineSegmentsGeometry().setPositions(Array.from(
+    { length: 16 }, (_, i) => [...circle(DOT, i), ...circle(DOT, i + 1)],
+  ).flat());
+}
+
+export const dotRimGeometry = (half) => new RingGeometry(DOT * 0.9, DOT + half, 16);

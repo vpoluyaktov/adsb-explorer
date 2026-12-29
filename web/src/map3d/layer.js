@@ -30,7 +30,10 @@ import {
   modelScale, nextMotion, pickLabel, pickNearest, positionAt, quadFade, thinLabels, wallQuad,
 } from './math.js';
 import { fadeAlong } from './fade.js';
-import { aircraftGeometry, outlineGeometry, rimGeometry } from './model.js';
+import {
+  aircraftGeometry, dotGeometry, dotOutlineGeometry, dotRimGeometry, outlineGeometry, rimGeometry,
+} from './model.js';
+import { headingOf } from '../direction.js';
 
 // Half the length of an aircraft in CSS pixels.
 // The sky starts this far below the computed end of the ground, so that no edge shows.
@@ -113,6 +116,10 @@ export function createAircraftLayer({
     body: aircraftGeometry(),
     outline: outlineGeometry(),
     rim: rimGeometry(RIM_HALF),
+    // Without a direction.
+    dot: dotGeometry(),
+    dotOutline: dotOutlineGeometry(),
+    dotRim: dotRimGeometry(RIM_HALF),
     stem: new LineSegmentsGeometry().setPositions([0, 0, 0, 0, 0, 1]),
     mark: new CircleGeometry(0.28, 20),
     pulse: new RingGeometry(1.25, 1.5, 32),
@@ -238,6 +245,7 @@ export function createAircraftLayer({
     }));
     return {
       body,
+      outline,
       material,
       pulse,
       element,
@@ -517,19 +525,17 @@ export function createAircraftLayer({
     removeOnlineMeshes();
     online.capacity = capacity;
     const options = { side: DoubleSide, transparent: true, depthWrite: false };
-    online.meshes = [
-      new MeshBasicMaterial({ ...options, color: '#ffffff' }),
-      new MeshBasicMaterial({ ...options, vertexColors: true }),
-    ].map((material, i) => {
-      const mesh = new InstancedMesh(i ? shared.body : shared.rim, material, capacity);
+    // Rim and body of the airliner, then of the dot; each aircraft shows one pair.
+    online.meshes = [shared.rim, shared.body, shared.dotRim, shared.dot].map((geometry, i) => {
+      const material = new MeshBasicMaterial(i % 2
+        ? { ...options, vertexColors: true } : { ...options, color: '#ffffff' });
+      const mesh = new InstancedMesh(geometry, material, capacity);
       mesh.frustumCulled = false;
       // Before everything else that is transparent, so that own aircraft stay on top.
-      mesh.renderOrder = -1.5 + i * 0.1;
+      mesh.renderOrder = -1.5 + (i % 2) * 0.1;
       root.add(mesh);
       return mesh;
     });
-    // The rim is white, whatever the geometry's shading.
-    online.meshes[0].material.vertexColors = false;
   }
 
   function updateOnline() {
@@ -541,11 +547,11 @@ export function createAircraftLayer({
     }));
     if (items.length > online.capacity) createOnlineMeshes(Math.max(64, items.length * 2));
     if (!online.meshes) return;
-    const [rims, bodies] = online.meshes;
-    rims.count = items.length;
-    bodies.count = items.length;
-    items.forEach((item, i) => bodies.setColorAt(i, tint.set(colorOf(state.view.colors, item))));
-    if (bodies.instanceColor) bodies.instanceColor.needsUpdate = true;
+    for (const mesh of online.meshes) mesh.count = items.length;
+    for (const bodies of [online.meshes[1], online.meshes[3]]) {
+      items.forEach((item, i) => bodies.setColorAt(i, tint.set(colorOf(state.view.colors, item))));
+      if (bodies.instanceColor) bodies.instanceColor.needsUpdate = true;
+    }
   }
 
   // Their size on screen depends on the camera; where they are only on the data.
@@ -558,10 +564,14 @@ export function createAircraftLayer({
       const size = depth > 0 ? modelScale(AIRCRAFT_PX * enlarged * ratio, depth,
         focal, viewport.height, unitLength) : 0;
       dummy.position.set(...local);
-      dummy.rotation.set(0, 0, (-(item.track ?? 0) * Math.PI) / 180);
-      dummy.scale.setScalar(size);
-      dummy.updateMatrix();
-      for (const mesh of online.meshes) mesh.setMatrixAt(i, dummy.matrix);
+      const heading = headingOf(item);
+      dummy.rotation.set(0, 0, (-(heading ?? 0) * Math.PI) / 180);
+      // The first two meshes are the airliner, the others the dot.
+      online.meshes.forEach((mesh, part) => {
+        dummy.scale.setScalar((part > 1) === (heading === undefined) ? size : 0);
+        dummy.updateMatrix();
+        mesh.setMatrixAt(i, dummy.matrix);
+      });
       if (depth <= 0) return;
       point.applyMatrix4(projection);
       online.screen.push({
@@ -733,8 +743,14 @@ export function createAircraftLayer({
       plane.motion = nextMotion(plane.motion, frame.toLocal(item.lon, item.lat, meters), now,
         jump || reducedMotion || Boolean(state.view.replay));
       plane.material.color.set(colorOf(state.view.colors, item));
-      plane.body.rotation.set(climbPitch(item.vert_rate, item.speed, state.exaggeration), 0,
-        (-(item.track ?? 0) * Math.PI) / 180);
+      const heading = headingOf(item);
+      const known = heading !== undefined;
+      plane.body.geometry = known ? shared.body : shared.dot;
+      plane.outline.geometry = known ? shared.outline : shared.dotOutline;
+      // A dot has neither nose nor pitch.
+      plane.body.rotation.set(
+        known ? climbPitch(item.vert_rate, item.speed, state.exaggeration) : 0, 0,
+        known ? (-heading * Math.PI) / 180 : 0);
       const text = labelText(item);
       if (plane.element.textContent !== text) {
         plane.element.textContent = text;

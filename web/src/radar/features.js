@@ -1,6 +1,8 @@
 // The radar's other rules: altitude filter, history dots, direction line, compass, airspace
 // labels and layers. No DOM access.
 
+import { headingOf } from '../direction.js';
+
 export const HISTORY_DOTS = 5;
 const HISTORY_SPACING_S = 5;
 export const LINE_MINUTES = [0, 1, 2];
@@ -75,9 +77,10 @@ export function historyDots(points) {
 // Where the target will be after minutes on its present track and speed, as an offset from
 // it in nm [east, north]; undefined when either is unknown.
 export function directionOffset(item, minutes) {
-  if (!minutes || !Number.isFinite(item.track) || !(item.speed > 0)) return undefined;
+  const heading = headingOf(item);
+  if (!minutes || !Number.isFinite(heading) || !(item.speed > 0)) return undefined;
   const nm = (item.speed * minutes) / 60;
-  const radians = (item.track * Math.PI) / 180;
+  const radians = (heading * Math.PI) / 180;
   return [nm * Math.sin(radians), nm * Math.cos(radians)];
 }
 

@@ -1,5 +1,5 @@
 // What a replay shows at a given time, from the stored points. No clock, DOM or map.
-import { bearingDeg, distanceNm, TRAIL_MAX_AGE_S } from '../lib.js';
+import { distanceNm, TRAIL_MAX_AGE_S } from '../lib.js';
 import { smoothPath } from '../smooth.js';
 
 // Points at most this far apart are flown between; longer silence is not bridged.
@@ -112,13 +112,11 @@ function stateAt(entry, t) {
     position = { lat: mix(a.lat, b.lat, share), lon: mix(a.lon, b.lon, share) };
     const whole = (t - from.t) / (to.t - from.t);
     if (from.alt !== undefined && to.alt !== undefined) alt = mix(from.alt, to.alt, whole);
+    // Only a received one; what the views draw without it they work out from the trail.
     track = from.track !== undefined && to.track !== undefined
-      ? mixAngle(from.track, to.track, whole) : bearingDeg(a, b);
+      ? mixAngle(from.track, to.track, whole) : undefined;
   } else {
     k = at[i];
-    if (track === undefined && i > 0 && bridged(points, i - 1)) {
-      track = bearingDeg(path[k - 1], path[k]);
-    }
   }
   return {
     ...position, alt, track, i, k, age: moving ? 0 : t - from.t,

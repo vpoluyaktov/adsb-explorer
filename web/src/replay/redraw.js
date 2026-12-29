@@ -14,7 +14,10 @@ export function changeOf(drawn, next, pixelsPerNm) {
     const [a, b] = [drawn[i], next[i]];
     if (a.hex !== b.hex || PLAIN.some((name) => a[name] !== b[name])) return 'move';
     if (distanceNm(a, b) * pixelsPerNm >= 1) return 'move';
-    const turn = Math.abs(((((b.track ?? 0) - (a.track ?? 0)) % 360) + 540) % 360 - 180);
+    // A direction that comes or goes is a change; a missing one is not north.
+    const turn = Number.isFinite(a.track) && Number.isFinite(b.track)
+      ? Math.abs(((((b.track - a.track) % 360) + 540) % 360) - 180)
+      : (Number.isFinite(a.track) === Number.isFinite(b.track) ? 0 : TURN_DEG);
     if (turn >= TURN_DEG || VALUES.some((name) => a[name] !== b[name])) values = true;
   }
   return values ? 'values' : '';
