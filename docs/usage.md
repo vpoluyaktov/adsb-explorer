@@ -6,7 +6,7 @@ There are four views: **2D**, **3D**, **Radar** and **Raw**. Switch with the **V
 
 ## Map and list
 
-- **Icons** point in the direction of travel. An aircraft that has not reported a track gets a neutral dot.
+- **Icons** point in the direction of travel.
 - **Colors** tell aircraft apart and mean nothing else. An aircraft's icon, trail, list entry and details share one color. Red is only for emergencies. With many aircraft, colors can repeat, and a color may change when you reload the page.
 - **Names:** an aircraft is named by its callsign, else by its registration if that is known, else by its hex address.
 - **Trails** show where each aircraft has been in the last 10 minutes. A trail disappears when its aircraft is lost. If the aircraft comes back within 10 minutes, the old trail returns and is joined to the new part. Trails also come back after a restart of the app.

@@ -13,7 +13,7 @@ A live map of the aircraft your own antenna receives, in your browser: 2D, 3D, a
 - **2D map** with trails, labels, range rings and a sortable list
 - **3D view** with aircraft at their heights and see-through curtains under their trails
 - **Radar screen** in the style of US approach control, with FAA airspace maps (USA)
-- **Raw screen** that explains every 1090 MHz message in plain words
+- **Raw screen** with the 1090 MHz messages as they arrive, each explained field by field, in hex and bits
 - **History:** every received flight with its track, searchable, plus daily statistics and your farthest contact
 - **Replay:** play stored flights again on 2D, 3D and Radar, at up to 300 times the speed
 - **Details:** registration, type, owner and route, looked up online if you allow it
@@ -28,13 +28,17 @@ A live map of the aircraft your own antenna receives, in your browser: 2D, 3D, a
 
 On a phone:
 
-| 3D | 3D, dark | 2D | Radar |
-|---|---|---|---|
-| ![3D view on a phone](docs/images/phone-3d.webp) | ![3D view on a phone in dark mode](docs/images/phone-3d-dark.webp) | ![2D map on a phone](docs/images/phone-2d.webp) | ![Radar screen on a phone](docs/images/phone-radar.webp) |
+| 3D | 2D | Radar |
+|---|---|---|
+| ![3D view on a phone](docs/images/phone-3d.webp) | ![2D map on a phone](docs/images/phone-2d.webp) | ![Radar screen on a phone](docs/images/phone-radar.webp) |
 
-| Details | Settings | Past flight | Replay |
-|---|---|---|---|
-| ![Details of one aircraft](docs/images/phone-details.webp) | ![Settings of the 3D view](docs/images/phone-settings.webp) | ![A past flight from the history with its track](docs/images/phone-history.webp) | ![Replay of stored flights in the 3D view](docs/images/phone-replay.webp) |
+| Raw | Details | Settings |
+|---|---|---|
+| ![Raw messages on a phone, the chosen one explained below the list](docs/images/phone-raw.webp) | ![Details of one aircraft](docs/images/phone-details.webp) | ![Settings of the 3D view](docs/images/phone-settings.webp) |
+
+| Past flight | Replay | 3D, dark |
+|---|---|---|
+| ![A past flight from the history with its track](docs/images/phone-history.webp) | ![Replay of stored flights in the 3D view](docs/images/phone-replay.webp) | ![3D view on a phone in dark mode](docs/images/phone-3d-dark.webp) |
 
 ## Installation
 

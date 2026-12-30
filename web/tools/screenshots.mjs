@@ -39,6 +39,18 @@ const select = click(`[data-hex="${demo.SELECTED}"]`);
 // The selected aircraft's speed report, which the demo decodes field by field.
 const speedOnly = click('.raw-kinds .k-velocity');
 const openRaw = click('.raw-row.mine');
+// Phones have no list on Raw, so the message is found by its sender.
+const openRawOfSelected = `new Promise((done, fail) => {
+  const end = Date.now() + 20000;
+  const timer = setInterval(() => {
+    const row = [...document.querySelectorAll('.raw-row')]
+      .find((r) => r.textContent.replace(/\\s/g, '').toLowerCase().includes('${demo.SELECTED}'));
+    if (row) row.click();
+    if (!row && Date.now() < end) return;
+    clearInterval(timer);
+    if (row) done(); else fail(new Error('no message of the sample flight'));
+  }, 100);
+})`;
 
 // Starts a replay of the last hour. It plays on while the picture waits, so trails build up.
 const replay = [click('.pill-button'), click('.replay-chooser [type=submit]')];
@@ -57,6 +69,7 @@ const SCENES = {
   'desktop-2d': [DESKTOP, { mode: '2d', online: 'on', 'view.2d': view2d(10.4) }, [select]],
   'desktop-radar': [DESKTOP, radar],
   'desktop-raw': [DESKTOP, { mode: 'raw' }, [select, speedOnly, openRaw]],
+  'phone-raw': [PHONE, { mode: 'raw' }, [speedOnly, openRawOfSelected]],
   'phone-replay': [PHONE, { ...in3d, 'view.3d': view3d({ zoom: 9.7, lat: 37.69 }) }, replay],
   'desktop-replay': [DESKTOP, { mode: '2d', 'view.2d': view2d(10.4) }, [...replay, selectReplayed]],
 };

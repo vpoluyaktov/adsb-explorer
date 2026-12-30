@@ -4,8 +4,10 @@ Web app showing live aircraft received by a local RTL-SDR dongle. Hobby project.
 
 ## Processes
 
-1. **Decoder** (`adsb-decoder.service`): `dump1090-mutability` (later also `readsb`) owns the dongle and writes `aircraft.json` once per second.
-2. **App** (`adsb-explorer.service`): one Go binary, web UI embedded. Reads that file only. Never touches the USB device.
+1. **Decoder:** `dump1090-mutability` owns the dongle and writes `aircraft.json` once per second. For the Raw screen it also serves its messages on localhost.
+2. **App:** one Go binary, web UI embedded. Reads the decoder's output; never touches the USB device itself.
+
+With Docker Compose, the usual way, the app starts the decoder as its child in the same container ([Deployment (Docker Compose)](#deployment-docker-compose-owner-request-2026-12-23)). With systemd they are the services `adsb-decoder` and `adsb-explorer`.
 
 No Cloud Run, GKE or Terraform: the hardware is local. GitHub Actions tests, builds and publishes the image; it deploys nothing.
 
@@ -18,20 +20,30 @@ Done: live 2D and 3D maps, Radar and Raw screens, accounts, history, lookups, on
 Module `adsb-explorer`, `go 1.26`, `CGO_ENABLED=0`, targets linux/amd64, arm64, armv7.
 
 ```
-cmd/adsb-explorer/     main: flags, wiring, graceful shutdown        (backend)
-internal/config/       JSON config                                  (backend)
-internal/aircraft/     model, aircraft.json parsing                 (backend)
-internal/feed/         poller + snapshot fan-out                    (backend)
-internal/auth/         admin user, sessions, rate limit             (backend)
-internal/server/       routes, WebSocket, security headers          (backend)
-web/                   embed.go (`package web`, `var FS embed.FS`)  (frontend)
-web/static/            index.html login.html app.js login.js style.css vendor/leaflet/
-*_test.go, testdata/   tests                                        (QA)
-deploy/ .github/ Makefile config.example.json .gitignore            (DevOps)
-README.md                                                           (DevOps)
+cmd/adsb-explorer/   main: flags, wiring, graceful shutdown
+internal/
+  aircraft/          model, aircraft.json parsing
+  airspace/          FAA maps for the Radar screen
+  auth/              users, roles, sessions, rate limit
+  config/            config file and environment
+  decoder/           starts, stops and watches the decoder
+  feed/              poller, snapshots, trails
+  health/            health check of the container
+  history/           flights, tracks and statistics in SQLite, replay data
+  lookup/            aircraft and routes from adsbdb
+  modes/             Beast parser and Mode S decoder
+  online/            aircraft from adsb.lol or OpenSky
+  rawfeed/           raw messages from the decoder
+  server/            routes, WebSockets, security headers
+  weather/           air pressure for the Radar screen
+web/                 embed.go and the Vue sources (`src/`), tests (`test/`), tools (`tools/`)
+  src/direction.js   which way an aircraft points, for every view
+  src/map3d/, radar/, raw/, replay/   the parts loaded only when opened
+deploy/              Compose file for users, systemd units with installer, polkit rules
+docs/                user guides, pictures
 ```
 
-`web.FS` is rooted so that files are at `static/...`.
+The built UI is in `web/dist` and embedded from there; see [Build](#build).
 
 ## Config
 
@@ -317,7 +329,7 @@ A trail is drawn only while its aircraft is on the map (present in the current s
 
 ## Desktop panel (owner request, 2026-12-23)
 
-On desktop the right panel has three stacked panes, each scrolling by itself: aircraft list, selected aircraft details, history (collapsible). No popup over the map. The phone layout is unchanged.
+On desktop the right panel has three stacked panes, each scrolling by itself: aircraft list, selected aircraft details, history (collapsible). No popup over the map. Phones have a bottom sheet instead, but not on Raw; on Radar and in a replay it shows only details (see Replay).
 
 ## Auto zoom (owner request, 2026-12-23)
 
@@ -610,8 +622,8 @@ On phones (the phone layout, and any screen lower than 500 px) this replaces eve
   - 2D: Street map, Proximity warnings.
   - 3D: Street map, Curtain (Off, Selected, All), Height, Proximity warnings.
   - Radar: Range, Layers, Altitude filter, Direction line, Proximity warnings, Legend.
-  - Raw: no Settings button; its filters are part of its page. View takes the corner, and the list reaches down to just above it.
-- Proximity warnings is one row with a switch; when on, distance and height follow below it. It is no longer in the account menu, on any screen size (owner: it does not belong there); the desktop gets one **Proximity** button beside its other map controls in 2D, 3D and Radar, opening the same settings.
+  - Raw: no Settings button; its filters are part of its page. View takes the corner, over the message panel.
+- Proximity warnings is one row with a switch; when on, distance and height follow below it. It is no longer in the account menu, on any screen size (owner: it does not belong there).
 - Longer groups (Layers, Altitude filter) open inside the panel with a way back, never as a second pop-up over it.
 - **Back to center**: a small round button above the two, only while the view was moved, zoomed or turned away from its start; it does what Reset view did. Nothing jumps when it appears.
 - Only one menu is open at a time. Tapping outside, Escape or the button again closes it; that tap does nothing else on the map. Opening the sheet closes it too.
@@ -667,11 +679,11 @@ Shows the 1090 MHz messages themselves as they arrive, with their meaning in pla
 
 ### Display
 
-- A calm list, newest at the top: time, kind as a colored chip, callsign (from the feed) or address, meaning, signal, and the hex in monospace with the parts tinted (format, address, data, checksum). On the iPhone two lines per message: meaning first, hex below; no sideways scrolling of the page.
+- A calm list, newest at the top: time, kind as a colored chip, callsign (from the feed) or address, meaning, signal, and the hex in monospace with the parts tinted (format, address, data, checksum). On phones it is shortened, see Raw on a phone; no sideways scrolling of the page.
 - Steady: what arrives is put on screen about once a second (list, rate, counts, sparkline), the first messages at once. Older rows slide down by at most two rows in 300 ms, transform only; none with reduced motion. Notices lie over the list and move nothing.
 - A lost connection, or the server still `connecting`, shows only after 3 s; until then the last figures stay. `released`, `off` and `error` show at once. Reconnect waits 1 s and doubles to 30 s; it starts over only after a connection has delivered for 10 s. A hidden page keeps no timers.
 - **Pause** freezes the list while counting what arrives. Scrolling down also holds the list in place and offers "N new, jump to top". Keep at most 1000 messages in the browser and draw only the visible rows.
-- Filters: kind, and **Selected only** for the selected aircraft. Tapping a message selects its aircraft if known and opens its breakdown: every field with bits, raw value and meaning in plain words.
+- Filters: kind, and **Selected only** for the selected aircraft. Tapping a message selects its aircraft if known and shows its breakdown in the message panel: every field with raw value and meaning in plain words, those of the content also in bits.
 - **Breakdown on desktop** (owner's choice from two mockups, 2026-12-29): a fixed panel below the list, over its full width, never an overlay. Same surface and lines as the rest of the page, no shadow, no rounded float. Its height is the same for every message, so that the list does not jump; longer content scrolls inside. The list gets shorter, the line of footnote and view button stays below the panel. The opened line is marked in the list.
   - **Always shown** (owner request): with no message chosen it shows the last received one that fits the filters, marked "Latest" and replaced at most once a second, so that it can be read and costs little. This selects no aircraft, looks nothing up, marks no line, holds no list and is not announced by screen readers. Before the first message it says that it is waiting. A click on a line, or Previous, pins that message; instead of a close button there is then **Show latest**, which goes back. While the list is paused, the panel stands still too.
   - The message is drawn as four parts side by side, each with its name: type of message, aircraft address and check digits in hex only; the **content in hex and in bits** (owner's decision after a mockup). In the bits every field is a block of its own color, in the order of the message; five colors repeat, neighbors always differ, none is the color of another part or the emergency red. Too narrow for one line, the bits break between fields, never inside one.
